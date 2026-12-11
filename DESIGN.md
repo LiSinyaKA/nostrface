@@ -111,3 +111,41 @@ pnpm --filter @openweights/e2e test    # local e2e smoke (no internet)
 pnpm --filter @openweights/web dev     # Vite dev server (UI)
 node server/relay/dist/index.js --port=7284   # run the local relay
 ```
+## 6. Infohash versioning decision (v1-only, BEP-52 optional)
+
+The PRD §5.1 asks for "both v1 and v2 (BEP-52) infohashes where relevant".
+**Decision: v1 infohash (SHA-1) is the only required form; v2 is an optional
+extension point.**
+
+- Rationale: v1 is universally supported by every torrent client and every
+  *arr stack, while v2 (`urn:btmh`, multi/mixed-mode hashes) adds a
+  hash-verification benefit that only matters for v2-aware peers. The MVP
+  goal is maximal interoperability with existing BitTorrent tooling.
+- Consequence: `metainfo.ts` emits `info` dicts with SHA-1 `pieces` only,
+  and magnets are `magnet:?xt=urn:btih:<40-hex>` — standard v1.
+- **Magnets pass through unchanged**: if a publisher supplies a v2 or
+  hybrid magnet/infohash elsewhere, OpenWeights carries it verbatim in the
+  kind-2003 event (the `x` tag accepts 40–64 hex chars) and hands it to the
+  torrent client untouched; no v2 metainfo construction is implemented.
+- When v2 support lands, it will be additive (`urn:btmh` magnets + optional
+  v2 `pieces`), never a break of v1 events.
+
+## 7. Torznab / indexer choice (PRD §4 local indexer, §5.5)
+
+The PRD suggests a Go/Rust local indexer for *arr integration. **Decision:
+implement the Torznab endpoint in TypeScript inside the CLI (`ow torznab`)**
+rather than as a separate Go/Rust service.
+
+- Rationale: Torznab is a thin HTTP+XML protocol over relay queries. The
+  CLI already owns the relay pool, event parsing, and magnet generation, so
+  `ow torznab --port 9117 --relay ws://...` reuses 100% of the existing
+  code path and adds zero new dependencies. A future Go/Rust indexer can be
+  dropped in later without changing the client contract.
+- Endpoint: `GET /api?t=caps|search|tvsearch&q=...` serving RSS with
+  Newznab category 2000 ("AI Models"), items carrying `link`/`guid`/
+  `comments` = magnet, `size` = sum of file sizes, `pubDate` = event
+  `created_at`, and attrs for `infohash`, `modelId`, `license`, `sha256`.
+- Agent mode: `--json` makes `/api` return JSON instead of XML so AI agents
+  get the same machine-readable data without an XML parser.
+- Caching: a short in-process TTL cache (default 3s) keeps responses under
+  the PRD §6 "<2s on a local indexer" target.
