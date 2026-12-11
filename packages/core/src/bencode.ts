@@ -40,6 +40,17 @@ function concatBuffers(parts: Buffer[]): Buffer {
   return Buffer.concat(parts as unknown as Parameters<typeof Buffer.concat>[0]);
 }
 
+/** Pre-bencode a raw byte string as a bencode string (`<len>:<bytes>`).
+ *  Use this when setting a Uint8Array value that should be encoded as a
+ *  bencode string (e.g. the 20-byte `pieces` placeholder); a bare Uint8Array
+ *  is emitted as-is (pre-bencoded content) by `bencode()`. */
+export function bencodeRawString(bytes: Uint8Array): Buffer {
+  return concatBuffers([
+    Buffer.from(`${bytes.byteLength}:`, "utf8"),
+    Buffer.from(bytes),
+  ]);
+}
+
 export function bencode(value: Bencodable): Buffer {
   if (typeof value === "number") {
     assertInteger(value);

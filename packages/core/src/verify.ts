@@ -55,7 +55,8 @@ export async function verifyModelFiles(
       continue;
     }
     try {
-      results.push(await verifyFile(path, f.sha256));
+      // Report the published relative name, not the resolved absolute path.
+      results.push({ ...(await verifyFile(path, f.sha256)), name: f.name });
     } catch {
       results.push({ name: f.name, expected: f.sha256, status: "missing" });
     }

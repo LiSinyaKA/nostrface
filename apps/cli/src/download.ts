@@ -37,6 +37,8 @@ export async function downloadFile(
   expectedSha256: string,
 ): Promise<{ status: "verified" | "tampered"; size: number }> {
   const partPath = destPath + ".part";
+  // Ensure parent directories exist for nested files (e.g. sub/notes.txt).
+  await mkdir(path.dirname(partPath), { recursive: true });
   let existing = 0;
   try {
     existing = (await stat(partPath)).size;

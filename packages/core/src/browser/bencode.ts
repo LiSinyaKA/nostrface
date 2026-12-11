@@ -50,6 +50,14 @@ function concat(parts: Uint8Array[]): Uint8Array {
   return out;
 }
 
+/** Pre-bencode a raw byte string as a bencode string (`<len>:<bytes>`).
+ *  Use this when setting a Uint8Array value that should be encoded as a
+ *  bencode string (e.g. the 20-byte `pieces` placeholder); a bare Uint8Array
+ *  is emitted as-is (pre-bencoded content) by `bencode()`. */
+export function bencodeRawString(bytes: Uint8Array): Uint8Array {
+  return concat([utf8.encode(`${bytes.byteLength}:`), bytes]);
+}
+
 export function bencode(value: Bencodable): Uint8Array {
   if (typeof value === "number") {
     assertInteger(value);

@@ -7,7 +7,6 @@ import { createReadStream, statSync } from "node:fs";
 import { mkdtemp, writeFile, mkdir } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
-import { randomBytes } from "node:crypto";
 
 import { WebSocketServer } from "ws";
 import type { Event } from "nostr-tools";
@@ -20,9 +19,12 @@ export async function makeFixtureDir(prefix: string): Promise<string> {
   return dir;
 }
 
-/** Write a small model directory: model.gguf, config.json, sub/notes.txt */
+/** Write a small model directory: model.gguf, config.json, sub/notes.txt.
+ *  Content is deterministic so two calls produce byte-identical dirs
+ *  (web-seed downloads must match the published hashes). */
 export async function writeModelDir(dir: string): Promise<string[]> {
-  const gguf = randomBytes(256 * 1024);
+  const gguf = Buffer.alloc(256 * 1024);
+  for (let i = 0; i < gguf.length; i += 4096) gguf.writeUInt32BE(i >>> 12, i);
   const config = JSON.stringify({ model_type: "test", layers: 4 }, null, 2);
   const notes = "hello openweights\n";
   await writeFile(path.join(dir, "model.gguf"), gguf);
@@ -145,7 +147,9 @@ export function bdecode(buf: Buffer): unknown {
   let i = 0;
   function decodeString(): string {
     const colon = buf.indexOf(0x3a, i);
+    if (colon < 0) throw new Error("bdecode: malformed string length prefix");
     const len = Number(buf.subarray(i, colon).toString());
+    if (!Number.isFinite(len) || len < 0) throw new Error("bdecode: invalid string length");
     i = colon + 1 + len;
     return buf.subarray(colon + 1, i).toString();
   }
@@ -171,6 +175,7 @@ export function bdecode(buf: Buffer): unknown {
     if (c === 0x69) {
       i++;
       const end = buf.indexOf(0x65, i);
+      if (end < 0) throw new Error("bdecode: unterminated integer");
       const n = Number(buf.subarray(i, end).toString());
       i = end + 1;
       return n;

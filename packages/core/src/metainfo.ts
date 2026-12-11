@@ -7,7 +7,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { BencodeDict, bencode } from "./bencode.js";
+import { BencodeDict, bencode, bencodeRawString } from "./bencode.js";
 
 export interface MetainfoFile {
   /** POSIX-style relative path inside the torrent */
@@ -52,12 +52,12 @@ export function createInfoDict(options: MetainfoOptions): BencodeDict {
   if (options.urlList && options.urlList.length > 0) {
     info.set("url-list", options.urlList); // BEP-19 web seeds
   }
-  if (options.comment) info.set("comment", options.comment);
-  if (options["created by"]) info.set("created by", options["created by"]);
   if (options.private) info.set("private", 1);
   // `pieces` must be present for a complete info dict; placeholder bytes are
   // fine for hashing (real piece hashes are filled in by the seeder tool).
-  info.set("pieces", new Uint8Array(20));
+  // Pre-bencode with the "20:" length prefix: a bare Uint8Array would be
+  // emitted as-is and produce invalid bencode.
+  info.set("pieces", bencodeRawString(new Uint8Array(20)));
   return info;
 }
 
