@@ -1,7 +1,7 @@
 /** Model card (design-spec.md §Discover): title, modelId, badges, chips, infohash. */
 import { Link } from "react-router-dom";
 import type { ParsedModelEvent } from "@openweights/core";
-import { createMagnet } from "@openweights/core";
+import { createMagnet, swarmStatsFor } from "@openweights/core";
 import { Badge, Card, Chip } from "./ui";
 import { truncHex } from "../lib/format";
 
@@ -22,6 +22,7 @@ export function magnetFor(m: ParsedModelEvent): string {
 export default function ModelCard({ m }: { m: ParsedModelEvent }) {
   const verified = m.files.length > 0 && m.files.every((f) => Boolean(f.sha256));
   const magnet = magnetFor(m);
+  const swarm = swarmStatsFor(m.event);
   return (
     <Card className="p-4 flex flex-col gap-3">
       <div className="flex items-start justify-between gap-2">
@@ -53,6 +54,17 @@ export default function ModelCard({ m }: { m: ParsedModelEvent }) {
       <div className="font-mono text-[11px] text-ink-faint break-all">
         btih:{truncHex(m.infoHashHex, 12, 8)}
       </div>
+
+      {swarm && (
+        <div className="flex items-center gap-3 font-mono text-[11px]">
+          <span className="text-secondary" title="reported seeders">
+            ▲ {swarm.seeders} seed
+          </span>
+          <span className="text-warn" title="reported leechers">
+            ▼ {swarm.leechers} leech
+          </span>
+        </div>
+      )}
 
       <div className="flex gap-2">
         <a

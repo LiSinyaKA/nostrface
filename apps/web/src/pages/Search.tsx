@@ -4,6 +4,7 @@
  */
 import { useMemo, useState } from "react";
 import { useModelFeed } from "../lib/feed";
+import { loadMutes } from "../lib/store";
 import { Badge, Card, LoadingLine } from "../components/ui";
 import ModelCard from "../components/ModelCard";
 
@@ -17,10 +18,13 @@ export default function Search() {
   const [license, setLicense] = useState<string>("");
   const [arch, setArch] = useState<string>("");
   const [quant, setQuant] = useState<string>("");
+  const [mutes] = useState<string[]>(() => loadMutes());
 
   const results = useMemo(() => {
     const q = text.trim().toLowerCase();
+    const muteSet = new Set(mutes);
     return models.filter((m) => {
+      if (muteSet.has(m.event.pubkey)) return false;
       if (q) {
         const hay = `${m.title} ${m.modelId} ${m.description ?? ""}`.toLowerCase();
         if (!q.split(/\s+/).every((tok) => hay.includes(tok))) return false;
@@ -34,7 +38,7 @@ export default function Search() {
       if (quant && quant !== "other" && m.quantization !== quant) return false;
       return true;
     });
-  }, [models, text, license, arch, quant]);
+  }, [models, text, license, arch, quant, mutes]);
 
   const dot = status === "open" ? "online" : status === "error" ? "offline" : "connecting";
 

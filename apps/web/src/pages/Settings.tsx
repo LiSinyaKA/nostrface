@@ -17,13 +17,16 @@ import { nip19 } from "nostr-tools";
 import {
   DEFAULT_RELAYS,
   loadFollows,
+  loadMutes,
   loadRelays,
   probeRelay,
   saveFollows,
+  saveMutes,
   saveRelays,
 } from "../lib/store";
+import { cacheClear, cacheKeyCount, cacheSizeBytes } from "../lib/cache";
 import { Badge, Button, Card, MonoInput, StatusDot } from "../components/ui";
-import { truncPubkey } from "../lib/format";
+import { humanSize, truncPubkey } from "../lib/format";
 
 type RelayProbe = "online" | "connecting" | "offline";
 
@@ -35,6 +38,17 @@ export default function Settings() {
   const [follows, setFollows] = useState<string[]>(() => loadFollows());
   const [newFollow, setNewFollow] = useState("");
   const [followError, setFollowError] = useState<string | null>(null);
+
+  const [mutes, setMutes] = useState<string[]>(() => loadMutes());
+  const [newMute, setNewMute] = useState("");
+  const [muteError, setMuteError] = useState<string | null>(null);
+
+  const [cacheBytes, setCacheBytes] = useState(() => cacheSizeBytes());
+  const [cacheCount, setCacheCount] = useState(() => cacheKeyCount());
+  const refreshCacheStats = () => {
+    setCacheBytes(cacheSizeBytes());
+    setCacheCount(cacheKeyCount());
+  };
 
   const [nip07, setNip07] = useState(false);
   const [nip07Pubkey, setNip07Pubkey] = useState<string | null>(null);
@@ -131,6 +145,38 @@ export default function Settings() {
     const next = follows.filter((f) => f !== pubkey);
     setFollows(next);
     saveFollows(next);
+  };
+
+  const addMute = () => {
+    const raw = newMute.trim();
+    setMuteError(null);
+    try {
+      let pubkey: string | null = null;
+      if (raw.startsWith("npub1")) {
+        const decoded = nip19.decode(raw);
+        if (decoded.type !== "npub") throw new Error("not an npub");
+        pubkey = decoded.data as string;
+      } else if (/^[0-9a-f]{64}$/i.test(raw)) {
+        pubkey = raw.toLowerCase();
+      } else {
+        throw new Error("expected npub1... or 64-hex pubkey");
+      }
+      if (mutes.includes(pubkey)) {
+        setMuteError("already in mute list");
+        return;
+      }
+      const next = [...mutes, pubkey];
+      setMutes(next);
+      saveMutes(next);
+      setNewMute("");
+    } catch (err) {
+      setMuteError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const removeMute = (pubkey: string) => {
+    const next = mutes.filter((m) => m !== pubkey);
+    setMutes(next);
+    saveMutes(next);
   };
 
   const doImport = () => {
@@ -316,6 +362,74 @@ export default function Settings() {
           </Button>
         </div>
         {followError && <p className="text-xs text-danger font-mono">{followError}</p>}
+      </Card>
+
+      {/* Mute list */}
+      <Card className="p-5 space-y-3">
+        <h2 className="text-sm font-semibold">Mute list</h2>
+        <p className="text-xs text-ink-dim">
+          Pubkeys whose events are hidden from Discover and Search. Mutings from
+          the model detail page also land here.
+        </p>
+        {mutes.length === 0 ? (
+          <p className="text-xs text-ink-faint font-mono">empty</p>
+        ) : (
+          <ul className="font-mono text-xs space-y-1">
+            {mutes.map((m) => (
+              <li key={m} className="flex items-center gap-2">
+                <span className="break-all">{m}</span>
+                <button
+                  onClick={() => removeMute(m)}
+                  className="text-ink-faint hover:text-danger ml-auto"
+                  aria-label={`unmute ${m}`}
+                >
+                  ✕
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="flex gap-2">
+          <MonoInput
+            value={newMute}
+            onChange={(e) => setNewMute(e.target.value)}
+            placeholder="npub1… or 64-hex pubkey"
+            className="flex-1 text-xs"
+            onKeyDown={(e) => e.key === "Enter" && addMute()}
+          />
+          <Button variant="secondary" onClick={addMute} disabled={!newMute.trim()}>
+            Add
+          </Button>
+        </div>
+        {muteError && <p className="text-xs text-danger font-mono">{muteError}</p>}
+      </Card>
+
+      {/* Cache */}
+      <Card className="p-5 space-y-3">
+        <h2 className="text-sm font-semibold">Offline cache</h2>
+        <p className="text-xs text-ink-dim">
+          Previously seen events are cached in localStorage so Discover/Search/Detail
+          keep working when relays are unreachable (TTL 30 min, stale-while-revalidate).
+        </p>
+        <div className="flex items-center gap-3 font-mono text-xs text-ink-dim">
+          <span>{cacheCount} cached entries</span>
+          <span>·</span>
+          <span>{humanSize(cacheBytes)}</span>
+        </div>
+        <div className="flex gap-2">
+          <Button
+            variant="danger"
+            onClick={() => {
+              cacheClear();
+              refreshCacheStats();
+            }}
+          >
+            Clear cache
+          </Button>
+          <Button variant="ghost" onClick={refreshCacheStats}>
+            Refresh stats
+          </Button>
+        </div>
       </Card>
 
       {/* Privacy */}

@@ -1,15 +1,28 @@
 /**
- * Model detail (PRD §5.2/§6): all parsed kind-2003 fields, file list with
- * human sizes, published SHA-256 list, verification-status badges, copy-magnet
- * and open-in-torrent-client actions, nostr event panel.
+ * Model detail (PRD §5.2/§5.4/§6): all parsed kind-2003 fields, file list,
+ * verification badges, trust badge row, comments thread (kind 2004), seeding
+ * status (kind 2005), zap/lightning address, report (kind 1984) + mute.
  */
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   parseModelEvent,
+  classifyTrust,
+  REPORT_TYPES,
   type ParsedModelEvent,
 } from "@openweights/core";
-import { getCachedModel, useModelFeed } from "../lib/feed";
+import {
+  getCachedModel,
+  useModelFeed,
+  useComments,
+  useSeedingStatus,
+  postComment,
+  publishSeedingStatus,
+  publishReport,
+  fetchPublisherLightning,
+  type PublisherLightning,
+} from "../lib/feed";
+import { loadFollows, loadMutes, saveMutes } from "../lib/store";
 import { magnetFor } from "../components/ModelCard";
 import { Badge, Button, Card, Chip, MonoInput } from "../components/ui";
 import { humanSize, truncHex, truncPubkey } from "../lib/format";
@@ -30,13 +43,123 @@ export default function ModelDetail() {
     setResolved(resolveFromCacheOrQuery(infohash));
   }, [infohash]);
 
-  // Fallback: query the relays narrowed by the x (infohash) tag.
+  // Fallback: query the relays narrowed by the the x (infohash) tag.
   const { models, status } = useModelFeed(
     resolved ? undefined : { tagFilter: { x: [infohash.toLowerCase()] } },
   );
   useEffect(() => {
     if (!resolved && models.length > 0) setResolved(models[0]);
   }, [models, resolved]);
+
+  // Trust classification (PRD §6).
+  const follows = loadFollows();
+  const trust = resolved
+    ? classifyTrust({
+        event: resolved.event,
+        followed: follows.includes(resolved.event.pubkey),
+        hashesPublished:
+          resolved.files.length > 0 && resolved.files.every((f) => Boolean(f.sha256)),
+      })
+    : null;
+
+  // Comments (kind 2004) + seeding status (kind 2005).
+  const { comments } = useComments(resolved?.event.id ?? "");
+  const { statuses } = useSeedingStatus(resolved?.infoHashHex ?? "");
+
+  // Publisher lightning address (kind 0 profile → lud16).
+  const [lightning, setLightning] = useState<PublisherLightning | null>(null);
+  useEffect(() => {
+    if (!resolved) return;
+    let cancelled = false;
+    fetchPublisherLightning(resolved.event.pubkey).then((l) => {
+      if (!cancelled) setLightning(l);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [resolved]);
+
+  // Comment composer.
+  const [commentText, setCommentText] = useState("");
+  const [posting, setPosting] = useState(false);
+  const [postMsg, setPostMsg] = useState<string | null>(null);
+  const submitComment = async () => {
+    if (!resolved || !commentText.trim()) return;
+    setPosting(true);
+    setPostMsg(null);
+    try {
+      const res = await postComment({
+        rootEventId: resolved.event.id,
+        modelAddress: resolved.modelId,
+        publisherPubkey: resolved.event.pubkey,
+        content: commentText.trim(),
+      });
+      setPostMsg(
+        res.accepted
+          ? "comment published"
+          : "comment published — some relays rejected it",
+      );
+      setCommentText("");
+    } catch (err) {
+      setPostMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  // "I'm seeding this" (kind 2005).
+  const [seedingMsg, setSeedingMsg] = useState<string | null>(null);
+  const seedThis = async () => {
+    if (!resolved) return;
+    setSeedingMsg(null);
+    try {
+      const res = await publishSeedingStatus({
+        infoHashHex: resolved.infoHashHex,
+        modelId: resolved.modelId,
+        note: "I'm seeding this",
+      });
+      setSeedingMsg(
+        res.accepted
+          ? "seeding status published"
+          : "published — some relays rejected it",
+      );
+    } catch (err) {
+      setSeedingMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  // Report (kind 1984) + mute publisher.
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const report = async (reportType: string) => {
+    if (!resolved) return;
+    setActionMsg(null);
+    try {
+      const res = await publishReport({
+        reportType,
+        eventId: resolved.event.id,
+        targetPubkey: resolved.event.pubkey,
+        infoHashHex: resolved.infoHashHex,
+      });
+      setActionMsg(
+        res.accepted
+          ? `report (${reportType}) published`
+          : "report published — some relays rejected it",
+      );
+    } catch (err) {
+      setActionMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+  const mutePublisher = () => {
+    if (!resolved) return;
+    const pk = resolved.event.pubkey;
+    const mutes = loadMutes();
+    if (!mutes.includes(pk)) {
+      saveMutes([...mutes, pk]);
+      setActionMsg(`publisher muted (${mutes.length + 1} total)`);
+    } else {
+      setActionMsg("publisher already muted");
+    }
+  };
 
   if (!resolved) {
     return (
@@ -87,6 +210,34 @@ export default function ModelDetail() {
             <Badge tone="unverified">unverified — {shaCount}/{m.files.length} files hashed</Badge>
           )}
         </div>
+
+        {/* Trust badge row (PRD §6) */}
+        {trust && (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {trust.signatureValid ? (
+              <Badge tone="verified">✓ signature valid</Badge>
+            ) : (
+              <Badge tone="unverified">✗ signature invalid</Badge>
+            )}
+            {trust.followed ? (
+              <Badge tone="verified">followed</Badge>
+            ) : (
+              <Badge tone="info">not followed</Badge>
+            )}
+            {trust.level === "low-trust" && (
+              <Badge tone="unverified">⚠ low trust</Badge>
+            )}
+            {trust.warnings.map((w) => (
+              <span
+                key={w}
+                className="text-[11px] text-warn font-mono"
+                title={w}
+              >
+                {w}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -107,7 +258,28 @@ export default function ModelDetail() {
         >
           Open in torrent client
         </a>
+        <Button variant="ghost" onClick={seedThis}>
+          I'm seeding this
+        </Button>
       </div>
+
+      {/* Zap / lightning address */}
+      {lightning?.lud16 && (
+        <Card className="p-4 flex items-center gap-3 flex-wrap">
+          <span className="text-xs text-ink-faint uppercase tracking-wide">
+            Zap publisher
+          </span>
+          <a
+            href={`lightning:${lightning.lud16}`}
+            className="font-mono text-sm text-primary hover:underline"
+          >
+            {lightning.lud16}
+          </a>
+          <Button variant="ghost" onClick={() => copy("lud16", lightning.lud16!)}>
+            {copied === "lud16" ? "Copied!" : "Copy lightning address"}
+          </Button>
+        </Card>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card className="p-5 space-y-3">
@@ -208,6 +380,88 @@ export default function ModelDetail() {
           SHA-256 values are the publisher's declared file hashes. Full byte-level
           verification happens when you download the torrent (webseed download in
           the CLI verifies each file against these hashes).
+        </p>
+      </Card>
+
+      {/* Seeding status (kind 2005) */}
+      <Card className="p-5 space-y-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-faint">
+          Seeding status ({statuses.length})
+        </h2>
+        {statuses.length === 0 ? (
+          <p className="text-sm text-ink-dim">
+            No "I'm seeding this" reports yet — be the first.
+          </p>
+        ) : (
+          <ul className="space-y-1 text-sm">
+            {statuses.map((s) => (
+              <li key={s.event.id} className="flex items-center gap-2 font-mono text-xs">
+                <span className="text-secondary">▲ seeding</span>
+                <span className="text-ink-dim">{truncPubkey(s.event.pubkey)}</span>
+                <span className="text-ink-faint ml-auto">
+                  {new Date(s.event.created_at * 1000).toLocaleString()}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {seedingMsg && <p className="text-xs font-mono text-ink-dim">{seedingMsg}</p>}
+      </Card>
+
+      {/* Comments thread (kind 2004) */}
+      <Card className="p-5 space-y-4">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-faint">
+          Comments ({comments.length})
+        </h2>
+        <div className="flex gap-2">
+          <textarea
+            value={commentText}
+            onChange={(e) => setCommentText(e.target.value)}
+            placeholder="write a comment…"
+            rows={2}
+            className="flex-1 rounded-lg border border-edge bg-surface px-4 py-2.5 text-sm placeholder:text-ink-faint focus:outline-none focus:border-primary resize-y"
+          />
+          <Button onClick={submitComment} disabled={posting || !commentText.trim()}>
+            {posting ? "posting…" : "Post comment"}
+          </Button>
+        </div>
+        {postMsg && <p className="text-xs font-mono text-ink-dim">{postMsg}</p>}
+        {comments.length === 0 ? (
+          <p className="text-sm text-ink-dim">No comments on this model yet.</p>
+        ) : (
+          <ul className="space-y-3">
+            {comments.map((c) => (
+              <li key={c.event.id} className="border-t border-edge pt-3">
+                <p className="text-sm whitespace-pre-wrap">{c.content}</p>
+                <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-ink-faint">
+                  <span title={c.event.pubkey}>{truncPubkey(c.event.pubkey)}</span>
+                  <span>{new Date(c.event.created_at * 1000).toLocaleString()}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      {/* Report / mute */}
+      <Card className="p-5 space-y-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-faint">
+          Report / mute
+        </h2>
+        <div className="flex flex-wrap gap-2">
+          {REPORT_TYPES.map((t) => (
+            <Button key={t} variant="secondary" onClick={() => report(t)}>
+              report {t}
+            </Button>
+          ))}
+          <Button variant="danger" onClick={mutePublisher}>
+            mute publisher
+          </Button>
+        </div>
+        {actionMsg && <p className="text-xs font-mono text-ink-dim">{actionMsg}</p>}
+        <p className="text-[11px] text-ink-faint">
+          Reports publish a signed kind-1984 (NIP-56) event; muting persists the
+          publisher locally so their events are hidden in Discover/Search.
         </p>
       </Card>
 

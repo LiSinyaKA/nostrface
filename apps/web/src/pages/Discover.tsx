@@ -5,7 +5,7 @@
  */
 import { useMemo, useState } from "react";
 import { useModelFeed } from "../lib/feed";
-import { loadFollows } from "../lib/store";
+import { loadFollows, loadMutes } from "../lib/store";
 import { Badge, Card, LoadingLine, Segmented, StatusDot } from "../components/ui";
 import ModelCard from "../components/ModelCard";
 import { truncPubkey } from "../lib/format";
@@ -16,12 +16,17 @@ export default function Discover() {
   const { models, status, connectedRelays, error } = useModelFeed();
   const [scope, setScope] = useState<WotScope>("all");
   const [follows] = useState<string[]>(() => loadFollows());
+  const [mutes] = useState<string[]>(() => loadMutes());
 
   const visible = useMemo(() => {
-    if (scope === "all") return models;
-    const set = new Set(follows);
-    return models.filter((m) => set.has(m.event.pubkey));
-  }, [models, scope, follows]);
+    const muteSet = new Set(mutes);
+    let list = models.filter((m) => !muteSet.has(m.event.pubkey));
+    if (scope === "follows") {
+      const set = new Set(follows);
+      list = list.filter((m) => set.has(m.event.pubkey));
+    }
+    return list;
+  }, [models, scope, follows, mutes]);
 
   const dot =
     status === "open"

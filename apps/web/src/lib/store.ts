@@ -6,6 +6,7 @@
 
 const RELAYS_KEY = "openweights:relays";
 const FOLLOWS_KEY = "openweights:follows";
+const MUTES_KEY = "openweights:mutes";
 
 export const DEFAULT_RELAYS = ["ws://127.0.0.1:7777"];
 
@@ -49,6 +50,22 @@ export function loadFollows(): string[] {
 
 export function saveFollows(follows: string[]): void {
   ls()?.setItem(FOLLOWS_KEY, JSON.stringify(follows));
+}
+
+export function loadMutes(): string[] {
+  const raw = ls()?.getItem(MUTES_KEY);
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed.filter((p) => typeof p === "string");
+  } catch {
+    /* corrupted → empty */
+  }
+  return [];
+}
+
+export function saveMutes(mutes: string[]): void {
+  ls()?.setItem(MUTES_KEY, JSON.stringify(mutes));
 }
 
 /** Is the browser relay WS reachable? Quick probe used by Settings status dots. */
