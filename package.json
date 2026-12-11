@@ -1,0 +1,13 @@
+{
+  "name": "open-weights-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "OpenWeights — Nostr-native (NIP-35 kind 2003) discovery layer for open-weight AI models",
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

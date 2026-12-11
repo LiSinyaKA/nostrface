@@ -1,0 +1,21 @@
+{
+  "name": "@openweights/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "End-to-end smoke test: local relay + core publish/query/verify flow",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "node dist/e2e.js",
+    "e2e": "node dist/e2e.js"
+  },
+  "dependencies": {
+    "@openweights/core": "workspace:*",
+    "@openweights/relay": "workspace:*",
+    "nostr-tools": "^2.10.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "typescript": "^5.6.3"
+  }
+}

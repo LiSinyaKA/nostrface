@@ -1,0 +1,30 @@
+{
+  "name": "@openweights/relay",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Minimal self-hostable Nostr relay for OpenWeights (in-memory, NIP-01 EVENT/REQ/OK/EOSE)",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "ow-relay": "./dist/index.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "echo \"(relay exercised via scripts/e2e)\" && exit 0"
+  },
+  "dependencies": {
+    "nostr-tools": "^2.10.4",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "@types/ws": "^8.5.13",
+    "typescript": "^5.6.3"
+  }
+}

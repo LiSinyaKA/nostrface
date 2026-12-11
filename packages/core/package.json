@@ -1,0 +1,27 @@
+{
+  "name": "@openweights/core",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "OpenWeights core: NIP-35 kind-2003 model events, BEP-3 metainfo/magnet, SHA-256 verification, relay pool client",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "nostr-tools": "^2.10.4",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.5.13",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.8"
+  }
+}

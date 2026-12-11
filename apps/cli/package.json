@@ -1,0 +1,22 @@
+{
+  "name": "@openweights/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "OpenWeights CLI — search/publish/verify kind-2003 model events (PRD §5.5)",
+  "bin": {
+    "ow": "./dist/cli.js"
+  },
+  "main": "./dist/cli.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "echo \"(no cli unit tests yet)\" && exit 0"
+  },
+  "dependencies": {
+    "@openweights/core": "workspace:*",
+    "nostr-tools": "^2.10.4"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "typescript": "^5.6.3"
+  }
+}
