@@ -108,6 +108,14 @@ export async function main(argv: string[]): Promise<number> {
       if (!Number.isInteger(pieceLength) || pieceLength < 512) {
         throw new Error("publish: --piece-length must be an integer >= 512");
       }
+      const seeders = flag(args, "seeders");
+      const leechers = flag(args, "leechers");
+      if (seeders !== undefined && (!/^\d+$/.test(seeders) || seeders === "true")) {
+        throw new Error("publish: --seeders must be a non-negative integer");
+      }
+      if (leechers !== undefined && (!/^\d+$/.test(leechers) || leechers === "true")) {
+        throw new Error("publish: --leechers must be a non-negative integer");
+      }
       const relays = relayList(args);
       return await runPublish(
         {
@@ -123,6 +131,8 @@ export async function main(argv: string[]): Promise<number> {
           nsec: nsec ?? "",
           webSeeds: flagAll(args, "webseed"),
           pieceLength,
+          seeders: seeders !== undefined && seeders !== "true" ? Number(seeders) : undefined,
+          leechers: leechers !== undefined && leechers !== "true" ? Number(leechers) : undefined,
           outDir: flag(args, "out"),
         },
         (s) => process.stdout.write(s),

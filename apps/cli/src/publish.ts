@@ -30,6 +30,8 @@ export interface PublishInput {
   nsec: string;
   webSeeds: string[];
   pieceLength: number;
+  seeders?: number;
+  leechers?: number;
   outDir?: string;
 }
 
@@ -131,6 +133,8 @@ export async function runPublish(
       description: input.description,
       files: files.map((f) => ({ name: f.name, size: f.size, sha256: f.sha256 })),
       webSeeds: input.webSeeds,
+      seeders: input.seeders,
+      leechers: input.leechers,
     },
     secret,
   );

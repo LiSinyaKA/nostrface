@@ -40,6 +40,9 @@ export interface ModelPublishInput {
   webSeeds?: string[];
   categories?: string[];
   description?: string;
+  /** reported swarm stats (PRD §5.2), optional */
+  seeders?: number;
+  leechers?: number;
   /** override created_at (seconds) for deterministic tests */
   createdAt?: number;
 }
@@ -64,6 +67,8 @@ export function buildModelTags(input: ModelPublishInput): string[][] {
   }
   for (const ws of input.webSeeds ?? []) tags.push(["webseed", ws]);
   for (const c of input.categories ?? []) tags.push(["category", c]);
+  if (Number.isInteger(input.seeders)) tags.push(["seeders", String(input.seeders)]);
+  if (Number.isInteger(input.leechers)) tags.push(["leechers", String(input.leechers)]);
   return tags;
 }
 
