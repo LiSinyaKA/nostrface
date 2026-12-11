@@ -1,0 +1,434 @@
+# OpenWeights live e2e run — 2026-12-11T18:12:19Z
+# branch: multy/task-22/open-weights @ 390c9ba
+
+fixture: README.md 56 bytes
+fixture: config.json 60 bytes
+fixture: model.gguf 1048576 bytes
+$ nohup node server/relay/dist/index.js --port=7777 > /tmp/ow-relay.log 2>&1 &
+$ nohup node ow-static-server.mjs /tmp/ow-fixture 8099 > /tmp/ow-http.log 2>&1 &
+servers up: relay_pid=66699 http_pid=66702
+$ node apps/cli/dist/cli.js publish /tmp/ow-fixture --id openweights/demo-model --title OpenWeights Demo --license apache-2.0 --arch llama --quant Q4_K_M --params 8B --nsec 1111111111111111111111111111111111111111111111111111111111111111 --relays ws://127.0.0.1:7777 --webseed http://127.0.0.1:8099/ --out /tmp/ow-out
+{
+  "ok": true,
+  "modelId": "openweights/demo-model",
+  "name": "ow-fixture",
+  "infoHash": "de9c880462e01928a6e70e21fd9e42ad5c1db583",
+  "magnet": "magnet:?xt=urn:btih:de9c880462e01928a6e70e21fd9e42ad5c1db583&dn=ow-fixture&ws=http%3A%2F%2F127.0.0.1%3A8099%2F&xl=1048692",
+  "torrentPath": "/tmp/ow-out/ow-fixture.torrent",
+  "files": [
+    {
+      "name": "config.json",
+      "size": 60,
+      "sha256": "2ae3b69d2f2f091479e1804f8ee2a82a565b0dd50f91f47fe5b27c2a2d4b5955"
+    },
+    {
+      "name": "model.gguf",
+      "size": 1048576,
+      "sha256": "413f843f569c1ca58c90be3e28de1fdf11d60ad252c8a6f418b5f035aa4f6f57"
+    },
+    {
+      "name": "README.md",
+      "size": 56,
+      "sha256": "6d676424009f01769a6fea33505a79e22c40661f1072197f574ce583bdd0badc"
+    }
+  ],
+  "event": {
+    "kind": 2003,
+    "created_at": 1797012739,
+    "tags": [
+      [
+        "t",
+        "OpenWeights Demo"
+      ],
+      [
+        "d",
+        "openweights/demo-model"
+      ],
+      [
+        "x",
+        "de9c880462e01928a6e70e21fd9e42ad5c1db583"
+      ],
+      [
+        "license",
+        "apache-2.0"
+      ],
+      [
+        "architecture",
+        "llama"
+      ],
+      [
+        "quantization",
+        "Q4_K_M"
+      ],
+      [
+        "params",
+        "8B"
+      ],
+      [
+        "file",
+        "config.json",
+        "60"
+      ],
+      [
+        "sha256",
+        "config.json",
+        "2ae3b69d2f2f091479e1804f8ee2a82a565b0dd50f91f47fe5b27c2a2d4b5955"
+      ],
+      [
+        "file",
+        "model.gguf",
+        "1048576"
+      ],
+      [
+        "sha256",
+        "model.gguf",
+        "413f843f569c1ca58c90be3e28de1fdf11d60ad252c8a6f418b5f035aa4f6f57"
+      ],
+      [
+        "file",
+        "README.md",
+        "56"
+      ],
+      [
+        "sha256",
+        "README.md",
+        "6d676424009f01769a6fea33505a79e22c40661f1072197f574ce583bdd0badc"
+      ],
+      [
+        "webseed",
+        "http://127.0.0.1:8099/"
+      ]
+    ],
+    "content": "",
+    "pubkey": "4f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704075871aa",
+    "id": "403b78019f58c52ffc052dd9ba784d9697bab9c78c62c64fd5753dd8a21744c7",
+    "sig": "4cb5620d9287e2b28a185bf0581a5991800a339286cf0325b6f4b341144c2042e7bc59bdfd4d73d1ee6b8449c46d882aeb48e7e1cf3bca11380d38378c36fd64"
+  },
+  "publish": {
+    "accepted": true,
+    "acceptedBy": [
+      "ws://127.0.0.1:7777"
+    ],
+    "rejectedBy": []
+  }
+}
+exit=0
+
+event written to /tmp/ow-out/ev.json (id=403b78019f58c52ffc052dd9ba784d9697bab9c78c62c64fd5753dd8a21744c7)
+$ node apps/cli/dist/cli.js search demo-model --relay ws://127.0.0.1:7777
+{
+  "ok": true,
+  "query": "demo-model",
+  "count": 2,
+  "results": [
+    {
+      "title": "OpenWeights Demo",
+      "modelId": "openweights/demo-model",
+      "license": "apache-2.0",
+      "architecture": "llama",
+      "quantization": "Q4_K_M",
+      "params": "8B",
+      "infoHash": "de9c880462e01928a6e70e21fd9e42ad5c1db583",
+      "files": [
+        {
+          "name": "config.json",
+          "size": 60,
+          "sha256": "2ae3b69d2f2f091479e1804f8ee2a82a565b0dd50f91f47fe5b27c2a2d4b5955"
+        },
+        {
+          "name": "model.gguf",
+          "size": 1048576,
+          "sha256": "413f843f569c1ca58c90be3e28de1fdf11d60ad252c8a6f418b5f035aa4f6f57"
+        },
+        {
+          "name": "README.md",
+          "size": 56,
+          "sha256": "6d676424009f01769a6fea33505a79e22c40661f1072197f574ce583bdd0badc"
+        }
+      ],
+      "webSeeds": [
+        "http://127.0.0.1:8099/"
+      ],
+      "pubkey": "4f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704075871aa",
+      "created_at": 1797012739
+    },
+    {
+      "title": "OpenWeights Demo",
+      "modelId": "openweights/demo-model",
+      "license": "apache-2.0",
+      "architecture": "llama",
+      "quantization": "Q4_K_M",
+      "params": "8B",
+      "infoHash": "de9c880462e01928a6e70e21fd9e42ad5c1db583",
+      "files": [
+        {
+          "name": "config.json",
+          "size": 60,
+          "sha256": "2ae3b69d2f2f091479e1804f8ee2a82a565b0dd50f91f47fe5b27c2a2d4b5955"
+        },
+        {
+          "name": "model.gguf",
+          "size": 1048576,
+          "sha256": "413f843f569c1ca58c90be3e28de1fdf11d60ad252c8a6f418b5f035aa4f6f57"
+        },
+        {
+          "name": "README.md",
+          "size": 56,
+          "sha256": "6d676424009f01769a6fea33505a79e22c40661f1072197f574ce583bdd0badc"
+        }
+      ],
+      "webSeeds": [
+        "http://127.0.0.1:8099/"
+      ],
+      "pubkey": "4f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704075871aa",
+      "created_at": 1797012713
+    }
+  ]
+}
+exit=0
+
+event file: /tmp/ow-out/ev.json
+$ node apps/cli/dist/cli.js info openweights/demo-model --relay ws://127.0.0.1:7777
+{
+  "ok": true,
+  "modelId": "openweights/demo-model",
+  "title": "OpenWeights Demo",
+  "license": "apache-2.0",
+  "architecture": "llama",
+  "quantization": "Q4_K_M",
+  "params": "8B",
+  "infoHash": "de9c880462e01928a6e70e21fd9e42ad5c1db583",
+  "files": [
+    {
+      "name": "config.json",
+      "size": 60,
+      "sha256": "2ae3b69d2f2f091479e1804f8ee2a82a565b0dd50f91f47fe5b27c2a2d4b5955"
+    },
+    {
+      "name": "model.gguf",
+      "size": 1048576,
+      "sha256": "413f843f569c1ca58c90be3e28de1fdf11d60ad252c8a6f418b5f035aa4f6f57"
+    },
+    {
+      "name": "README.md",
+      "size": 56,
+      "sha256": "6d676424009f01769a6fea33505a79e22c40661f1072197f574ce583bdd0badc"
+    }
+  ],
+  "webSeeds": [
+    "http://127.0.0.1:8099/"
+  ],
+  "categories": [],
+  "description": "",
+  "pubkey": "4f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704075871aa",
+  "created_at": 1797012739,
+  "magnet": "magnet:?xt=urn:btih:de9c880462e01928a6e70e21fd9e42ad5c1db583&dn=openweights%2Fdemo-model&ws=http%3A%2F%2F127.0.0.1%3A8099%2F&xl=1048692",
+  "event": {
+    "kind": 2003,
+    "created_at": 1797012739,
+    "tags": [
+      [
+        "t",
+        "OpenWeights Demo"
+      ],
+      [
+        "d",
+        "openweights/demo-model"
+      ],
+      [
+        "x",
+        "de9c880462e01928a6e70e21fd9e42ad5c1db583"
+      ],
+      [
+        "license",
+        "apache-2.0"
+      ],
+      [
+        "architecture",
+        "llama"
+      ],
+      [
+        "quantization",
+        "Q4_K_M"
+      ],
+      [
+        "params",
+        "8B"
+      ],
+      [
+        "file",
+        "config.json",
+        "60"
+      ],
+      [
+        "sha256",
+        "config.json",
+        "2ae3b69d2f2f091479e1804f8ee2a82a565b0dd50f91f47fe5b27c2a2d4b5955"
+      ],
+      [
+        "file",
+        "model.gguf",
+        "1048576"
+      ],
+      [
+        "sha256",
+        "model.gguf",
+        "413f843f569c1ca58c90be3e28de1fdf11d60ad252c8a6f418b5f035aa4f6f57"
+      ],
+      [
+        "file",
+        "README.md",
+        "56"
+      ],
+      [
+        "sha256",
+        "README.md",
+        "6d676424009f01769a6fea33505a79e22c40661f1072197f574ce583bdd0badc"
+      ],
+      [
+        "webseed",
+        "http://127.0.0.1:8099/"
+      ]
+    ],
+    "content": "",
+    "pubkey": "4f355bdcb7cc0af728ef3cceb9615d90684bb5b2ca5f859ab0f0b704075871aa",
+    "id": "403b78019f58c52ffc052dd9ba784d9697bab9c78c62c64fd5753dd8a21744c7",
+    "sig": "4cb5620d9287e2b28a185bf0581a5991800a339286cf0325b6f4b341144c2042e7bc59bdfd4d73d1ee6b8449c46d882aeb48e7e1cf3bca11380d38378c36fd64"
+  }
+}
+exit=0
+
+$ node apps/cli/dist/cli.js download openweights/demo-model --dir /tmp/ow-dl --relay ws://127.0.0.1:7777
+{
+  "ok": true,
+  "modelId": "openweights/demo-model",
+  "infoHash": "de9c880462e01928a6e70e21fd9e42ad5c1db583",
+  "magnet": "magnet:?xt=urn:btih:de9c880462e01928a6e70e21fd9e42ad5c1db583&dn=openweights%2Fdemo-model&ws=http%3A%2F%2F127.0.0.1%3A8099%2F&xl=1048692",
+  "results": [
+    {
+      "name": "config.json",
+      "status": "verified",
+      "size": 60,
+      "expected": "2ae3b69d2f2f091479e1804f8ee2a82a565b0dd50f91f47fe5b27c2a2d4b5955"
+    },
+    {
+      "name": "model.gguf",
+      "status": "verified",
+      "size": 1048576,
+      "expected": "413f843f569c1ca58c90be3e28de1fdf11d60ad252c8a6f418b5f035aa4f6f57"
+    },
+    {
+      "name": "README.md",
+      "status": "verified",
+      "size": 56,
+      "expected": "6d676424009f01769a6fea33505a79e22c40661f1072197f574ce583bdd0badc"
+    }
+  ]
+}
+exit=0
+
+$ node apps/cli/dist/cli.js verify --event-file /tmp/ow-out/ev.json --dir /tmp/ow-dl
+{
+  "ok": true,
+  "modelId": "openweights/demo-model",
+  "infoHash": "de9c880462e01928a6e70e21fd9e42ad5c1db583",
+  "summary": {
+    "verified": 3,
+    "tampered": 0,
+    "missing": 0,
+    "noHashPublished": 0
+  },
+  "results": [
+    {
+      "name": "config.json",
+      "expected": "2ae3b69d2f2f091479e1804f8ee2a82a565b0dd50f91f47fe5b27c2a2d4b5955",
+      "actual": "2ae3b69d2f2f091479e1804f8ee2a82a565b0dd50f91f47fe5b27c2a2d4b5955",
+      "status": "verified"
+    },
+    {
+      "name": "model.gguf",
+      "expected": "413f843f569c1ca58c90be3e28de1fdf11d60ad252c8a6f418b5f035aa4f6f57",
+      "actual": "413f843f569c1ca58c90be3e28de1fdf11d60ad252c8a6f418b5f035aa4f6f57",
+      "status": "verified"
+    },
+    {
+      "name": "README.md",
+      "expected": "6d676424009f01769a6fea33505a79e22c40661f1072197f574ce583bdd0badc",
+      "actual": "6d676424009f01769a6fea33505a79e22c40661f1072197f574ce583bdd0badc",
+      "status": "verified"
+    }
+  ]
+}
+exit=0
+
+tampered first byte of /tmp/ow-dl/model.gguf
+$ node apps/cli/dist/cli.js verify --event-file /tmp/ow-out/ev.json --dir /tmp/ow-dl
+{
+  "ok": false,
+  "modelId": "openweights/demo-model",
+  "infoHash": "de9c880462e01928a6e70e21fd9e42ad5c1db583",
+  "summary": {
+    "verified": 2,
+    "tampered": 1,
+    "missing": 0,
+    "noHashPublished": 0
+  },
+  "results": [
+    {
+      "name": "config.json",
+      "expected": "2ae3b69d2f2f091479e1804f8ee2a82a565b0dd50f91f47fe5b27c2a2d4b5955",
+      "actual": "2ae3b69d2f2f091479e1804f8ee2a82a565b0dd50f91f47fe5b27c2a2d4b5955",
+      "status": "verified"
+    },
+    {
+      "name": "model.gguf",
+      "expected": "413f843f569c1ca58c90be3e28de1fdf11d60ad252c8a6f418b5f035aa4f6f57",
+      "actual": "6a8ca087ce3ec84ba8a998f00ca2f6b65a43175f059a59e052f24b776123facf",
+      "status": "tampered"
+    },
+    {
+      "name": "README.md",
+      "expected": "6d676424009f01769a6fea33505a79e22c40661f1072197f574ce583bdd0badc",
+      "actual": "6d676424009f01769a6fea33505a79e22c40661f1072197f574ce583bdd0badc",
+      "status": "verified"
+    }
+  ]
+}
+exit=1
+
+deleted /tmp/ow-dl/README.md
+$ node apps/cli/dist/cli.js verify --event-file /tmp/ow-out/ev.json --dir /tmp/ow-dl
+{
+  "ok": false,
+  "modelId": "openweights/demo-model",
+  "infoHash": "de9c880462e01928a6e70e21fd9e42ad5c1db583",
+  "summary": {
+    "verified": 1,
+    "tampered": 1,
+    "missing": 1,
+    "noHashPublished": 0
+  },
+  "results": [
+    {
+      "name": "config.json",
+      "expected": "2ae3b69d2f2f091479e1804f8ee2a82a565b0dd50f91f47fe5b27c2a2d4b5955",
+      "actual": "2ae3b69d2f2f091479e1804f8ee2a82a565b0dd50f91f47fe5b27c2a2d4b5955",
+      "status": "verified"
+    },
+    {
+      "name": "model.gguf",
+      "expected": "413f843f569c1ca58c90be3e28de1fdf11d60ad252c8a6f418b5f035aa4f6f57",
+      "actual": "6a8ca087ce3ec84ba8a998f00ca2f6b65a43175f059a59e052f24b776123facf",
+      "status": "tampered"
+    },
+    {
+      "name": "README.md",
+      "expected": "6d676424009f01769a6fea33505a79e22c40661f1072197f574ce583bdd0badc",
+      "status": "missing"
+    }
+  ]
+}
+exit=1
+
+$ kill 66699 66702
+# done 2026-12-11T18:12:20Z
