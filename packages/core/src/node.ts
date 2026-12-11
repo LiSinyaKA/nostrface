@@ -1,0 +1,27 @@
+/**
+ * @openweights/core/node — node-only helpers.
+ *
+ * node:crypto / node:fs based hashing and verification, Buffer-returning
+ * metainfo, and a `ws`-backed RelayPool. Import from a Node context only
+ * (CLI, relay server, e2e); browsers should use the main entry.
+ */
+
+export * from "./nip35.js";
+export * from "./metainfo.js";
+export * from "./verify.js";
+export {
+  RelayPool,
+  type RelayPoolOptions,
+  type PublishResult,
+} from "./relay.js";
+export {
+  BencodeDict,
+  bencode,
+  type Bencodable,
+} from "./bencode.js";
+export {
+  setDigest,
+  webCryptoDigest,
+  type Digest,
+  type DigestAlgorithm,
+} from "./browser/crypto.js";

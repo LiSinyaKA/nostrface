@@ -1,110 +1,135 @@
 #!/usr/bin/env node
 /**
- * OpenWeights CLI (PRD §5.5): search / verify kind-2003 model events.
- * Machine-readable JSON output for agents. `publish` is a stub until the
- * seeder/magnet pipeline lands.
+ * OpenWeights CLI (PRD section 5.5) — agent/developer interface for the
+ * Nostr-native open-weight model layer. Every command prints JSON.
  *
  * Usage:
- *   ow search <query> [--relays ws://a,ws://b]
- *   ow verify <event.json>
- *   ow publish <dir>          (stub)
+ *   ow publish <dir> --id org/model [--title T] [--license L] [--arch A]
+ *        [--quant Q] [--params P] [--relays ws://a,ws://b]
+ *        [--nsec nsec1... | OW_NSEC env] [--webseed url]... [--piece-length N]
+ *        [--out dir]
+ *   ow search <query> [--relay ws://a | --relays a,b]
+ *   ow info <org/model> [--relay ws://a | --relays a,b]
+ *   ow verify --event-file ev.json --dir ./downloads
+ *   ow download <org/model> --dir ./models [--relay ws://a | --relays a,b]
+ *
+ * Env: OW_NSEC (nsec1... or hex), OW_RELAYS (comma-separated ws:// URLs).
  */
 
-import { readFileSync } from "node:fs";
-import { RelayPool, parseModelEvent } from "@openweights/core";
+import { runPublish } from "./publish.js";
+import { runSearch } from "./search.js";
+import { runInfo } from "./info.js";
+import { runVerify } from "./verify.js";
+import { runDownload } from "./download.js";
+import { parseArgs, flag, flagAll, relayList } from "./args.js";
 
-const DEFAULT_RELAYS = (process.env.NOSTR_RELAYS ?? "wss://relay.damus.io")
-  .split(",")
-  .map((s) => s.trim())
-  .filter(Boolean);
+const USAGE = [
+  "usage:",
+  "  ow publish <dir> --id org/model [meta flags] [--relays ws://...] [--nsec nsec1...]",
+  "  ow search <query> [--relay ws://a | --relays a,b]",
+  "  ow info <org/model> [--relay ws://a | --relays a,b]",
+  "  ow verify --event-file ev.json --dir ./downloads",
+  "  ow download <org/model> --dir ./models [--relay ws://a | --relays a,b]",
+].join("\n");
 
-function arg(flag: string): string | undefined {
-  const i = process.argv.indexOf(flag);
-  return i >= 0 && i + 1 < process.argv.length ? process.argv[i + 1] : undefined;
+function envRelays(): string[] {
+  return (process.env.OW_RELAYS ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
-async function search(query: string): Promise<void> {
-  const relays = arg("--relays")?.split(",") ?? DEFAULT_RELAYS;
-  const pool = new RelayPool(relays, { timeoutMs: 8000 });
-  await pool.connect();
-  const events = await pool.query({ kinds: [2003] });
-  pool.close();
-  const q = query.toLowerCase();
-  const hits = events
-    .map((e) => parseModelEvent(e))
-    .filter((p): p is NonNullable<typeof p> => p !== null)
-    .filter((p) => p.title.toLowerCase().includes(q) || p.modelId.toLowerCase().includes(q))
-    .map((p) => ({
-      title: p.title,
-      modelId: p.modelId,
-      license: p.license,
-      quantization: p.quantization,
-      params: p.params,
-      infoHash: p.infoHashHex,
-      files: p.files,
-      webSeeds: p.webSeeds,
-      pubkey: p.event.pubkey,
-      created_at: p.event.created_at,
-    }));
-  process.stdout.write(JSON.stringify({ ok: true, query, count: hits.length, results: hits }, null, 2) + "\n");
-}
+export async function main(argv: string[]): Promise<number> {
+  const [cmd, ...rest] = argv;
+  const args = parseArgs(rest);
 
-function verify(eventFile: string): void {
-  const event = JSON.parse(readFileSync(eventFile, "utf8"));
-  const parsed = parseModelEvent(event);
-  if (!parsed) {
-    process.stdout.write(JSON.stringify({ ok: false, error: "invalid or unsupported event" }) + "\n");
-    process.exitCode = 1;
-    return;
-  }
-  process.stdout.write(
-    JSON.stringify(
-      {
-        ok: true,
-        signatureValid: true,
-        title: parsed.title,
-        modelId: parsed.modelId,
-        infoHash: parsed.infoHashHex,
-        files: parsed.files,
-        webSeeds: parsed.webSeeds,
-      },
-      null,
-      2,
-    ) + "\n",
-  );
-}
-
-async function main(): Promise<void> {
-  const [cmd, ...rest] = process.argv.slice(2);
   switch (cmd) {
+    case "publish": {
+      const dir = args.positional[0];
+      if (!dir) throw new Error(USAGE);
+      const modelId = flag(args, "id");
+      if (!modelId) throw new Error("publish: --id org/model is required");
+      const nsec = flag(args, "nsec") ?? process.env.OW_NSEC;
+      if (!nsec) throw new Error("publish: --nsec nsec1... or OW_NSEC env is required");
+      const pieceLength = Number(flag(args, "piece-length") ?? 262144);
+      if (!Number.isInteger(pieceLength) || pieceLength < 512) {
+        throw new Error("publish: --piece-length must be an integer >= 512");
+      }
+      const relays = relayList(args);
+      return await runPublish(
+        {
+          dir,
+          modelId,
+          title: flag(args, "title"),
+          license: flag(args, "license"),
+          architecture: flag(args, "arch"),
+          quantization: flag(args, "quant"),
+          params: flag(args, "params"),
+          description: flag(args, "description"),
+          relays: relays.length > 0 ? relays : envRelays(),
+          nsec,
+          webSeeds: flagAll(args, "webseed"),
+          pieceLength,
+          outDir: flag(args, "out"),
+        },
+        (s) => process.stdout.write(s),
+      );
+    }
     case "search": {
-      const query = rest[0];
-      if (!query) throw new Error("usage: ow search <query>");
-      await search(query);
-      break;
+      const query = args.positional[0];
+      if (!query) throw new Error(USAGE);
+      const relays = relayList(args);
+      return await runSearch(
+        query,
+        relays.length > 0 ? relays : envRelays(),
+        (s) => process.stdout.write(s),
+      );
+    }
+    case "info": {
+      const modelId = args.positional[0];
+      if (!modelId) throw new Error(USAGE);
+      const relays = relayList(args);
+      return await runInfo(
+        modelId,
+        relays.length > 0 ? relays : envRelays(),
+        (s) => process.stdout.write(s),
+      );
     }
     case "verify": {
-      const file = rest[0];
-      if (!file) throw new Error("usage: ow verify <event.json>");
-      verify(file);
-      break;
+      const eventFile = flag(args, "event-file");
+      const dir = flag(args, "dir") ?? ".";
+      if (!eventFile) throw new Error("verify: --event-file ev.json is required");
+      return await runVerify(eventFile, dir, (s) => process.stdout.write(s));
     }
-    case "publish": {
-      process.stdout.write(
-        JSON.stringify({ ok: false, error: "publish pipeline lands in a follow-up intent" }) + "\n",
+    case "download": {
+      const modelId = args.positional[0];
+      if (!modelId) throw new Error(USAGE);
+      const dir = flag(args, "dir") ?? ".";
+      const relays = relayList(args);
+      return await runDownload(
+        { modelId, dir, relays: relays.length > 0 ? relays : envRelays() },
+        (s) => process.stdout.write(s),
       );
-      process.exitCode = 1;
-      break;
     }
     default:
-      process.stdout.write(
-        "usage: ow <search|verify|publish> ...\n",
-      );
-      process.exitCode = cmd ? 1 : 0;
+      process.stderr.write(USAGE + "\n");
+      return cmd ? 1 : 0;
   }
 }
 
-main().catch((err) => {
-  process.stderr.write(String(err?.message ?? err) + "\n");
-  process.exitCode = 1;
-});
+const isDirectRun =
+  process.argv[1] !== undefined &&
+  import.meta.url === new URL("file://" + process.argv[1]).href;
+
+if (isDirectRun) {
+  main(process.argv.slice(2))
+    .then((code) => {
+      process.exitCode = code;
+    })
+    .catch((err) => {
+      const message = err instanceof Error ? err.message : String(err);
+      process.stdout.write(JSON.stringify({ ok: false, error: message }) + "\n");
+      process.stderr.write(message + "\n");
+      process.exitCode = 1;
+    });
+}

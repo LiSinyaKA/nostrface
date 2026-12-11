@@ -1,5 +1,16 @@
-export * from "./bencode.js";
-export * from "./metainfo.js";
+/**
+ * @openweights/core — main entry, browser-safe.
+ *
+ * No node: built-ins or npm node-only deps at module top level: hashing runs
+ * on WebCrypto (injectable), relay sockets on the global WebSocket
+ * (injectable via options.socketFactory). Node-only helpers (node:crypto
+ * SHA-256, `ws` sockets, fs streaming hashes) live under the
+ * `@openweights/core/node` subpath.
+ */
+
+export * from "./browser/bencode.js";
+export * from "./browser/crypto.js";
+export * from "./browser/magnet.js";
+export * from "./browser/relay.js";
+export * from "./browser/keys.js";
 export * from "./nip35.js";
-export * from "./verify.js";
-export * from "./relay.js";

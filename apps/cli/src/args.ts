@@ -1,0 +1,75 @@
+/**
+ * Minimal argv parser shared by every ow command.
+ * Supports `--flag value`, `--flag=value`, boolean flags and repeatable flags.
+ */
+
+export interface ParsedArgs {
+  positional: string[];
+  /** flag name (without leading dashes) -> collected values */
+  flags: Map<string, string[]>;
+}
+
+export function parseArgs(
+  argv: string[],
+  booleanFlags: Set<string> = new Set(["json", "force", "private", "resume"]),
+): ParsedArgs {
+  const positional: string[] = [];
+  const flags = new Map<string, string[]>();
+  for (let i = 0; i < argv.length; i++) {
+    const tok = argv[i];
+    if (tok.startsWith("--")) {
+      const eq = tok.indexOf("=");
+      if (eq >= 0) {
+        const name = tok.slice(2, eq);
+        const val = tok.slice(eq + 1);
+        push(flags, name, val);
+        continue;
+      }
+      const name = tok.slice(2);
+      if (booleanFlags.has(name)) {
+        push(flags, name, "true");
+        continue;
+      }
+      const val = argv[i + 1];
+      if (val === undefined || val.startsWith("--")) {
+        push(flags, name, "true");
+        continue;
+      }
+      push(flags, name, val);
+      i++;
+      continue;
+    }
+    positional.push(tok);
+  }
+  return { positional, flags };
+}
+
+function push(flags: Map<string, string[]>, name: string, value: string): void {
+  const arr = flags.get(name) ?? [];
+  arr.push(value);
+  flags.set(name, arr);
+}
+
+/** First value for a flag, or undefined. */
+export function flag(args: ParsedArgs, name: string): string | undefined {
+  return args.flags.get(name)?.[0];
+}
+
+/** All values for a repeatable flag. */
+export function flagAll(args: ParsedArgs, name: string): string[] {
+  return args.flags.get(name) ?? [];
+}
+
+/** Comma-separated `--relays a,ws://b` (also accepts repeated --relay/--relays). */
+export function relayList(args: ParsedArgs): string[] {
+  const out: string[] = [];
+  for (const name of ["relay", "relays"]) {
+    for (const v of args.flags.get(name) ?? []) {
+      for (const part of v.split(",")) {
+        const trimmed = part.trim();
+        if (trimmed) out.push(trimmed);
+      }
+    }
+  }
+  return out;
+}

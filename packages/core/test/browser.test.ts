@@ -1,0 +1,134 @@
+/**
+ * Browser-safe core surface: WebCrypto digests, browser bencode parity with
+ * the node version, and the event→magnet mapping used by the web client.
+ */
+import { describe, it, expect } from "vitest";
+import { generateSecretKey } from "nostr-tools";
+import { bencode as bencodeBrowser, BencodeDict, bytesToHex } from "../src/browser/bencode.js";
+import { bencode as bencodeNode, BencodeDict as BencodeDictNode } from "../src/bencode.js";
+import { sha256Hex, sha1Hex } from "../src/browser/crypto.js";
+import {
+  createInfoDict,
+  computeInfoHashAsync,
+  createMagnet,
+  parseMagnet,
+  buildTorrentAsync,
+} from "../src/browser/magnet.js";
+import { createModelEvent, parseModelEvent } from "../src/nip35.js";
+
+const utf8 = new TextEncoder();
+
+describe("browser bencode", () => {
+  it("produces identical bytes to the node encoder", () => {
+    const mkBrowser = () => {
+      const dict = new BencodeDict();
+      dict.set("name", "spam");
+      dict.set("piece length", 524288);
+      dict.set("pieces", new Uint8Array([1, 2, 3]));
+      const nested = new BencodeDict();
+      nested.set("path", ["a", "b.bin"]);
+      nested.set("length", 10);
+      dict.set("files", [nested]);
+      return dict;
+    };
+    const mkNode = () => {
+      const dict = new BencodeDictNode();
+      dict.set("name", "spam");
+      dict.set("piece length", 524288);
+      dict.set("pieces", new Uint8Array([1, 2, 3]));
+      const nested = new BencodeDictNode();
+      nested.set("path", ["a", "b.bin"]);
+      nested.set("length", 10);
+      dict.set("files", [nested]);
+      return dict;
+    };
+    expect(Array.from(bencodeBrowser(mkBrowser()))).toEqual(Array.from(bencodeNode(mkNode())));
+    expect(Array.from(bencodeBrowser("spam"))).toEqual([52, 58, 115, 112, 97, 109]); // "4:spam"
+  });
+});
+
+describe("WebCrypto digests", () => {
+  it("sha256Hex matches the well-known empty-string digest", async () => {
+    expect(await sha256Hex("")).toBe(
+      "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    );
+  });
+
+  it("sha1Hex matches the well-known empty-string digest", async () => {
+    expect(await sha1Hex("")).toBe("da39a3ee5e6b4b0d3255bfef95601890afd80709");
+  });
+});
+
+describe("event → magnet mapping", () => {
+  const secretKey = generateSecretKey();
+
+  it("maps a parsed kind-2003 event to a magnet with matching xt/dn/xl/ws", () => {
+    const infoHashHex = "a".repeat(40);
+    const event = createModelEvent(
+      {
+        title: "Llama-3-70B Q4_K_M",
+        modelId: "meta-llama/Llama-3-70B",
+        infoHashHex,
+        license: "mit",
+        quantization: "Q4_K_M",
+        params: "70B",
+        files: [
+          { name: "shards/model-00001.bin", size: 4_000_000_000 },
+          { name: "shards/model-00002.bin", size: 1_500_000_000 },
+        ],
+        webSeeds: ["https://cdn.example/seeds"],
+        createdAt: 1_700_000_000,
+      },
+      secretKey,
+    );
+
+    const parsed = parseModelEvent(event);
+    expect(parsed).not.toBeNull();
+    expect(parsed!.modelId).toBe("meta-llama/Llama-3-70B");
+
+    // The web client's mapping: x tag → magnet xt, title → dn, file sizes → xl,
+    // webseed tags → ws.
+    const magnet = createMagnet({
+      infoHashHex: parsed!.infoHashHex,
+      name: parsed!.title,
+      webSeeds: parsed!.webSeeds,
+      length: parsed!.files.reduce((s, f) => s + f.size, 0),
+    });
+
+    const round = parseMagnet(magnet);
+    expect(round.infoHashHex).toBe(infoHashHex);
+    expect(magnet).toContain("xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    expect(magnet).toContain(`dn=${encodeURIComponent("Llama-3-70B Q4_K_M")}`);
+    expect(round.name).toBe("Llama-3-70B Q4_K_M");
+    expect(round.length).toBe(5_500_000_000);
+    expect(round.webSeeds).toEqual(["https://cdn.example/seeds"]);
+  });
+
+  it("computeInfoHashAsync matches the node infohash over the same metainfo", async () => {
+    const { computeInfoHash } = await import("../src/metainfo.js");
+    const options = {
+      name: "model.bin",
+      files: [{ path: "model.bin", length: 1234 }],
+      pieceLength: 524288,
+      urlList: ["http://seed.local/model.bin"],
+    };
+    expect(await computeInfoHashAsync(options)).toBe(computeInfoHash(options));
+  });
+
+  it("buildTorrentAsync returns metainfo bytes + infohash + magnet consistently", async () => {
+    const files = [{ path: "a.bin", length: 100 }];
+    const { metainfo, infoHashHex, magnet } = await buildTorrentAsync({
+      name: "a.bin",
+      files,
+      pieceLength: 64,
+    });
+    expect(metainfo.length).toBeGreaterThan(20);
+    expect(infoHashHex).toMatch(/^[0-9a-f]{40}$/);
+    expect(magnet).toBe(
+      createMagnet({ infoHashHex, name: "a.bin", length: 100 }),
+    );
+    // bencoded dict starts with 'd' (0x64)
+    expect(bytesToHex(metainfo).startsWith("64")).toBe(true);
+    expect(createInfoDict({ name: "a.bin", files, pieceLength: 64 }).get("name")).toBe("a.bin");
+  });
+});

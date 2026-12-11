@@ -1,4 +1,6 @@
 node_modules/
 dist/
-*.tsbuildinfo
-.DS_Store
+.tmp/
+cmd-output/
+*.log
+apps/web/preview.log
