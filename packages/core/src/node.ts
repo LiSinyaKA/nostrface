@@ -25,3 +25,5 @@ export {
   type Digest,
   type DigestAlgorithm,
 } from "./browser/crypto.js";
+export * from "./hybrid.js";
+export * from "./merkle.js";

@@ -78,9 +78,8 @@ export function bencode(value: Bencodable): Uint8Array {
   }
   if (value instanceof BencodeDict) {
     const parts: Uint8Array[] = [utf8.encode("d")];
-    const sorted = [...value.entries].sort((a, b) =>
-      a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0,
-    );
+    // BEP-3: keys sorted as raw (UTF-8) byte strings, not UTF-16 units.
+    const sorted = [...value.entries].sort((a, b) => compareUtf8(a[0], b[0]));
     for (const [k, v] of sorted) {
       parts.push(bencode(k));
       parts.push(bencode(v));
@@ -96,4 +95,15 @@ export function bytesToHex(bytes: Uint8Array): string {
   let hex = "";
   for (const b of bytes) hex += b.toString(16).padStart(2, "0");
   return hex;
+}
+
+/** Compare two strings by their UTF-8 byte sequences (bencode key order). */
+export function compareUtf8(a: string, b: string): number {
+  const ea = new TextEncoder().encode(a);
+  const eb = new TextEncoder().encode(b);
+  const n = Math.min(ea.length, eb.length);
+  for (let i = 0; i < n; i++) {
+    if (ea[i] !== eb[i]) return ea[i] - eb[i];
+  }
+  return ea.length - eb.length;
 }
