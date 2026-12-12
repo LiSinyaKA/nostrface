@@ -1,0 +1,13 @@
+{
+  "names": {
+    "_": "abab7fb1838a7aa61cedb1398107651aba219b79c5835eb0c70b58a676d46742",
+    "indexer": "abab7fb1838a7aa61cedb1398107651aba219b79c5835eb0c70b58a676d46742",
+    "nostrface": "abab7fb1838a7aa61cedb1398107651aba219b79c5835eb0c70b58a676d46742"
+  },
+  "relays": {
+    "abab7fb1838a7aa61cedb1398107651aba219b79c5835eb0c70b58a676d46742": [
+      "wss://relay.nostrface.co",
+      "ws://pwxvz4nnlzm42wvm6lc6onqwgm3gvevlyt6v4zwqbikx7qyctmtln7id.onion/relay"
+    ]
+  }
+}
