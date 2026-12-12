@@ -18,7 +18,7 @@ import {
   Radio,
   ShieldCheck,
 } from "lucide-react";
-import { HEALTH_THRESHOLDS } from "@openweights/core";
+import { HEALTH_THRESHOLDS } from "@nostrface/core";
 import { useModelFeed, useSwarmHealth } from "../lib/feed";
 import { loadFollows, loadMutes } from "../lib/store";
 import { healthBucket, resolveHealth, type HealthBucket } from "../lib/health";
@@ -197,7 +197,7 @@ export default function Swarm() {
   }, [endangeredAll, pledgeGb]);
 
   const pledgeCmd = useMemo(() => {
-    if (pledged.picked.length === 0) return "ow scrape --all";
+    if (pledged.picked.length === 0) return "nf scrape --all";
     return pledged.picked
       .slice(0, 3)
       .map((r) => downloadCommandFor(r.m, true))

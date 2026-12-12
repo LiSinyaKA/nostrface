@@ -3,8 +3,8 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { generateSecretKey, nip19 } from "nostr-tools";
-import { RelayPool, parseModelEvent } from "@openweights/core/node";
-import { startRelay, type RelayHandle } from "@openweights/relay";
+import { RelayPool, parseModelEvent } from "@nostrface/core/node";
+import { startRelay, type RelayHandle } from "@nostrface/relay";
 import {
   extractPirateFaceHomeRepos,
   parseOpenFaceEntry,

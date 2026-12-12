@@ -1,11 +1,12 @@
 {
-  "name": "@openweights/relay",
+  "name": "@nostrface/relay",
   "version": "0.1.0",
   "type": "module",
-  "description": "Minimal self-hostable Nostr relay for OpenWeights (in-memory, NIP-01 EVENT/REQ/OK/EOSE)",
+  "description": "Minimal self-hostable Nostr relay for NostrFace (NIP-01 + NIP-09 + optional swarm scraper)",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
+    "nf-relay": "./dist/index.js",
     "ow-relay": "./dist/index.js"
   },
   "exports": {
@@ -23,7 +24,7 @@
     "test": "echo \"(relay exercised via scripts/e2e)\" && exit 0"
   },
   "dependencies": {
-    "@openweights/core": "workspace:*",
+    "@nostrface/core": "workspace:*",
     "nostr-tools": "^2.10.4",
     "ws": "^8.18.0"
   },

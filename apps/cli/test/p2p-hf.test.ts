@@ -19,7 +19,7 @@ import {
   parseMagnet,
   parseModelEvent,
   type ParsedModelEvent,
-} from "@openweights/core/node";
+} from "@nostrface/core/node";
 
 import {
   fetchHfRepo,

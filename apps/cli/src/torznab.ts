@@ -20,9 +20,9 @@
 import { createServer, type Server } from "node:http";
 import { AddressInfo } from "node:net";
 
-import { RelayPool, parseModelEvent } from "@openweights/core/node";
+import { RelayPool, parseModelEvent } from "@nostrface/core/node";
 import { magnetForEvent } from "./magnet.js";
-import type { ParsedModelEvent } from "@openweights/core/node";
+import type { ParsedModelEvent } from "@nostrface/core/node";
 
 /** Newznab category 2000 = models/AI (our mapping for PRD §5.5). */
 export const TORZNAB_CATEGORY = 2000;
@@ -68,7 +68,7 @@ export function buildCapsXml(): string {
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     "<caps>",
-    "<server title=\"OpenWeights\" version=\"0.2\" url=\"/\" encodewidth=\"100\" />",
+    "<server title=\"NostrFace\" version=\"0.2\" url=\"/\" encodewidth=\"100\" />",
     "<limits max=\"100\" />",
     "<searching>",
     "<search available=\"yes\" supportedParams=\"q\" />",
@@ -111,7 +111,7 @@ export function buildSearchXml(items: TorznabItem[]): string {
     '<?xml version="1.0" encoding="UTF-8"?>',
     "<rss version=\"2.0\" xmlns:attr=\"http://www.newznab.com/DTD/2010/feeds/attributes/\">",
     '  <channel>',
-    "    <title>OpenWeights</title>",
+    "    <title>NostrFace</title>",
     "    <description>Nostr-native open-weight model index (NIP-35 kind 2003)</description>",
     ...rows,
     "  </channel>",

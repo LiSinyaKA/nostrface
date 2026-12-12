@@ -2,7 +2,7 @@
  * BEP-3 metainfo + magnet, browser-safe (main entry): pure logic plus
  * WebCrypto-based v1 infohash (SHA-1) and metainfo bytes as Uint8Array.
  * The node-flavored variants (node:crypto SHA-1, Buffer output, fs streaming)
- * live in ../metainfo.ts and are exported from the `@openweights/core/node`
+ * live in ../metainfo.ts and are exported from the `@nostrface/core/node`
  * subpath.
  */
 

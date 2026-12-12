@@ -1,4 +1,4 @@
-# OpenWeights — Design & Tech Stack (DESIGN.md)
+# NostrFace — Design & Tech Stack (DESIGN.md)
 
 > Stack-selection document for goal #7301. It records **what we chose, why, and
 > how each choice maps to the PRD** (`docs/OpenWeights-PRD.md`), and how the code
@@ -17,7 +17,7 @@
 | Relay client | **Small `ws`-based relay pool** (connect/publish/query, signature-checks responses) | §4 client-first, §5.2 query relays for kind 2003 |
 | Relay server | **`server/relay`**: minimal self-hostable in-memory Nostr relay (NIP-01 EVENT/REQ/OK/EOSE/CLOSE) | §4 "Relays: existing + dedicated", §9 self-hosting |
 | Web UI | **Vite + React 18 + TypeScript + Tailwind CSS v4** (`apps/web`) | §4 core client = web app, §8 frontend row |
-| CLI | **`apps/cli`** (`ow search|verify|publish`), JSON output for agents | §5.5 CLI + machine-readable output |
+| CLI | **`apps/cli`** (`nf search|verify|publish`), JSON output for agents | §5.5 CLI + machine-readable output |
 | Tests | **vitest** unit tests in `packages/core/test` + `apps/cli/test` (local-tracker swarms), plus `scripts/e2e` (local relay + local tracker: publish → peer-only download → scrape → health event; no internet) | §9 MVP, §10 success criteria |
 | Monorepo | **pnpm workspace**: `packages/core`, `apps/web`, `apps/cli`, `server/relay`, `scripts/e2e` | §4 client-first architecture in one repo |
 
@@ -28,7 +28,7 @@ open-weights/
 ├── DESIGN.md                  ← this file (stack selection, goal #7301)
 ├── docs/OpenWeights-PRD.md    ← requirements
 ├── pnpm-workspace.yaml
-├── packages/core/             ← @openweights/core: protocol layer
+├── packages/core/             ← @nostrface/core: protocol layer
 │   ├── src/bencode.ts         BEP-3 bencoder (deterministic, key-sorted)
 │   ├── src/metainfo.ts        .torrent metainfo (legacy v1 builder), node entry re-exports
 │   ├── src/hybrid.ts          BEP-52 hybrid builder (streamed v1 pieces + v2 merkle + sha256, BEP-47 pads)
@@ -42,7 +42,7 @@ open-weights/
 │   └── test/                  vitest unit tests (bencode/metainfo/nip35/verify/relay)
 ├── apps/web/                  ← Vite + React + TS + Tailwind v4 client (Discover UI)
 ├── apps/cli/                  ← `ow` CLI (publish/search/download/seed/scrape/…), JSON output; src/engine/ = webtorrent engine
-├── server/relay/              ← @openweights/relay: self-hostable minimal relay + startRelay() + dependency-free tracker scraper (./scrape)
+├── server/relay/              ← @nostrface/relay: self-hostable minimal relay + startRelay() + dependency-free tracker scraper (./scrape)
 └── scripts/e2e/                ← end-to-end: smoke + P2P (hybrid publish → peer download → scrape → health)
 ```
 
@@ -51,7 +51,7 @@ open-weights/
 1. **TypeScript end-to-end instead of Rust/Go CLI + Svelte/React split.**
    The PRD's core value is *one client-first product* that a human or an agent can
    run anywhere. A single language lets the browser app, CLI, relay server and
-   protocol layer share `@openweights/core` verbatim (same event encoding, same
+   protocol layer share `@nostrface/core` verbatim (same event encoding, same
    verification code paths — important for §6 "strict signature verification":
    there is exactly one implementation to audit). nostr-tools v2 is mature,
    audited enough for MVP, and removes the need to hand-roll secp256k1 signing.
@@ -81,7 +81,7 @@ open-weights/
 
 5. **In-memory minimal relay for e2e/dev.**
    §9 wants "at least one public relay reliably serves the events"; we ship a
-   zero-config self-hostable relay (`ow-relay`) so the whole flow is verifiable
+   zero-config self-hostable relay (`nf-relay`) so the whole flow is verifiable
    with no internet at all — supporting §6 censorship-resistance/offline-first.
 
 ## 4. How the code maps to PRD sections
@@ -93,10 +93,10 @@ open-weights/
 - **§5.1 v1/v2 infohashes** → `metainfo.ts` `createHybridTorrent()` (Node
   entry) emits BEP-52 hybrid torrents; see §6.
 - **§5.2 Discovery** → `relay.ts` `RelayPool.query()` (kinds/tag filters), CLI
-  `ow search` filters locally; WoT filtering builds on NIP-02 follows later.
-- **§5.3 Download & verification** → `ow download` (§10): webtorrent peers,
+  `nf search` filters locally; WoT filtering builds on NIP-02 follows later.
+- **§5.3 Download & verification** → `nf download` (§10): webtorrent peers,
   then BEP-19/flat web seeds; `verify.ts` streams SHA-256 and reports
-  `verified|tampered|missing|no-hash-published` per file; `--seed` / `ow seed`.
+  `verified|tampered|missing|no-hash-published` per file; `--seed` / `nf seed`.
 - **§5.5 CLI/agents** → `apps/cli` prints JSON (`{ok, results:[...]}`) so an
   agent can consume `search`/`verify` without parsing prose.
 - **§6 Security/privacy** → strict `verifyEvent` on every ingest path (pool
@@ -113,15 +113,15 @@ open-weights/
 pnpm install                 # install workspace
 pnpm -r rebuild               # once per checkout: native addons (node-datachannel, utp-native)
 pnpm -r build                 # build every package (tsc / vite)
-pnpm --filter @openweights/core test   # vitest unit tests
-pnpm --filter @openweights/e2e test    # local e2e smoke (no internet)
-pnpm --filter @openweights/web dev     # Vite dev server (UI)
+pnpm --filter @nostrface/core test   # vitest unit tests
+pnpm --filter @nostrface/e2e test    # local e2e smoke (no internet)
+pnpm --filter @nostrface/web dev     # Vite dev server (UI)
 node server/relay/dist/index.js --port=7284   # run the local relay
 ```
 ## 6. Infohash versioning decision (BEP-52 hybrid by default)
 
 The PRD §5.1 asks for "both v1 and v2 (BEP-52) infohashes where relevant".
-**Decision (P2P slice): `ow publish` always builds a BEP-52 *hybrid*
+**Decision (P2P slice): `nf publish` always builds a BEP-52 *hybrid*
 torrent** — one info dict that is simultaneously a valid v1 torrent
 (`pieces`, BEP-47 pad files) and a valid v2 torrent (`file tree`,
 `piece layers`, `meta version: 2`).
@@ -143,12 +143,12 @@ torrent** — one info dict that is simultaneously a valid v1 torrent
 ## 7. Torznab / indexer choice (PRD §4 local indexer, §5.5)
 
 The PRD suggests a Go/Rust local indexer for *arr integration. **Decision:
-implement the Torznab endpoint in TypeScript inside the CLI (`ow torznab`)**
+implement the Torznab endpoint in TypeScript inside the CLI (`nf torznab`)**
 rather than as a separate Go/Rust service.
 
 - Rationale: Torznab is a thin HTTP+XML protocol over relay queries. The
   CLI already owns the relay pool, event parsing, and magnet generation, so
-  `ow torznab --port 9117 --relay ws://...` reuses 100% of the existing
+  `nf torznab --port 9117 --relay ws://...` reuses 100% of the existing
   code path and adds zero new dependencies. A future Go/Rust indexer can be
   dropped in later without changing the client contract.
 - Endpoint: `GET /api?t=caps|search|tvsearch&q=...` serving RSS with
@@ -191,12 +191,12 @@ new field has a default. `ParsedModelEvent` gained `infoHashV2`, `trackers`,
 `resolve/<rev>/<path>` layout. Flat seeds are therefore event-only (kept out
 of the torrent `url-list` and magnet `ws=`); our downloader joins
 `base + path`. Since the event has no torrent-name tag, a plain
-`["webseed", url]` is also joined `base + path` by `ow download` (the
-pre-slice OpenWeights behaviour); `base/<name>/path` is only tried when a
+`["webseed", url]` is also joined `base + path` by `nf download` (the
+pre-slice NostrFace behaviour); `base/<name>/path` is only tried when a
 torrent name is known.
 
 > **NIP-35 title interop.** NIP-35 uses `["title", …]` for the title and
-> `["t", …]` for hashtags; pre-slice OpenWeights put the title in `t`, which
+> `["t", …]` for hashtags; pre-slice NostrFace put the title in `t`, which
 > breaks interop with other NIP-35 clients (dtan.xyz etc.).
 > **This release emits both `title` and the legacy `t`-as-title**; the parser
 > prefers `title` and falls back to `t`, so old and new events both work.
@@ -211,7 +211,7 @@ torrent name is known.
   OpenFace for familiarity: **endangered** < 3 seeders, **vulnerable** 3–9,
   **immortal** ≥ 10.
 - **Measurement.** Browsers can't scrape UDP trackers, so scraping happens
-  server-side: `ow scrape <id>|--all` (BEP-15 UDP + BEP-48 HTTP, max across
+  server-side: `nf scrape <id>|--all` (BEP-15 UDP + BEP-48 HTTP, max across
   trackers; a tracker that fails is skipped, all-down ⇒ `known: false` and
   nothing is published) or the relay's in-process bot
   (`--scrape-interval=15m --scrape-nsec=…`). Both use the dependency-free
@@ -236,7 +236,7 @@ torrent name is known.
 ## 10. BitTorrent engine architecture (CLI)
 
 ```
-ow download <id>
+nf download <id>
   1. resolve event   (relays; --revision / --author / newest)
   2. engine.fetch    webtorrent, PEERS ONLY: magnet (btih + event trackers),
                      DHT unless --no-dht, TCP/uTP/WebRTC; custom chunk store
@@ -259,24 +259,24 @@ ow download <id>
   aren't BEP-19 at all. So peers and HTTP run sequentially; a model with web
   seeds but no peers starts ~15 s later (`--peer-timeout` / `--no-p2p`).
 - **Loading.** The engine and its native addons (`node-datachannel`,
-  `utp-native`) are imported lazily: if they fail to load, `ow download`
-  warns and uses web seeds. `OW_ENGINE=none` disables it. LSD and
+  `utp-native`) are imported lazily: if they fail to load, `nf download`
+  warns and uses web seeds. `NF_ENGINE=none` disables it. LSD and
   UPnP/NAT-PMP are off by default for privacy.
-- **`ow seed <dir> --id`** serves already-downloaded files: it uses a
-  matching `.torrent` (`--torrent`, or the one `ow publish` wrote) or
+- **`nf seed <dir> --id`** serves already-downloaded files: it uses a
+  matching `.torrent` (`--torrent`, or the one `nf publish` wrote) or
   rebuilds the hybrid info dict, and only announces if the rebuilt `x`
   equals the event's (and the files match the event's sha256).
 - **Tests** never touch public trackers/DHT: CLI vitest sets
-  `OW_ENGINE=none` globally; swarm tests and `scripts/e2e` opt in with a
+  `NF_ENGINE=none` globally; swarm tests and `scripts/e2e` opt in with a
   local `bittorrent-tracker` and `dht/lsd/nat: false`.
 
 ## 11. Known limitations (P2P slice)
 
-1. **`ow seed` has to guess the rebuild.** The event records neither the
+1. **`nf seed` has to guess the rebuild.** The event records neither the
    torrent name nor the piece length, so without a `.torrent` it tries the
-   piece length `ow publish` would pick (or `--piece-length`) with a few
+   piece length `nf publish` would pick (or `--piece-length`) with a few
    name candidates (folder name, model-id tail, title, variants). A custom
-   `--piece-length` at publish time needs the same flag on `ow seed`.
+   `--piece-length` at publish time needs the same flag on `nf seed`.
    Adding `name`/`piece-length` tags would remove the guessing.
 2. **Web Publish is still v1-only.** `createHybridTorrent` is in core's Node
    entry only; the browser Publish page uses the legacy v1 builder (it does
@@ -297,8 +297,8 @@ ow download <id>
    `webtorrent → torrent-discovery → bittorrent-tracker → ip@2.0.1`. There
    is no patched `ip` release upstream. Inside `bittorrent-tracker`, `ip` is
    only imported by the *tracker server's* UDP parser
-   (`lib/server/parse-udp.js`), which OpenWeights runs only in tests (local
-   tracker); the CLI uses the tracker *client*, OpenWeights code never calls
+   (`lib/server/parse-udp.js`), which NostrFace runs only in tests (local
+   tracker); the CLI uses the tracker *client*, NostrFace code never calls
    `ip` (let alone `isPublic`) itself, the relay doesn't depend on
    `bittorrent-tracker` at all (own scraper), and the engine can be disabled
-   with `OW_ENGINE=none`. Revisit when upstream ships a fix.
+   with `NF_ENGINE=none`. Revisit when upstream ships a fix.

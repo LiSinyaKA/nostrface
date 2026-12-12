@@ -15,12 +15,12 @@ import {
   RelayPool,
   parseModelEvent,
   type ParsedModelEvent,
-} from "@openweights/core/node";
+} from "@nostrface/core/node";
 import {
   healthEventsFromReports,
   latestPerModel,
   scrapeModels,
-} from "@openweights/relay/scrape";
+} from "@nostrface/relay/scrape";
 
 import { normalizePubkey, resolveModelEvent } from "./download.js";
 import { decodeSecretKey } from "./nsec.js";

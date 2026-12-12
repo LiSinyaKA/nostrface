@@ -32,7 +32,7 @@ import {
   isNip07Available,
   loadOrCreateLocalKey,
   pubkeyViaNip07,
-} from "@openweights/core";
+} from "@nostrface/core";
 import { nip19 } from "nostr-tools";
 import {
   DEFAULT_RELAYS,

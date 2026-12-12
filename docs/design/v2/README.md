@@ -1,4 +1,4 @@
-# OpenWeights v2 Design Exports (Stitch)
+# NostrFace v2 Design Exports (Stitch)
 
 Redesign in **Archive Dashboard × Terminal Identity** (C+A direction) with full **Light & Dark** themes.
 

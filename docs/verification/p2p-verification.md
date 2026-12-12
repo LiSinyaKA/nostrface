@@ -19,12 +19,12 @@ From the repo root: `pnpm -r build && pnpm typecheck && pnpm -r test` → **exit
 
 ## 2. E2E: hybrid publish → peer-only download → scrape → health event
 
-`scripts/e2e/src/e2e.ts`, run by `pnpm -r test` (`@openweights/e2e`). Everything is local
+`scripts/e2e/src/e2e.ts`, run by `pnpm -r test` (`@nostrface/e2e`). Everything is local
 and deterministic (fixed fixture bytes ⇒ the same infohashes every run):
 
-1. **Infra:** in-process `@openweights/relay` (`startRelay(0)`) + local `bittorrent-tracker`
+1. **Infra:** in-process `@nostrface/relay` (`startRelay(0)`) + local `bittorrent-tracker`
    (HTTP + UDP on 127.0.0.1). No public trackers; DHT, LSD, NAT-PMP off.
-2. **Publish** via the CLI library (`runPublish` from `@openweights/cli`): 3-file dir
+2. **Publish** via the CLI library (`runPublish` from `@nostrface/cli`): 3-file dir
    (unaligned 200 KiB `model.safetensors` ⇒ BEP-47 pad, nested `tokenizer/vocab.txt`),
    16 KiB pieces, `trackers = [local http, local udp]` (no defaults), revision + upstream,
    and a **flat web seed pointing at a closed port** — web seed server is *off*, so if
@@ -45,8 +45,8 @@ and deterministic (fixed fixture bytes ⇒ the same infohashes every run):
 Live transcript (stderr check log + stdout JSON report; ports are ephemeral):
 
 ```console
-$ pnpm --filter @openweights/e2e test
-> @openweights/e2e@0.1.0 test <repo>/scripts/e2e
+$ pnpm --filter @nostrface/e2e test
+> @nostrface/e2e@0.1.0 test <repo>/scripts/e2e
 > node dist/e2e.js
 
 [e2e +  0.03s] ok  smoke: kind-2003 publish → query → parse round-trip

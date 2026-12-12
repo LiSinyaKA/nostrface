@@ -3,10 +3,10 @@
  * from the relay pool, print the parsed event + magnet.
  */
 
-import { RelayPool, parseModelEvent } from "@openweights/core/node";
+import { RelayPool, parseModelEvent } from "@nostrface/core/node";
 import { magnetForEvent } from "./magnet.js";
 
-import type { ParsedModelEvent } from "@openweights/core/node";
+import type { ParsedModelEvent } from "@nostrface/core/node";
 
 export async function runInfo(
   modelId: string,

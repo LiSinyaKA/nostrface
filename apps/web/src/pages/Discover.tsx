@@ -22,7 +22,7 @@ import {
   Table2,
   TrendingUp,
 } from "lucide-react";
-import type { ModelType, ParsedModelEvent } from "@openweights/core";
+import type { ModelType, ParsedModelEvent } from "@nostrface/core";
 import { useModelFeed, useSwarmHealth } from "../lib/feed";
 import { healthBucket, resolveHealth } from "../lib/health";
 import { paginate, sortRows, type Row, type SortKey } from "../lib/facets";
@@ -272,11 +272,14 @@ export default function Discover() {
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="space-y-1.5">
             <div className="font-mono text-[11px] font-semibold uppercase tracking-widest text-primary">
-              NOSTR KIND 2003 // HYBRID BITTORRENT V1+V2 // SHA-256 VERIFIED // WEB-OF-TRUST
+              HYBRID BITTORRENT V1+V2 // HTTP WEB SEEDS // SHA-256 VERIFIED // ZERO CENTRAL SERVER
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink">
-              Decentralized Open-Weight Archive
+              Uncensorable Open-Weight AI Archive
             </h1>
+            <p className="font-mono text-xs text-ink-dim">
+              Download &amp; seed open models and datasets peer-to-peer. Indexed on Nostr relays — no account, no single server, no takedowns.
+            </p>
           </div>
           <div className="inline-flex items-center gap-2 rounded border border-edge bg-panel-subtle px-3 py-1.5 font-mono text-[11px] text-ink-dim">
             <StatusDot state={dot} />

@@ -1,4 +1,4 @@
-# OpenWeights Design Specification (v2 — Terminal Archive, Light & Dark)
+# NostrFace Design Specification (v2 — Terminal Archive, Light & Dark)
 
 Canonical visual contract for `apps/web`, aligned with the Stitch v2 screens in [`docs/design/v2/`](v2/README.md) (`projects/3750911581138476134`).
 
@@ -38,7 +38,7 @@ Dark mode adds a subtle neon glow (`0 0 12px rgba(57, 255, 136, 0.22)`) to prima
 - `TopNavBar.tsx` — Brand mark, primary nav (`aria-current="page"` bottom-border indicator), live probed relay status pill (`online/total relays`), `npub` chip, 2-state quick theme toggle, mobile drawer.
 - `ui.tsx` — `Panel`/`Card`, `Button`, `Badge`, `Chip`, `StatTile` (with real mini bar series), `SurvivalBar`, `AsciiHealthBar`, `CopyCommand`, `StatusDot`, `LoadingLine`, `MonoInput`, `Segmented`, `Tabs` (`role="tablist"` / `aria-selected` bottom border).
 - `HealthBadge.tsx` — `HealthBadge` (trusted solid vs claimed dashed vs unscraped), `TypeBadge` (`MODEL` / `DATASET`), `TrustBadge` (`VERIFIED` / `WEB-OF-TRUST` / `SHA-256` / `UNVERIFIED`).
-- `ModelCard.tsx` — 2-column archive card with type/trust row, title, chips, swarm health + ASCII bar, `btih`/`btmh`, `MAGNET` + copyable `$ ow download` command.
+- `ModelCard.tsx` — 2-column archive card with type/trust row, title, chips, swarm health + ASCII bar, `btih`/`btmh`, `MAGNET` + copyable `$ nf download` command.
 - `ArchiveTable.tsx` — Keyboard-scrollable (`tabIndex={0}`, `role="region"`) dense index table shared across Discover and Search.
 - `Pager.tsx` — `25 / 50 / 100` per-page selector, page numbers, and relay `until` cursor `Load older from relays`.
 

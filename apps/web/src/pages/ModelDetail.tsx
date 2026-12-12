@@ -25,7 +25,7 @@ import {
   classifyTrust,
   REPORT_TYPES,
   type ParsedModelEvent,
-} from "@openweights/core";
+} from "@nostrface/core";
 import {
   getCachedModel,
   useModelFeed,
@@ -396,7 +396,7 @@ export default function ModelDetail() {
             <div className="rounded border border-edge bg-panel-subtle p-4 font-mono text-xs text-ink-dim space-y-1.5">
               <p>No tracker-scrape report (kind 2005, source=tracker-scrape) for this infohash yet.</p>
               <p className="text-ink-faint">
-                Run <code className="text-ink">ow scrape {m.modelId} --publish</code> or follow a scraper pubkey in Settings.
+                Run <code className="text-ink">nf scrape {m.modelId} --publish</code> or follow a scraper pubkey in Settings.
               </p>
             </div>
           ) : (
@@ -680,7 +680,7 @@ export default function ModelDetail() {
               )}
               <p className="font-mono text-[11px] text-ink-faint">
                 {shaCount}/{m.files.length} files declare publisher SHA-256 digests. Full byte-level verification runs locally during{" "}
-                <code className="text-ink-dim">ow download</code> / <code className="text-ink-dim">ow verify</code>.
+                <code className="text-ink-dim">nf pull</code> / <code className="text-ink-dim">nf verify</code>.
               </p>
             </div>
           )}

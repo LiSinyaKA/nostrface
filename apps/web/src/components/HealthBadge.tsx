@@ -1,6 +1,6 @@
 /** Swarm-health, item-type, and trust badges — OpenWeights v2 Terminal Archive. */
 import { ShieldCheck, ShieldAlert, Network, HelpCircle } from "lucide-react";
-import type { ModelType } from "@openweights/core";
+import type { ModelType } from "@nostrface/core";
 import type { ModelHealth } from "../lib/health";
 
 const CLASS_STYLES: Record<string, { solid: string; outline: string; dot: string }> = {

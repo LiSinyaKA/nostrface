@@ -5,7 +5,7 @@
  *   q, type (model|dataset), format, size, license, health, arch, quant
  *   (comma-separated, OR within a facet, AND across facets), sort, per, page.
  */
-import type { ModelType, ParsedModelEvent } from "@openweights/core";
+import type { ModelType, ParsedModelEvent } from "@nostrface/core";
 import { healthBucket, type HealthBucket, type ModelHealth } from "./health";
 
 export const GIB = 1024 ** 3;

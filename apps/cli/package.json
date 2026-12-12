@@ -1,9 +1,10 @@
 {
-  "name": "@openweights/cli",
+  "name": "@nostrface/cli",
   "version": "0.2.0",
   "type": "module",
-  "description": "OpenWeights CLI \u2014 publish/search/info/verify/download kind-2003 model events (PRD \u00a75.5)",
+  "description": "NostrFace CLI (nf) — pull/download/seed/publish/import/scrape open-weight models & datasets",
   "bin": {
+    "nf": "./dist/cli.js",
     "ow": "./dist/cli.js"
   },
   "main": "./dist/cli.js",
@@ -12,8 +13,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@openweights/core": "workspace:*",
-    "@openweights/relay": "workspace:*",
+    "@nostrface/core": "workspace:*",
+    "@nostrface/relay": "workspace:*",
     "nostr-tools": "^2.10.4",
     "webtorrent": "^3.0.21"
   },

@@ -31,7 +31,7 @@ import {
   resolveTrackers,
   DEFAULT_TRACKERS,
   type ModelType,
-} from "@openweights/core";
+} from "@nostrface/core";
 import type { Event } from "nostr-tools";
 import { loadRelays } from "../lib/store";
 import {
@@ -141,7 +141,7 @@ export default function Publish() {
         files: files.map((f) => ({ path: f.name, length: f.size })),
         pieceLength: PIECE_LENGTH,
         urlList: webSeeds.length > 0 ? webSeeds : undefined,
-        comment: `OpenWeights publish: ${modelId || title}`,
+        comment: `NostrFace publish: ${modelId || title}`,
       });
       let magnet = built.magnet;
       try {
@@ -411,7 +411,7 @@ export default function Publish() {
                 Select weight files (.gguf, .safetensors, .parquet, config.json…)
               </span>
               <span className="font-mono text-[10px] text-ink-faint">
-                Hashed locally in your browser; for multi-GB hybrid BEP-52 torrents use <code className="text-ink-dim">ow publish</code> CLI
+                Hashed locally in your browser; for multi-GB hybrid BEP-52 torrents use <code className="text-ink-dim">nf publish</code> CLI
               </span>
               <input
                 type="file"

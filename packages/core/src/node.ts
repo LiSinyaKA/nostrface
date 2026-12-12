@@ -1,5 +1,5 @@
 /**
- * @openweights/core/node — node-only helpers.
+ * @nostrface/core/node — node-only helpers.
  *
  * node:crypto / node:fs based hashing and verification, Buffer-returning
  * metainfo, and a `ws`-backed RelayPool. Import from a Node context only

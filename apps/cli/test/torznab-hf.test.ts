@@ -23,7 +23,7 @@ import {
   parseHfModelApi,
 } from "../src/hf.js";
 import { runComment, runReport, runSeedStatus } from "../src/social.js";
-import { createModelEvent, parseModelEvent } from "@openweights/core/node";
+import { createModelEvent, parseModelEvent } from "@nostrface/core/node";
 
 import { makeFixtureDir, startTestRelay, writeModelDir, type TestRelay } from "./helpers.js";
 

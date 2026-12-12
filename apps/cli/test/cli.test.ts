@@ -11,7 +11,7 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 
 import { generateSecretKey,nip19 } from "nostr-tools";
-import { parseMagnet, sha256File } from "@openweights/core/node";
+import { parseMagnet, sha256File } from "@nostrface/core/node";
 
 import { runPublish } from "../src/publish.js";
 import { runVerify } from "../src/verify.js";

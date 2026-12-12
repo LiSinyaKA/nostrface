@@ -28,8 +28,9 @@ export async function loadEngine(
   opts: EngineOptions = {},
   factory: EngineFactory = webtorrentFactory,
 ): Promise<LoadedEngine> {
-  if ((process.env.OW_ENGINE ?? "").toLowerCase() === "none") {
-    return { engine: null, error: "disabled by OW_ENGINE=none" };
+  const env = (process.env.NF_ENGINE ?? process.env.OW_ENGINE ?? "").toLowerCase();
+  if (env === "none") {
+    return { engine: null, error: "disabled by NF_ENGINE=none (or OW_ENGINE=none)" };
   }
   try {
     return { engine: await factory(opts) };

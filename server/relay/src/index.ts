@@ -34,7 +34,7 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from "
 import path from "node:path";
 
 import { nip19 } from "nostr-tools";
-import { DEFAULT_TRACKERS, parseModelEvent, type ParsedModelEvent } from "@openweights/core/node";
+import { DEFAULT_TRACKERS, parseModelEvent, type ParsedModelEvent } from "@nostrface/core/node";
 
 import {
   healthEventsFromReports,
@@ -315,9 +315,9 @@ export async function startRelay(
 }
 
 const USAGE = [
-  "OpenWeights relay — minimal self-hostable Nostr relay (NIP-01 + NIP-09 deletion)",
+  "NostrFace relay — minimal self-hostable Nostr relay (NIP-01 + NIP-09 deletion)",
   "",
-  "usage: ow-relay [--port=N] [--host=ADDR] [--data=EVENTS.json]",
+  "usage: nf-relay [--port=N] [--host=ADDR] [--data=EVENTS.json]",
   "                [--scrape-interval=15m --scrape-nsec=nsec1... [--scrape-tracker=URL]...]",
   "",
   "  --port=N         TCP port to listen on (default 7284)",
@@ -328,7 +328,7 @@ const USAGE = [
   "  --scrape-interval=D  scrape the trackers of every stored kind-2003 model",
   "                    (newest per id) every D (e.g. 15m, 1h) and publish signed",
   "                    kind-2005 tracker-scrape health events to this relay",
-  "  --scrape-nsec=KEY  signing key for health events (or OW_SCRAPE_NSEC env)",
+  "  --scrape-nsec=KEY  signing key for health events (or NF_SCRAPE_NSEC env)",
   "  --scrape-tracker=URL  extra tracker scraped for every model (repeatable)",
   "  --scrape-timeout=D  per-tracker timeout (default 8s)",
   "",
@@ -362,8 +362,8 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     if (interval) {
       const intervalMs = parseDuration(interval);
       if (intervalMs < 60_000) throw new Error("--scrape-interval must be >= 1m (be polite to trackers)");
-      const nsec = get("scrape-nsec") ?? process.env.OW_SCRAPE_NSEC;
-      if (!nsec) throw new Error("--scrape-interval requires --scrape-nsec=nsec1... or OW_SCRAPE_NSEC");
+      const nsec = get("scrape-nsec") ?? process.env.NF_SCRAPE_NSEC ?? process.env.OW_SCRAPE_NSEC;
+      if (!nsec) throw new Error("--scrape-interval requires --scrape-nsec=nsec1... or NF_SCRAPE_NSEC");
       const timeout = get("scrape-timeout");
       scrape = {
         intervalMs,
@@ -372,7 +372,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
         timeoutMs: timeout ? parseDuration(timeout) : undefined,
         onCycle: (r) =>
           console.log(
-            `ow-relay scrape: ${r.models} models, ${r.published} health events published` +
+            `nf-relay scrape: ${r.models} models, ${r.published} health events published` +
               (r.error ? ` (error: ${r.error})` : ""),
           ),
       };
@@ -383,7 +383,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   }
   startRelay(port, host, { dataPath, scrape }).then((h) => {
     console.log(
-      `ow-relay listening on ws://${host}:${h.port}` +
+      `nf-relay listening on ws://${host}:${h.port}` +
         (dataPath ? ` (persisting to ${dataPath})` : "") +
         (scrape ? ` (scraping every ${get("scrape-interval")})` : ""),
     );

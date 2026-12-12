@@ -5,7 +5,7 @@
  */
 import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 import { Check, Copy } from "lucide-react";
-import type { HealthClass } from "@openweights/core";
+import type { HealthClass } from "@nostrface/core";
 
 export function Button({
   variant = "primary",

@@ -23,7 +23,7 @@ import {
   resolveTrackers,
   suggestPieceLength,
   type ModelType,
-} from "@openweights/core/node";
+} from "@nostrface/core/node";
 
 import { decodeSecretKey } from "./nsec.js";
 
@@ -196,8 +196,8 @@ export async function runPublish(
     files: entries.map((e) => ({ path: e.rel, source: path.join(root, e.rel), length: e.size })),
     trackers,
     urlList: input.webSeeds,
-    comment: "OpenWeights publish " + input.modelId,
-    createdBy: "ow-cli/0.2.0",
+    comment: "NostrFace publish " + input.modelId,
+    createdBy: "nf-cli/0.2.0",
     sha256: true,
   });
 

@@ -8,7 +8,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { parseModelEvent, verifyModelFiles, allVerified } from "@openweights/core/node";
+import { parseModelEvent, verifyModelFiles, allVerified } from "@nostrface/core/node";
 
 export interface VerifySummary {
   verified: number;

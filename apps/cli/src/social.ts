@@ -11,8 +11,8 @@
 
 import { finalizeEvent, type Event } from "nostr-tools";
 
-import { RelayPool, parseModelEvent } from "@openweights/core/node";
-import type { ParsedModelEvent } from "@openweights/core/node";
+import { RelayPool, parseModelEvent } from "@nostrface/core/node";
+import type { ParsedModelEvent } from "@nostrface/core/node";
 
 import { decodeSecretKey } from "./nsec.js";
 

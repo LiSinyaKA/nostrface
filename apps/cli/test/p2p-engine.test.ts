@@ -23,7 +23,7 @@ import {
   createModelEvent,
   parseModelEvent,
   sha256File,
-} from "@openweights/core/node";
+} from "@nostrface/core/node";
 
 import { runPublish } from "../src/publish.js";
 import { runDownload } from "../src/download.js";

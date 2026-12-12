@@ -20,7 +20,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { createHybridTorrent, suggestPieceLength, type ParsedModelEvent } from "@openweights/core/node";
+import { createHybridTorrent, suggestPieceLength, type ParsedModelEvent } from "@nostrface/core/node";
 
 import {
   resolveModelEvent,

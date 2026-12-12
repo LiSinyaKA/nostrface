@@ -6,7 +6,7 @@
  * Transport is injectable: by default the ambient `globalThis.WebSocket`
  * (browser) is used; pass `{ socketFactory }` to plug in `ws` or a mock in
  * node/test contexts. The node-flavored variant lives in ../relay.ts and is
- * exported from the `@openweights/core/node` subpath.
+ * exported from the `@nostrface/core/node` subpath.
  */
 
 import { verifyEvent, type Event } from "nostr-tools";

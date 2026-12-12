@@ -41,7 +41,7 @@ import { runInfo } from "./info.js";
 import { runVerify } from "./verify.js";
 import { runDownload } from "./download.js";
 import { fetchHfRepo, type HfImport } from "./hf.js";
-import { resolveTrackers, type ModelType } from "@openweights/core/node";
+import { resolveTrackers, type ModelType } from "@nostrface/core/node";
 import { runComment, runReport, runSeedStatus } from "./social.js";
 import { runTorznabServer } from "./torznab.js";
 import { runSeed } from "./seed.js";
@@ -49,34 +49,37 @@ import { runScrape } from "./scrape.js";
 import { runImport, type ImportSource } from "./import.js";
 import type { SeedPolicy } from "./download.js";
 import type { EngineOptions } from "./engine/types.js";
-import { parseDuration } from "@openweights/relay/scrape";
+import { parseDuration } from "@nostrface/relay/scrape";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs, flag, flagAll, hasFlag, relayList, type ParsedArgs } from "./args.js";
 
 const USAGE = [
-  "usage:",
-  "  ow publish <dir> --id org/name [--type model|dataset] [meta flags] [--tracker url]... [--no-default-trackers] [--relays ws://...] [--nsec nsec1...]",
-  "  ow search <query> [--relay ws://a | --relays a,b]",
-  "  ow info <org/model> [--relay ws://a | --relays a,b]",
-  "  ow verify --event-file ev.json --dir ./downloads",
-  "  ow download <org/name> --dir ./models [--revision sha] [--author npub]... [--relay ws://a | --relays a,b]",
+  "usage (NostrFace CLI — https://nostrface.co):",
+  "  nf pull|download <org/name> --dir ./models [--revision sha] [--author npub]... [--relay ws://a | --relays a,b]",
   "       [--no-p2p] [--no-dht] [--tracker url]... [--peer-timeout 15s] [--seed [--seed-ratio N] [--seed-time 1h]]",
-  "  ow seed <dir> --id <org/name> [--torrent f.torrent] [--name N] [--piece-length N] [--seed-ratio N] [--seed-time 1h]",
-  "  ow scrape <org/name> | --all [--tracker url]... [--no-default-trackers] [--timeout 8s] [--publish --nsec nsec1...]",
-  "  ow hf-import <org/name> [--dataset] [--revision rev] [--out dir]",
-  "  ow import <openface|pirateface> [org/name ...] [--limit N] [--type model|dataset] [--min-seeders N] [--with-health] [--scrape] [--dry-run] [--relays ws://...] [--nsec nsec1...]",
-  "  ow publish <dir> --from-hf <org/name> [--dataset] [meta flags]   (HF prefill + revision pin + flat webseed)",
-  "  ow comment <modelId> --content ... [--relay ws://a | --relays a,b]",
-  "  ow seed-status <modelId> [--seeding | --no-seeding] [--relay ws://a | --relays a,b]",
-  "  ow report <modelId> --type spam|mislabeled|malware|scam|other [--relay ws://a | --relays a,b]",
-  "  ow torznab --port 9117 --relay ws://a [--json]   (Torznab indexer at /api)",
+  "  nf seed <dir> --id <org/name> [--torrent f.torrent] [--name N] [--piece-length N] [--seed-ratio N] [--seed-time 1h]",
+  "  nf publish <dir> --id org/name [--type model|dataset] [meta flags] [--tracker url]... [--no-default-trackers] [--relays ws://...] [--nsec nsec1...]",
+  "  nf search <query> [--relay ws://a | --relays a,b]",
+  "  nf info <org/model> [--relay ws://a | --relays a,b]",
+  "  nf verify --event-file ev.json --dir ./downloads",
+  "  nf scrape <org/name> | --all [--tracker url]... [--no-default-trackers] [--timeout 8s] [--publish --nsec nsec1...]",
+  "  nf hf-import <org/name> [--dataset] [--revision rev] [--out dir]",
+  "  nf import <openface|pirateface> [org/name ...] [--limit N] [--type model|dataset] [--min-seeders N] [--with-health] [--scrape] [--dry-run] [--relays ws://...] [--nsec nsec1...]",
+  "  nf publish <dir> --from-hf <org/name> [--dataset] [meta flags]   (HF prefill + revision pin + flat webseed)",
+  "  nf comment <modelId> --content ... [--relay ws://a | --relays a,b]",
+  "  nf seed-status <modelId> [--seeding | --no-seeding] [--relay ws://a | --relays a,b]",
+  "  nf report <modelId> --type spam|mislabeled|malware|scam|other [--relay ws://a | --relays a,b]",
+  "  nf torznab --port 9117 --relay ws://a [--json]   (Torznab indexer at /api)",
 ].join("\n");
 
 function trustedAuthors(args: ParsedArgs): string[] {
   return [
     ...flagAll(args, "author"),
-    ...(process.env.OW_TRUSTED_AUTHORS ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+    ...(process.env.NF_TRUSTED_AUTHORS ?? process.env.OW_TRUSTED_AUTHORS ?? "")
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean),
   ];
 }
 
@@ -107,10 +110,14 @@ function engineOptions(args: ParsedArgs): EngineOptions {
 }
 
 function envRelays(): string[] {
-  return (process.env.OW_RELAYS ?? "")
+  return (process.env.NF_RELAYS ?? process.env.OW_RELAYS ?? "")
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+function envNsec(): string | undefined {
+  return process.env.NF_NSEC ?? process.env.OW_NSEC;
 }
 
 export async function main(argv: string[]): Promise<number> {
@@ -123,8 +130,8 @@ export async function main(argv: string[]): Promise<number> {
       const dir = args.positional[0];
       if (!dir && !fromHf) throw new Error(USAGE);
       const modelId = flag(args, "id");
-      const nsec = flag(args, "nsec") ?? process.env.OW_NSEC;
-      if (dir && !nsec) throw new Error("publish: --nsec nsec1... or OW_NSEC env is required");
+      const nsec = flag(args, "nsec") ?? envNsec();
+      if (dir && !nsec) throw new Error("publish: --nsec nsec1... or NF_NSEC env is required");
       const typeFlag = flag(args, "type") ?? (hasFlag(args, "dataset") ? "dataset" : undefined);
       if (typeFlag !== undefined && typeFlag !== "model" && typeFlag !== "dataset") {
         throw new Error("publish: --type must be model or dataset");
@@ -244,6 +251,7 @@ export async function main(argv: string[]): Promise<number> {
       if (!eventFile) throw new Error("verify: --event-file ev.json is required");
       return await runVerify(eventFile, dir, (s) => process.stdout.write(s));
     }
+    case "pull":
     case "download": {
       const modelId = args.positional[0];
       if (!modelId) throw new Error(USAGE);
@@ -300,8 +308,8 @@ export async function main(argv: string[]): Promise<number> {
       const modelId = args.positional[0];
       if (!all && !modelId) throw new Error("scrape: usage: ow scrape <org/name> | --all");
       const publish = hasFlag(args, "publish");
-      const nsec = flag(args, "nsec") ?? process.env.OW_NSEC;
-      if (publish && !nsec) throw new Error("scrape: --publish requires --nsec nsec1... or OW_NSEC env");
+      const nsec = flag(args, "nsec") ?? envNsec();
+      if (publish && !nsec) throw new Error("scrape: --publish requires --nsec nsec1... or NF_NSEC env");
       const relays = relayList(args);
       return await runScrape(
         {
@@ -356,7 +364,7 @@ export async function main(argv: string[]): Promise<number> {
           file: flag(args, "file"),
           url: flag(args, "url"),
           relays: relays.length > 0 ? relays : envRelays(),
-          nsec: flag(args, "nsec") ?? process.env.OW_NSEC,
+          nsec: flag(args, "nsec") ?? envNsec(),
         },
         (s) => process.stdout.write(s),
       );
@@ -381,8 +389,8 @@ export async function main(argv: string[]): Promise<number> {
     case "comment": {
       const modelId = args.positional[0];
       if (!modelId) throw new Error(USAGE);
-      const nsec = flag(args, "nsec") ?? process.env.OW_NSEC;
-      if (!nsec) throw new Error("comment: --nsec nsec1... or OW_NSEC env is required");
+      const nsec = flag(args, "nsec") ?? envNsec();
+      if (!nsec) throw new Error("comment: --nsec nsec1... or NF_NSEC env is required");
       const relays = relayList(args);
       return await runComment(
         { modelId, relays: relays.length > 0 ? relays : envRelays(), nsec, content: flag(args, "content") ?? "" },
@@ -392,8 +400,8 @@ export async function main(argv: string[]): Promise<number> {
     case "seed-status": {
       const modelId = args.positional[0];
       if (!modelId) throw new Error(USAGE);
-      const nsec = flag(args, "nsec") ?? process.env.OW_NSEC;
-      if (!nsec) throw new Error("seed-status: --nsec nsec1... or OW_NSEC env is required");
+      const nsec = flag(args, "nsec") ?? envNsec();
+      if (!nsec) throw new Error("seed-status: --nsec nsec1... or NF_NSEC env is required");
       const relays = relayList(args);
       return await runSeedStatus(
         {
@@ -409,8 +417,8 @@ export async function main(argv: string[]): Promise<number> {
     case "report": {
       const modelId = args.positional[0];
       if (!modelId) throw new Error(USAGE);
-      const nsec = flag(args, "nsec") ?? process.env.OW_NSEC;
-      if (!nsec) throw new Error("report: --nsec nsec1... or OW_NSEC env is required");
+      const nsec = flag(args, "nsec") ?? envNsec();
+      if (!nsec) throw new Error("report: --nsec nsec1... or NF_NSEC env is required");
       const relays = relayList(args);
       return await runReport(
         {

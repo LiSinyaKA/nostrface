@@ -18,8 +18,8 @@ import {
   type ModelFile,
   type ModelPublishInput,
   type ModelType,
-} from "@openweights/core/node";
-import { scrapeSwarms } from "@openweights/relay/scrape";
+} from "@nostrface/core/node";
+import { scrapeSwarms } from "@nostrface/relay/scrape";
 import { decodeSecretKey } from "./nsec.js";
 import { formatParams } from "./hf.js";
 

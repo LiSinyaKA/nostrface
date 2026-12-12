@@ -1,6 +1,6 @@
 /** Formatting helpers: human file sizes, hash/metadata truncation, relative time, CLI snippets. */
 import { nip19 } from "nostr-tools";
-import type { ParsedModelEvent } from "@openweights/core";
+import type { ParsedModelEvent } from "@nostrface/core";
 
 export function humanSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "—";
@@ -50,5 +50,5 @@ export function relativeTime(unixSeconds: number, nowMs = Date.now()): string {
 export function downloadCommandFor(m: ParsedModelEvent, includeSeed = true): string {
   const rev = m.revision ? ` --revision ${m.revision}` : "";
   const seed = includeSeed ? " --seed" : "";
-  return `ow download ${m.modelId}${rev}${seed}`;
+  return `nf pull ${m.modelId}${rev}${seed}`;
 }

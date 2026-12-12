@@ -15,7 +15,7 @@
 
 import WebTorrent from "webtorrent";
 
-import { scrapeSwarms } from "@openweights/relay/scrape";
+import { scrapeSwarms } from "@nostrface/relay/scrape";
 
 import { owStoreFor, isPadPath } from "./store.js";
 import type {

@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { LayoutGrid, SlidersHorizontal, Table2, X } from "lucide-react";
-import type { ModelType } from "@openweights/core";
+import type { ModelType } from "@nostrface/core";
 import { useModelFeed, useSwarmHealth } from "../lib/feed";
 import { loadFollows, loadMutes } from "../lib/store";
 import { resolveHealth } from "../lib/health";

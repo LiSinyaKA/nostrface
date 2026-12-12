@@ -31,12 +31,12 @@ import {
   parseModelEvent,
   parseSwarmHealthEvent,
   sha256File,
-} from "@openweights/core/node";
-import { startRelay } from "@openweights/relay";
-import { runPublish } from "@openweights/cli/dist/publish.js";
-import { runSeed } from "@openweights/cli/dist/seed.js";
-import { runDownload } from "@openweights/cli/dist/download.js";
-import { runScrape } from "@openweights/cli/dist/scrape.js";
+} from "@nostrface/core/node";
+import { startRelay } from "@nostrface/relay";
+import { runPublish } from "@nostrface/cli/dist/publish.js";
+import { runSeed } from "@nostrface/cli/dist/seed.js";
+import { runDownload } from "@nostrface/cli/dist/download.js";
+import { runScrape } from "@nostrface/cli/dist/scrape.js";
 // @ts-expect-error -- bittorrent-tracker ships no types
 import { Server as TrackerServer } from "bittorrent-tracker";
 

@@ -1,8 +1,8 @@
 {
-  "name": "@openweights/core",
+  "name": "@nostrface/core",
   "version": "0.1.0",
   "type": "module",
-  "description": "OpenWeights core: NIP-35 kind-2003 model events, BEP-3 metainfo/magnet, SHA-256 verification, relay pool client",
+  "description": "NostrFace core: NIP-35 kind-2003 model/dataset events, BEP-52 hybrid torrents, SHA-256 verification, relay pool",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {

@@ -1,5 +1,5 @@
 {
-  "name": "@openweights/e2e",
+  "name": "@nostrface/e2e",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -10,9 +10,9 @@
     "e2e": "node dist/e2e.js"
   },
   "dependencies": {
-    "@openweights/cli": "workspace:*",
-    "@openweights/core": "workspace:*",
-    "@openweights/relay": "workspace:*",
+    "@nostrface/cli": "workspace:*",
+    "@nostrface/core": "workspace:*",
+    "@nostrface/relay": "workspace:*",
     "nostr-tools": "^2.10.4"
   },
   "devDependencies": {

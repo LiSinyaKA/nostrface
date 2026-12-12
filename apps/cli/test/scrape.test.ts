@@ -15,15 +15,15 @@ import {
   SWARM_HEALTH_KIND,
   latestSwarmHealth,
   parseSwarmHealthEvent,
-} from "@openweights/core/node";
-import { startRelay } from "@openweights/relay";
+} from "@nostrface/core/node";
+import { startRelay } from "@nostrface/relay";
 import {
   bdecodeBinary,
   httpScrapeUrl,
   parseDuration,
   scrapeSwarms,
   scrapeTracker,
-} from "@openweights/relay/scrape";
+} from "@nostrface/relay/scrape";
 
 import { runPublish } from "../src/publish.js";
 import { runScrape } from "../src/scrape.js";

@@ -19,7 +19,7 @@ import {
   type HealthClass,
   type ParsedModelEvent,
   type ParsedSwarmHealth,
-} from "@openweights/core";
+} from "@nostrface/core";
 
 export type HealthSource = "trusted" | "claimed" | "none";
 

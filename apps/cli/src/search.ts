@@ -3,7 +3,7 @@
  * by name/org (every whitespace-separated token must match title or modelId).
  */
 
-import { RelayPool, parseModelEvent } from "@openweights/core/node";
+import { RelayPool, parseModelEvent } from "@nostrface/core/node";
 
 export interface SearchHit {
   title: string;

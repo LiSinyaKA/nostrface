@@ -1,8 +1,8 @@
 {
-  "name": "open-weights-monorepo",
+  "name": "nostrface-monorepo",
   "private": true,
   "version": "0.1.0",
-  "description": "OpenWeights — Nostr-native (NIP-35 kind 2003) discovery layer for open-weight AI models",
+  "description": "NostrFace (nostrface.co) — uncensorable open-weight AI model & dataset archive on Nostr + BitTorrent",
   "scripts": {
     "build": "pnpm -r build",
     "test": "pnpm -r test",

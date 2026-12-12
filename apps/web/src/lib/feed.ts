@@ -31,7 +31,7 @@ import {
   type SeedingStatusInput,
   type ReportInput,
   type PublishResult,
-} from "@openweights/core";
+} from "@nostrface/core";
 import { loadFollows, loadRelays } from "./store";
 import { buildHealthIndex, EMPTY_HEALTH_INDEX, type HealthIndex } from "./health";
 import { cacheGet, cacheSet } from "./cache";

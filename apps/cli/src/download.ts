@@ -35,8 +35,8 @@ import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 
 import { nip19 } from "nostr-tools";
-import { RelayPool, createMagnet, parseModelEvent, sha256File } from "@openweights/core/node";
-import type { ParsedModelEvent, WebSeed } from "@openweights/core/node";
+import { RelayPool, createMagnet, parseModelEvent, sha256File } from "@nostrface/core/node";
+import type { ParsedModelEvent, WebSeed } from "@nostrface/core/node";
 
 import { hfToken } from "./hf.js";
 import { magnetForEvent } from "./magnet.js";

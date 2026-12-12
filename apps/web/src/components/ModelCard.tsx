@@ -5,8 +5,8 @@
  */
 import { Link } from "react-router-dom";
 import { Magnet } from "lucide-react";
-import type { ParsedModelEvent } from "@openweights/core";
-import { createMagnet } from "@openweights/core";
+import type { ParsedModelEvent } from "@nostrface/core";
+import { createMagnet } from "@nostrface/core";
 import { AsciiHealthBar, Chip, CopyCommand, Panel } from "./ui";
 import { TrustBadge, TypeBadge } from "./HealthBadge";
 import { downloadCommandFor, humanSize, truncHex } from "../lib/format";

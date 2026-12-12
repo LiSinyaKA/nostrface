@@ -20,7 +20,7 @@ import {
   createSwarmHealthEvent,
   type HealthClass,
   type ParsedModelEvent,
-} from "@openweights/core/node";
+} from "@nostrface/core/node";
 import type { Event } from "nostr-tools";
 
 export interface ScrapeCounts {

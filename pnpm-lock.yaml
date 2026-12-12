@@ -10,10 +10,10 @@ importers:
 
   apps/cli:
     dependencies:
-      '@openweights/core':
+      '@nostrface/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@openweights/relay':
+      '@nostrface/relay':
         specifier: workspace:*
         version: link:../../server/relay
       nostr-tools:
@@ -50,7 +50,7 @@ importers:
       '@fontsource-variable/space-grotesk':
         specifier: ^5.3.1
         version: 5.3.1
-      '@openweights/core':
+      '@nostrface/core':
         specifier: workspace:*
         version: link:../../packages/core
       lucide-react:
@@ -112,13 +112,13 @@ importers:
 
   scripts/e2e:
     dependencies:
-      '@openweights/cli':
+      '@nostrface/cli':
         specifier: workspace:*
         version: link:../../apps/cli
-      '@openweights/core':
+      '@nostrface/core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@openweights/relay':
+      '@nostrface/relay':
         specifier: workspace:*
         version: link:../../server/relay
       nostr-tools:
@@ -137,7 +137,7 @@ importers:
 
   server/relay:
     dependencies:
-      '@openweights/core':
+      '@nostrface/core':
         specifier: workspace:*
         version: link:../../packages/core
       nostr-tools:

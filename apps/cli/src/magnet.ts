@@ -5,7 +5,7 @@
  * them as `ws=`).
  */
 
-import { createMagnet, type ParsedModelEvent } from "@openweights/core/node";
+import { createMagnet, type ParsedModelEvent } from "@nostrface/core/node";
 
 export function magnetForEvent(p: ParsedModelEvent, name: string = p.modelId): string {
   const x = p.infoHashHex.toLowerCase();

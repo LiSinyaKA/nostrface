@@ -25,8 +25,8 @@ export default function App() {
       </div>
       <footer className="border-t border-edge bg-panel/80 mt-12">
         <div className="mx-auto max-w-[1440px] px-4 sm:px-6 py-4 flex items-center justify-between flex-wrap gap-3 font-mono text-[11px] text-ink-faint">
-          <span>OPENWEIGHTS // NOSTR NIP-35 KIND:2003 + HYBRID BITTORRENT V1+V2</span>
-          <span>ZERO CENTRAL STORAGE · ZERO TELEMETRY · LOCAL-ONLY SETTINGS</span>
+          <span>NOSTRFACE.CO // UNCENSORABLE OPEN-WEIGHT AI ARCHIVE · BITTORRENT V1+V2 + NOSTR</span>
+          <span>ZERO CENTRAL STORAGE · ZERO TELEMETRY · MIRRORABLE BY ANYONE</span>
         </div>
       </footer>
     </div>

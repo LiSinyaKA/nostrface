@@ -6,7 +6,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import { Menu, Moon, Sun, Terminal, User, X } from "lucide-react";
-import { isNip07Available, loadOrCreateLocalKey } from "@openweights/core";
+import { isNip07Available, loadOrCreateLocalKey } from "@nostrface/core";
 import { loadRelays, probeRelay, RELAYS_CHANGED_EVENT } from "../lib/store";
 import { truncPubkey } from "../lib/format";
 import { useTheme } from "../lib/theme";
@@ -114,10 +114,10 @@ export default function TopNavBar() {
             <Terminal className="w-4 h-4" aria-hidden="true" />
           </span>
           <span className="font-display text-base font-bold tracking-tight text-ink">
-            OpenWeights
+            NostrFace
           </span>
-          <span className="hidden sm:inline-flex items-center rounded border border-edge-strong bg-panel-subtle px-1.5 py-0.5 font-mono text-[10px] text-ink-faint">
-            kind:2003
+          <span className="hidden sm:inline-flex items-center rounded border border-edge-strong bg-panel-subtle px-1.5 py-0.5 font-mono text-[10px] text-primary font-semibold">
+            .co
           </span>
         </Link>
 

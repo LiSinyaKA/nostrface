@@ -17,7 +17,7 @@
  * hard timeout, `HF_TOKEN` passthrough and an injectable fetch for tests.
  */
 
-import { detectFormats } from "@openweights/core/node";
+import { detectFormats } from "@nostrface/core/node";
 
 export type HfRepoType = "model" | "dataset";
 
