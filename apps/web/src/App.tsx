@@ -10,6 +10,9 @@ import Publish from "./pages/Publish";
 import Settings from "./pages/Settings";
 import Swarm from "./pages/Swarm";
 import Cli from "./pages/Cli";
+import Privacy from "./pages/Privacy";
+import Terms from "./pages/Terms";
+import Donate from "./pages/Donate";
 
 export default function App() {
   return (
@@ -25,6 +28,10 @@ export default function App() {
           <Route path="/publish" element={<Publish />} />
           <Route path="/cli" element={<Cli />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/terms" element={<Terms />} />
+          <Route path="/donate" element={<Donate />} />
+          <Route path="/donation" element={<Donate />} />
           <Route path="*" element={<Home />} />
         </Routes>
       </div>
@@ -39,21 +46,29 @@ export default function App() {
             <Link to="/discover" className="hover:text-primary transition-colors">
               Discover
             </Link>
-            <Link to="/search" className="hover:text-primary transition-colors">
-              Search
-            </Link>
             <Link to="/swarm" className="hover:text-primary transition-colors">
               Swarm
             </Link>
             <Link to="/cli" className="hover:text-primary transition-colors">
               CLI / Node
             </Link>
-            <Link to="/publish" className="hover:text-primary transition-colors">
-              Publish
+            <Link to="/donate" className="text-primary hover:underline transition-colors">
+              Donate
             </Link>
-            <Link to="/settings" className="hover:text-primary transition-colors">
-              Relays &amp; Keys
+            <Link to="/privacy" className="hover:text-primary transition-colors">
+              Privacy
             </Link>
+            <Link to="/terms" className="hover:text-primary transition-colors">
+              Terms
+            </Link>
+            <a
+              href="https://x.com/xbtoshi"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-primary transition-colors"
+            >
+              X (@xbtoshi)
+            </a>
           </nav>
         </div>
       </footer>
