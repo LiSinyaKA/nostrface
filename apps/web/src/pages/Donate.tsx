@@ -15,7 +15,7 @@ import {
 import { Button, Panel } from "../components/ui";
 
 const DONATION_URL = "https://pwa.cash/s/xbtoshi";
-const X_URL = "https://x.com/xbtoshi";
+const X_URL = "https://x.com/nostrface";
 
 export default function Donate() {
   const [copied, setCopied] = useState(false);
@@ -132,7 +132,7 @@ export default function Donate() {
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 font-mono text-xs text-primary hover:underline"
           >
-            @xbtoshi on X
+            @nostrface on X
             <ExternalLink className="w-3 h-3" aria-hidden="true" />
           </a>
         </Panel>

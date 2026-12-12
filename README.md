@@ -14,7 +14,7 @@
   <a href="https://nostrface.co/cli"><strong>CLI &amp; Node</strong></a> ·
   <a href="https://nostrface.co/swarm"><strong>Swarm</strong></a> ·
   <a href="https://pwa.cash/s/xbtoshi"><strong>Donate</strong></a> ·
-  <a href="https://x.com/xbtoshi"><strong>@xbtoshi</strong></a>
+  <a href="https://x.com/nostrface"><strong>@nostrface</strong></a>
 </p>
 
 # NostrFace (`nostrface.co` / `nostrface.com`)

@@ -87,11 +87,11 @@ export default function App() {
               Nostr
             </a>
             <a
-              href="https://x.com/xbtoshi"
+              href="https://x.com/nostrface"
               target="_blank"
               rel="noopener noreferrer"
               className="hover:text-primary transition-colors"
-              title="@xbtoshi on X"
+              title="@nostrface on X"
             >
               X
             </a>

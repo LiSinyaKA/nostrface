@@ -56,12 +56,12 @@ export default function Terms() {
             </Link>
             . For operator notices or takedown requests regarding a specific event stored on our default relay (<code className="font-mono text-xs text-ink">wss://relay.nostrface.co</code>), contact{" "}
             <a
-              href="https://x.com/xbtoshi"
+              href="https://x.com/nostrface"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 font-mono text-xs text-primary hover:underline"
             >
-              @xbtoshi on X
+              @nostrface on X
               <ExternalLink className="w-3 h-3" aria-hidden="true" />
             </a>{" "}
             with the exact Nostr event ID and legal basis. We cannot alter or remove events hosted on third-party Nostr relays or external BitTorrent swarms.

@@ -79,12 +79,12 @@ export default function Privacy() {
           <p className="text-sm text-ink-dim leading-relaxed">
             Privacy questions or security disclosures can be sent to{" "}
             <a
-              href="https://x.com/xbtoshi"
+              href="https://x.com/nostrface"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 font-mono text-xs text-primary hover:underline"
             >
-              @xbtoshi on X
+              @nostrface on X
               <ExternalLink className="w-3 h-3" aria-hidden="true" />
             </a>
             .
