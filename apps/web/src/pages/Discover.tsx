@@ -522,7 +522,7 @@ export default function Discover() {
               <div className="flex items-center justify-center gap-2 pt-2">
                 <Link
                   to="/publish"
-                  className="inline-flex items-center rounded bg-primary px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover"
+                  className="ow-btn-primary inline-flex items-center rounded bg-primary px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover"
                 >
                   Publish Artifact
                 </Link>

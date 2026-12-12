@@ -3,7 +3,13 @@
  * Crisp 4px corners, 1px hairline borders, JetBrains Mono data/labels,
  * Space Grotesk display headings, full light/dark CSS token support.
  */
-import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import {
+  useState,
+  type ButtonHTMLAttributes,
+  type CSSProperties,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from "react";
 import { Check, Copy } from "lucide-react";
 import type { HealthClass } from "@nostrface/core";
 
@@ -23,12 +29,12 @@ export function Button({
     md: "px-4 py-2 text-xs",
   };
   const variants: Record<string, string> = {
-    primary: "bg-primary text-on-primary hover:bg-primary-hover ow-glow",
+    primary: "ow-btn-primary bg-primary text-on-primary hover:bg-primary-hover ow-glow",
     secondary:
-      "border border-edge-strong bg-panel-subtle text-ink hover:border-primary hover:text-primary",
-    ghost: "border border-transparent text-ink-dim hover:bg-panel-elevated hover:text-ink",
-    danger: "border border-danger/50 bg-danger-tint text-danger hover:bg-danger hover:text-on-primary",
-    amber: "border border-warn/50 bg-warn-tint text-warn hover:bg-warn hover:text-on-primary",
+      "ow-btn-secondary border border-edge-strong bg-panel-subtle text-ink hover:border-primary hover:text-primary",
+    ghost: "border border-transparent text-ink-dim hover:bg-panel-elevated hover:text-ink active:translate-y-px",
+    danger: "border border-danger/50 bg-danger-tint text-danger hover:bg-danger hover:text-on-primary active:translate-y-px",
+    amber: "border border-warn/50 bg-warn-tint text-warn hover:bg-warn hover:text-on-primary active:translate-y-px",
   };
   return <button className={`${base} ${sizes[size]} ${variants[variant]} ${className}`} {...rest} />;
 }
@@ -357,7 +363,7 @@ export function AsciiHealthBar({
           : "text-ink-faint";
 
   return (
-    <div className="inline-flex items-center gap-2 font-mono text-xs leading-none">
+    <div className="ow-health-bar inline-flex items-center gap-2 font-mono text-xs leading-none">
       <div className={`inline-flex items-center gap-[2px] ${textColor}`} aria-hidden="true">
         <span className="select-none font-semibold text-sm leading-none">[</span>
         <div className="inline-flex items-center gap-[1.5px] py-[1px]">
@@ -365,7 +371,8 @@ export function AsciiHealthBar({
             i < filled ? (
               <span
                 key={i}
-                className={`inline-block w-[7px] h-[13px] ${fillColor}`}
+                style={{ "--ow-i": i } as CSSProperties}
+                className={`ow-bar-block inline-block w-[7px] h-[13px] ${fillColor}`}
               />
             ) : (
               <span
@@ -413,9 +420,9 @@ export function CopyCommand({
   };
   return (
     <div
-      className={`flex items-center gap-2 rounded border border-edge-strong bg-panel-subtle font-mono ${
-        compact ? "px-2 py-1 text-[11px]" : "px-3 py-2 text-xs"
-      } ${className}`}
+      className={`ow-copy-box flex items-center gap-2 rounded border border-edge-strong bg-panel-subtle font-mono ${
+        copied ? "ow-copied-flash" : ""
+      } ${compact ? "px-2 py-1 text-[11px]" : "px-3 py-2 text-xs"} ${className}`}
     >
       <span className="text-primary select-none shrink-0">$</span>
       <code className="flex-1 min-w-0 truncate text-ink" title={command}>
@@ -424,7 +431,9 @@ export function CopyCommand({
       <button
         type="button"
         onClick={doCopy}
-        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ink-dim hover:text-primary hover:bg-panel-elevated transition-colors shrink-0 cursor-pointer"
+        className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider hover:text-primary hover:bg-panel-elevated active:translate-y-px transition-colors shrink-0 cursor-pointer ${
+          copied ? "text-ok" : "text-ink-dim"
+        }`}
         aria-label={`Copy command: ${command}`}
         title="Copy command"
       >

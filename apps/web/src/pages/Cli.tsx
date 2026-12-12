@@ -53,7 +53,7 @@ export default function Cli() {
           <a
             href="/releases/nostrface-cli.tar.gz"
             download="nostrface-cli.tar.gz"
-            className="inline-flex items-center gap-1.5 rounded bg-primary px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover ow-glow transition-colors"
+            className="ow-btn-primary inline-flex items-center gap-1.5 rounded bg-primary px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover ow-glow"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
             Download .tar.gz

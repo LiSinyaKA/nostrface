@@ -437,7 +437,7 @@ export default function Swarm() {
                           <button
                             type="button"
                             onClick={() => copySeed(r.m.infoHashHex, cmd)}
-                            className="inline-flex items-center gap-1 rounded bg-primary px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover transition-colors cursor-pointer"
+                            className="ow-btn-primary inline-flex items-center gap-1 rounded bg-primary px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover cursor-pointer"
                             title={`Copy: ${cmd}`}
                           >
                             {copiedId === r.m.infoHashHex ? (

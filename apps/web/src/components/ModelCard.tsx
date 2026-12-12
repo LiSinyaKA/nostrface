@@ -55,7 +55,7 @@ export default function ModelCard({
           : "text-ink-faint";
 
   return (
-    <Panel className="p-4 flex flex-col gap-3 hover:border-edge-strong transition-colors min-w-0">
+    <Panel className="ow-bar-host p-4 flex flex-col gap-3 hover:border-edge-strong transition-colors min-w-0">
       {/* Row 1: Type + Trust */}
       <div className="flex items-center justify-between gap-2">
         <TypeBadge type={m.type} />
@@ -128,7 +128,7 @@ export default function ModelCard({
       <div className="flex items-center gap-2 mt-auto pt-1">
         <a
           href={magnet}
-          className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover ow-glow transition-colors shrink-0"
+          className="ow-btn-primary inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover ow-glow shrink-0"
           title="Open magnet URI"
         >
           <Magnet className="w-3.5 h-3.5" aria-hidden="true" />

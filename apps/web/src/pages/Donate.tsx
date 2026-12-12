@@ -63,7 +63,7 @@ export default function Donate() {
             href={DONATION_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 rounded bg-primary px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover ow-glow transition-colors shrink-0"
+            className="ow-btn-primary inline-flex items-center gap-2 rounded bg-primary px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover ow-glow shrink-0"
           >
             <Heart className="w-3.5 h-3.5" aria-hidden="true" />
             Donate Now

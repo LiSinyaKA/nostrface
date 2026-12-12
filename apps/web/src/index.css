@@ -282,3 +282,150 @@ body {
     transition-delay: 0ms;
   }
 }
+
+/* ============================================================================
+ * Retro-terminal micro-interactions (stepped pixel sweeps, wave & copy flash)
+ * Pure CSS, light/dark token-aware, prefers-reduced-motion compliant.
+ * ============================================================================ */
+
+/* 1. Primary button: stepped phosphor pixel-sheen sweep on hover + mechanical press */
+.ow-btn-primary {
+  position: relative;
+  overflow: hidden;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    transform 80ms steps(2);
+}
+
+.ow-btn-primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 44px;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.34) 0 6px,
+    rgba(255, 255, 255, 0.14) 6px 8px,
+    transparent 8px 11px
+  );
+  transform: translateX(-140%);
+  opacity: 0;
+}
+
+.ow-btn-primary:not(:disabled):hover::after,
+.ow-btn-primary:not(:disabled):focus-visible::after {
+  opacity: 1;
+  animation: ow-pixel-sweep 380ms steps(9) 1 forwards;
+}
+
+.ow-btn-primary:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+@keyframes ow-pixel-sweep {
+  from {
+    transform: translateX(-140%);
+  }
+  to {
+    transform: translateX(460%);
+  }
+}
+
+/* 2. Secondary button: retro stepped pixel-dither progress fill left -> right */
+.ow-btn-secondary {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition:
+    color 140ms ease,
+    border-color 140ms ease,
+    transform 80ms steps(2);
+}
+
+.ow-btn-secondary::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--ow-primary-tint);
+  background-image: radial-gradient(var(--ow-primary) 0.9px, transparent 0.9px);
+  background-size: 4px 4px;
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0.72;
+  transition: transform 240ms steps(8);
+}
+
+.ow-btn-secondary:not(:disabled):hover::before,
+.ow-btn-secondary:not(:disabled):focus-visible::before {
+  transform: scaleX(1);
+}
+
+.ow-btn-secondary:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+/* 3. Living AsciiHealthBar: sequential phosphor block wave on bar/card/row hover */
+.ow-bar-block {
+  transform-origin: center bottom;
+}
+
+.ow-health-bar:hover .ow-bar-block,
+.ow-bar-host:hover .ow-bar-block,
+tr:hover .ow-bar-block {
+  animation: ow-bar-wave 360ms steps(2) calc(var(--ow-i, 0) * 32ms) 1;
+}
+
+@keyframes ow-bar-wave {
+  0%,
+  100% {
+    transform: scaleY(1);
+    filter: brightness(1);
+  }
+  50% {
+    transform: scaleY(1.24);
+    filter: brightness(1.45);
+  }
+}
+
+/* 4. Tactile CopyCommand flash: stepped phosphor border + quick sweep */
+.ow-copy-box {
+  position: relative;
+  overflow: hidden;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.ow-copied-flash {
+  border-color: var(--ow-primary) !important;
+  animation: ow-copy-flash 380ms steps(3) 1;
+}
+
+@keyframes ow-copy-flash {
+  0% {
+    background-color: var(--ow-primary-tint);
+  }
+  100% {
+    background-color: var(--ow-panel-subtle);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ow-btn-primary::after,
+  .ow-btn-secondary::before {
+    animation: none !important;
+    transition: none !important;
+  }
+  .ow-btn-primary:active,
+  .ow-btn-secondary:active {
+    transform: none;
+  }
+  .ow-health-bar:hover .ow-bar-block,
+  .ow-bar-host:hover .ow-bar-block,
+  tr:hover .ow-bar-block,
+  .ow-copied-flash {
+    animation: none !important;
+  }
+}

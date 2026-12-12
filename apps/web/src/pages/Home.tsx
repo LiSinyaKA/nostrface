@@ -243,7 +243,11 @@ export default function Home() {
                 </form>
               ) : (
                 <div className="space-y-2.5">
-                  <div className="flex items-center gap-2 rounded border border-edge-strong bg-panel-subtle px-3 py-2.5 font-mono text-xs sm:text-sm">
+                  <div
+                    className={`ow-copy-box flex items-center gap-2 rounded border border-edge-strong bg-panel-subtle px-3 py-2.5 font-mono text-xs sm:text-sm ${
+                      copiedId === "install" ? "ow-copied-flash" : ""
+                    }`}
+                  >
                     <span className="text-primary select-none shrink-0">$</span>
                     <code className="flex-1 min-w-0 overflow-x-auto whitespace-nowrap text-ink">
                       {INSTALL_CMD}
@@ -328,7 +332,7 @@ export default function Home() {
               return (
                 <Panel
                   key={m.event.id}
-                  className="p-5 flex flex-col justify-between gap-5 hover:border-edge-strong transition-colors"
+                  className="ow-bar-host p-5 flex flex-col justify-between gap-5 hover:border-edge-strong transition-colors"
                 >
                   <div className="space-y-2.5 min-w-0">
                     <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
@@ -454,7 +458,7 @@ export default function Home() {
                 </div>
               </div>
 
-              <div className="rounded border border-edge bg-panel-subtle p-3.5 font-mono text-xs space-y-2">
+              <div className="ow-bar-host rounded border border-edge bg-panel-subtle p-3.5 font-mono text-xs space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-ink-faint shrink-0">btih</span>
                   <span className="text-ink truncate">{sampleEvent.m.infoHashHex}</span>

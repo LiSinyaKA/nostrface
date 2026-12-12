@@ -506,7 +506,7 @@ export default function ModelDetail() {
             <div className="flex items-center gap-2 flex-wrap">
               <a
                 href={magnet}
-                className="inline-flex items-center gap-1.5 rounded bg-primary px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover ow-glow transition-colors"
+                className="ow-btn-primary inline-flex items-center gap-1.5 rounded bg-primary px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover ow-glow"
               >
                 <Magnet className="w-3.5 h-3.5" aria-hidden="true" />
                 Open Magnet
