@@ -18,10 +18,8 @@ import {
   LayoutGrid,
   Radio,
   Search as SearchIcon,
-  Server,
   ShieldCheck,
   Table2,
-  Terminal,
   TrendingUp,
 } from "lucide-react";
 import type { ModelType, ParsedModelEvent } from "@nostrface/core";
@@ -37,7 +35,6 @@ import {
 } from "../lib/format";
 import {
   Button,
-  CopyCommand,
   LoadingLine,
   Panel,
   Segmented,
@@ -275,13 +272,13 @@ export default function Discover() {
         <div className="flex items-start justify-between gap-4 flex-wrap">
           <div className="space-y-1.5">
             <div className="font-mono text-[11px] font-semibold uppercase tracking-widest text-primary">
-              HYBRID BITTORRENT V1+V2 // HTTP WEB SEEDS // SHA-256 VERIFIED // ZERO CENTRAL SERVER
+              CATALOG // ALL INDEXED MODELS &amp; DATASETS
             </div>
             <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink">
-              Uncensorable Open-Weight AI Archive
+              Discover Archives
             </h1>
             <p className="font-mono text-xs text-ink-dim">
-              Download &amp; seed open models and datasets peer-to-peer. Indexed on Nostr relays — no account, no single server, no takedowns.
+              Browse, sort, and filter every signed kind-2003 model and dataset across your configured Nostr relays.
             </p>
           </div>
           <div className="inline-flex items-center gap-2 rounded border border-edge bg-panel-subtle px-3 py-1.5 font-mono text-[11px] text-ink-dim">
@@ -695,70 +692,6 @@ export default function Discover() {
           </Panel>
         </aside>
       </div>
-
-      {/* Get Started with nf CLI 3-card strip */}
-      <section aria-label="Get started with nf CLI" className="space-y-3 pt-2">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <div className="flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-primary" aria-hidden="true" />
-            <h2 className="font-display text-base font-bold text-ink">
-              Get Started with the <code className="font-mono text-primary">nf</code> CLI
-            </h2>
-          </div>
-          <Link to="/cli" className="font-mono text-xs text-primary hover:underline">
-            Full CLI &amp; Node Docs →
-          </Link>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Panel className="p-4 flex flex-col justify-between gap-3">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 font-mono text-xs font-semibold text-ink">
-                <Terminal className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-                1. Install <code className="text-primary">nf</code> &amp; <code className="text-primary">nf-relay</code>
-              </div>
-              <p className="font-mono text-[11px] text-ink-dim">
-                macOS &amp; Linux (Node.js 22+). Zero accounts, MIT licensed.
-              </p>
-            </div>
-            <CopyCommand command="curl -fsSL https://nostrface.co/install.sh | sh" compact />
-            <Link to="/cli" className="font-mono text-[11px] text-primary hover:underline">
-              Download .tar.gz or inspect script →
-            </Link>
-          </Panel>
-
-          <Panel className="p-4 flex flex-col justify-between gap-3">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 font-mono text-xs font-semibold text-ink">
-                <ArrowDownToLine className="w-3.5 h-3.5 text-ok" aria-hidden="true" />
-                2. Pull &amp; Verify Weights
-              </div>
-              <p className="font-mono text-[11px] text-ink-dim">
-                Multi-source BitTorrent + WebSeeds with automatic SHA-256 checks.
-              </p>
-            </div>
-            <CopyCommand command="nf pull Qwen/Qwen4-35B-A3B --seed" compact />
-            <Link to="/swarm" className="font-mono text-[11px] text-primary hover:underline">
-              Rescue endangered swarms →
-            </Link>
-          </Panel>
-
-          <Panel className="p-4 flex flex-col justify-between gap-3">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 font-mono text-xs font-semibold text-ink">
-                <Server className="w-3.5 h-3.5 text-info" aria-hidden="true" />
-                3. Run an Independent Relay
-              </div>
-              <p className="font-mono text-[11px] text-ink-dim">
-                Zero model weight storage (~60 MB RAM). Mirror via VPS or Tor .onion.
-              </p>
-            </div>
-            <CopyCommand command="nf-relay --port=7777 --data=./events.json" compact />
-            <Link to="/cli" className="font-mono text-[11px] text-primary hover:underline">
-              Relay &amp; Tor setup guide →
-            </Link>
-          </Panel>
-        </div>
-      </section>
 
       {/* Archive Index dense table below cards view */}
       {view === "cards" && slice.length > 0 && (

@@ -17,6 +17,7 @@ import {
   Radio,
   ShieldAlert,
   ShieldCheck,
+  Terminal,
   Upload,
   VolumeX,
   Zap,
@@ -45,9 +46,9 @@ import {
   Badge,
   Button,
   Chip,
-  CopyCommand,
   MonoInput,
   Panel,
+  Segmented,
   Tabs,
 } from "../components/ui";
 import { HealthBadge, TrustBadge, TypeBadge } from "../components/HealthBadge";
@@ -62,6 +63,7 @@ import {
 } from "../lib/format";
 
 type DetailTab = "files" | "comments" | "seeding" | "reports";
+type DownloadTab = "cli" | "bittorrent" | "webseeds";
 
 function resolveFromCache(infoHash: string): ParsedModelEvent | null {
   return getCachedModel(infoHash) ?? null;
@@ -71,6 +73,8 @@ export default function ModelDetail() {
   const { infohash = "" } = useParams();
   const [copied, setCopied] = useState<string | null>(null);
   const [tab, setTab] = useState<DetailTab>("files");
+  const [downloadTab, setDownloadTab] = useState<DownloadTab>("cli");
+  const [autoSeed, setAutoSeed] = useState(true);
   const [resolved, setResolved] = useState<ParsedModelEvent | null>(null);
 
   useEffect(() => {
@@ -212,7 +216,7 @@ export default function ModelDetail() {
               ? "no relay reachable — open Settings and configure a relay"
               : `no kind-2003 event found for ${infohash}`}
         </Panel>
-        <Link to="/" className="font-mono text-xs text-primary hover:underline inline-block">
+        <Link to="/discover" className="font-mono text-xs text-primary hover:underline inline-block">
           ← Back to Discover
         </Link>
       </main>
@@ -225,7 +229,8 @@ export default function ModelDetail() {
   const health = resolveHealth(m, healthIndex);
   const flatSeeds = m.webSeedEntries.filter((w) => w.flat);
   const bep19Seeds = m.webSeedEntries.filter((w) => !w.flat);
-  const downloadCmd = downloadCommandFor(m, true);
+  const downloadCmd = downloadCommandFor(m, autoSeed);
+  const httpsOnlyCmd = `${downloadCommandFor(m, false)} --no-p2p`;
   const upstreamRevUrl =
     m.upstream && m.revision && /huggingface\.co\//.test(m.upstream)
       ? `${m.upstream.replace(/\/+$/, "")}/tree/${m.revision}`
@@ -241,7 +246,7 @@ export default function ModelDetail() {
       <Panel className="p-5 sm:p-6 space-y-4">
         <div className="flex items-center justify-between gap-3 flex-wrap font-mono text-[11px] text-ink-faint">
           <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 flex-wrap">
-            <Link to="/" className="hover:text-primary">
+            <Link to="/discover" className="hover:text-primary">
               Discover
             </Link>
             <span>/</span>
@@ -345,38 +350,220 @@ export default function ModelDetail() {
         </div>
       </Panel>
 
-      {/* Action Bar: CLI command + Magnet / Seed / Zap */}
-      <Panel className="p-3.5 sm:p-4 flex items-center gap-2.5 flex-wrap">
-        <CopyCommand command={downloadCmd} className="flex-1 min-w-[260px]" />
-        <div className="flex items-center gap-2 flex-wrap">
-          <a
-            href={magnet}
-            className="inline-flex items-center gap-1.5 rounded bg-primary px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover ow-glow transition-colors"
-          >
-            <Magnet className="w-3.5 h-3.5" aria-hidden="true" />
-            Magnet
-          </a>
-          <Button variant="secondary" onClick={() => copy("magnet", magnet)}>
-            {copied === "magnet" ? "Copied" : "Copy URI"}
-          </Button>
-          <Button variant="secondary" onClick={seedThis}>
-            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-            Seed
-          </Button>
-          {lightning?.lud16 && (
-            <a
-              href={`lightning:${lightning.lud16}`}
-              onClick={() => copy("lud16", lightning.lud16!)}
-              className="inline-flex items-center gap-1.5 rounded border border-warn/50 bg-warn-tint px-3.5 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-warn hover:bg-warn hover:text-on-primary transition-colors"
-              title={`Zap ${lightning.lud16}`}
-            >
-              <Zap className="w-3.5 h-3.5" aria-hidden="true" />
-              {copied === "lud16" ? "Copied LN" : "Zap"}
-            </a>
-          )}
+      {/* Download & Use Card (CLI Pull | BitTorrent | WebSeeds) */}
+      <Panel className="p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-2">
+            <Terminal className="w-4 h-4 text-primary" aria-hidden="true" />
+            <h2 className="font-display text-lg font-bold tracking-tight text-ink">
+              Download &amp; Use
+            </h2>
+          </div>
+          <Segmented<DownloadTab>
+            ariaLabel="Download method"
+            value={downloadTab}
+            onChange={setDownloadTab}
+            options={[
+              { value: "cli", label: "CLI Pull" },
+              { value: "bittorrent", label: "BitTorrent" },
+              {
+                value: "webseeds",
+                label:
+                  m.webSeedEntries.length > 0
+                    ? `WebSeeds (${m.webSeedEntries.length})`
+                    : "WebSeeds",
+              },
+            ]}
+          />
         </div>
+
+        {downloadTab === "cli" && (
+          <div className="space-y-3">
+            <div className="rounded border border-edge-strong bg-panel-subtle overflow-hidden">
+              <div className="flex items-center justify-between gap-3 flex-wrap px-4 py-2.5 border-b border-edge bg-panel/60">
+                <span className="font-mono text-xs text-ink-dim">
+                  Verified Multi-Source Pull
+                </span>
+                <div className="flex items-center gap-3 flex-wrap">
+                  <label className="inline-flex items-center gap-2 font-mono text-xs text-ink-dim hover:text-ink cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={autoSeed}
+                      onChange={(e) => setAutoSeed(e.target.checked)}
+                      className="h-3.5 w-3.5 rounded border-edge-strong accent-primary cursor-pointer"
+                    />
+                    <span>
+                      Auto-seed (<code className="text-ink">--seed</code>)
+                    </span>
+                  </label>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => copy("cli-cmd", downloadCmd)}
+                    aria-label={`Copy command: ${downloadCmd}`}
+                  >
+                    {copied === "cli-cmd" ? (
+                      <Check className="w-3.5 h-3.5 text-ok" aria-hidden="true" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
+                    {copied === "cli-cmd" ? "Copied" : "Copy"}
+                  </Button>
+                </div>
+              </div>
+              <div className="px-4 py-3.5 font-mono text-xs sm:text-sm text-ink overflow-x-auto">
+                <span className="text-primary select-none mr-2">$</span>
+                <code className="whitespace-nowrap">{downloadCmd}</code>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 flex-wrap font-mono text-[11px] text-ink-faint">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span>
+                  Need the <code className="text-ink-dim">nf</code> CLI?
+                </span>
+                <Link to="/cli" className="text-primary hover:underline font-semibold">
+                  Install guide &amp; .tar.gz →
+                </Link>
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <Button variant="secondary" size="sm" onClick={seedThis}>
+                  <Upload className="w-3 h-3" aria-hidden="true" />
+                  I&apos;m seeding
+                </Button>
+                {lightning?.lud16 && (
+                  <a
+                    href={`lightning:${lightning.lud16}`}
+                    onClick={() => copy("lud16", lightning.lud16!)}
+                    className="inline-flex items-center gap-1.5 rounded border border-warn/50 bg-warn-tint px-2.5 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-warn hover:bg-warn hover:text-on-primary transition-colors"
+                    title={`Zap ${lightning.lud16}`}
+                  >
+                    <Zap className="w-3 h-3" aria-hidden="true" />
+                    {copied === "lud16" ? "Copied LN" : "Zap"}
+                  </a>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {downloadTab === "bittorrent" && (
+          <div className="space-y-3">
+            <div className="rounded border border-edge-strong bg-panel-subtle overflow-hidden">
+              <div className="flex items-center justify-between gap-3 flex-wrap px-4 py-2.5 border-b border-edge bg-panel/60">
+                <span className="font-mono text-xs text-ink-dim">
+                  {m.infoHashV2 ? "BEP-52 Hybrid v1 + v2 Magnet URI" : "BitTorrent v1 Magnet URI"}
+                </span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => copy("magnet", magnet)}
+                >
+                  {copied === "magnet" ? (
+                    <Check className="w-3.5 h-3.5 text-ok" aria-hidden="true" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  {copied === "magnet" ? "Copied" : "Copy URI"}
+                </Button>
+              </div>
+              <div className="px-4 py-3 font-mono text-xs text-ink-dim break-all max-h-24 overflow-y-auto">
+                {magnet}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <a
+                href={magnet}
+                className="inline-flex items-center gap-1.5 rounded bg-primary px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover ow-glow transition-colors"
+              >
+                <Magnet className="w-3.5 h-3.5" aria-hidden="true" />
+                Open Magnet
+              </a>
+              <Button variant="secondary" onClick={seedThis}>
+                <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                Announce &quot;I&apos;m seeding&quot;
+              </Button>
+              {lightning?.lud16 && (
+                <a
+                  href={`lightning:${lightning.lud16}`}
+                  onClick={() => copy("lud16", lightning.lud16!)}
+                  className="inline-flex items-center gap-1.5 rounded border border-warn/50 bg-warn-tint px-3.5 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-warn hover:bg-warn hover:text-on-primary transition-colors"
+                  title={`Zap ${lightning.lud16}`}
+                >
+                  <Zap className="w-3.5 h-3.5" aria-hidden="true" />
+                  {copied === "lud16" ? "Copied LN" : "Zap"}
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+
+        {downloadTab === "webseeds" && (
+          <div className="space-y-3">
+            <div className="rounded border border-edge-strong bg-panel-subtle overflow-hidden">
+              <div className="flex items-center justify-between gap-3 flex-wrap px-4 py-2.5 border-b border-edge bg-panel/60">
+                <span className="font-mono text-xs text-ink-dim">
+                  HTTPS-Only Pull (WebSeeds, no BitTorrent peers)
+                </span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => copy("https-cmd", httpsOnlyCmd)}
+                >
+                  {copied === "https-cmd" ? (
+                    <Check className="w-3.5 h-3.5 text-ok" aria-hidden="true" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  {copied === "https-cmd" ? "Copied" : "Copy"}
+                </Button>
+              </div>
+              <div className="px-4 py-3.5 font-mono text-xs sm:text-sm text-ink overflow-x-auto">
+                <span className="text-primary select-none mr-2">$</span>
+                <code className="whitespace-nowrap">{httpsOnlyCmd}</code>
+              </div>
+            </div>
+
+            {m.webSeedEntries.length === 0 ? (
+              <p className="font-mono text-xs text-ink-faint">
+                No HTTP WebSeed URLs published on this kind-2003 event — use CLI Pull or BitTorrent to fetch from P2P peers.
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {m.webSeedEntries.map((w) => (
+                  <div
+                    key={w.url}
+                    className="flex items-center justify-between gap-2 rounded border border-edge bg-panel-subtle px-3 py-2 font-mono text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Badge tone={w.flat ? "info" : "verified"}>
+                        {w.flat ? "FLAT HF" : "BEP-19"}
+                      </Badge>
+                      <span className="truncate text-ink-dim" title={w.url}>
+                        {w.url}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => copy(`ws:${w.url}`, w.url)}
+                      className="text-ink-faint hover:text-primary shrink-0 cursor-pointer"
+                      aria-label={`Copy WebSeed URL ${w.url}`}
+                    >
+                      {copied === `ws:${w.url}` ? (
+                        <Check className="w-3.5 h-3.5 text-ok" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {seedingMsg && (
-          <div className="w-full font-mono text-[11px] text-ok">{seedingMsg}</div>
+          <div className="font-mono text-[11px] text-ok">{seedingMsg}</div>
         )}
       </Panel>
 

@@ -14,7 +14,8 @@ import { StatusDot } from "./ui";
 import NostrFaceLogo from "./NostrFaceLogo";
 
 const NAV_ITEMS = [
-  { to: "/", label: "Discover", end: true },
+  { to: "/", label: "Home", end: true },
+  { to: "/discover", label: "Discover", end: false },
   { to: "/search", label: "Search", end: false },
   { to: "/swarm", label: "Swarm", end: false },
   { to: "/publish", label: "Publish", end: false },
@@ -103,7 +104,7 @@ export default function TopNavBar() {
         : "online";
 
   const linkCls = ({ isActive }: { isActive: boolean }) =>
-    `ow-nav-link inline-flex items-center h-14 px-3 font-mono text-xs font-medium tracking-wide transition-colors ${
+    `ow-nav-link inline-flex items-center h-14 px-2.5 font-mono text-xs font-medium tracking-wide whitespace-nowrap transition-colors ${
       isActive ? "text-primary font-semibold" : "text-ink-dim hover:text-ink"
     }`;
 
@@ -122,7 +123,7 @@ export default function TopNavBar() {
         </Link>
 
         {/* Primary nav (desktop) */}
-        <nav className="hidden md:flex items-center gap-1 ml-2" aria-label="Primary">
+        <nav className="hidden lg:flex items-center gap-0.5 ml-2" aria-label="Primary">
           {NAV_ITEMS.map((item) => (
             <NavLink key={item.to} to={item.to} end={item.end} className={linkCls}>
               {item.label}
@@ -177,7 +178,7 @@ export default function TopNavBar() {
           <button
             type="button"
             onClick={() => setMobileOpen((v) => !v)}
-            className="md:hidden inline-flex items-center justify-center w-8 h-8 rounded border border-edge bg-panel-subtle text-ink-dim hover:text-ink cursor-pointer"
+            className="lg:hidden inline-flex items-center justify-center w-8 h-8 rounded border border-edge bg-panel-subtle text-ink-dim hover:text-ink cursor-pointer"
             aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
             aria-expanded={mobileOpen}
             aria-controls="mobile-primary-nav"
@@ -196,7 +197,7 @@ export default function TopNavBar() {
         <nav
           id="mobile-primary-nav"
           aria-label="Mobile navigation"
-          className="md:hidden border-t border-edge bg-panel px-4 py-3 space-y-1"
+          className="lg:hidden border-t border-edge bg-panel px-4 py-3 space-y-1"
         >
           {NAV_ITEMS.map((item) => (
             <NavLink
