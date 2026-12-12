@@ -14,7 +14,6 @@ import { StatusDot } from "./ui";
 import NostrFaceLogo from "./NostrFaceLogo";
 
 const NAV_ITEMS = [
-  { to: "/", label: "Home", end: true },
   { to: "/discover", label: "Discover", end: false },
   { to: "/search", label: "Search", end: false },
   { to: "/swarm", label: "Swarm", end: false },
@@ -112,7 +111,7 @@ export default function TopNavBar() {
     <header className="sticky top-0 z-30 border-b border-edge bg-panel/95 backdrop-blur">
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 h-14 flex items-center gap-4">
         {/* Brand */}
-        <Link to="/" className="nf-brand flex items-center gap-2.5 shrink-0 group">
+        <Link to="/" aria-label="NostrFace Home" className="nf-brand flex items-center gap-2.5 shrink-0 group">
           <NostrFaceLogo size={28} className="ow-glow rounded" />
           <span className="font-display text-base font-bold tracking-tight text-ink">
             NostrFace
