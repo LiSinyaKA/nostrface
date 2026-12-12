@@ -342,20 +342,32 @@ export default function Cli() {
 
           {tab === "agents" && (
             <div role="tabpanel" className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              <div className="space-y-3">
+              <div className="space-y-4">
                 <div className="flex items-center gap-2">
                   <Terminal className="w-4 h-4 text-primary" aria-hidden="true" />
                   <h2 className="font-display text-base font-bold text-ink">
-                    JSON-first CLI &amp; Torznab API
+                    Public Agent API &amp; Local Torznab Bridge
                   </h2>
                 </div>
                 <p className="font-mono text-xs text-ink-dim">
-                  Every <code className="text-ink">nf</code> command prints structured JSON to stdout so AI agents, scripts, and CI pipelines can search, download, verify, and publish programmatically.
+                  AI agents, bots, and scripts can query our edge-cached public HTTPS endpoints with zero setup, or run a local Torznab XML bridge for Prowlarr / Jackett / qBittorrent.
                 </p>
+
                 <div className="space-y-2">
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                    Public HTTPS endpoints (AI agents &amp; crawlers)
+                  </div>
+                  <CopyCommand command="curl -fsSL https://nostrface.co/llms.txt" />
+                  <CopyCommand command="curl -fsSL https://nostrface.co/api/stats.json" />
+                  <CopyCommand command="curl -fsSL https://nostrface.co/api/catalog.json" />
+                </div>
+
+                <div className="space-y-2 pt-1">
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                    Local Torznab bridge (binds loopback 127.0.0.1 on your machine)
+                  </div>
                   <CopyCommand command="nf torznab --port 9117" />
                   <CopyCommand command='curl "http://127.0.0.1:9117/api?t=search&q=llama"' />
-                  <CopyCommand command="nf torznab --port 9117 --json" />
                 </div>
               </div>
 
