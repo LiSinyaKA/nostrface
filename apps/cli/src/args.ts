@@ -24,6 +24,9 @@ export function parseArgs(
     "seed",
     "all",
     "publish",
+    "dry-run",
+    "with-health",
+    "scrape",
   ]),
 ): ParsedArgs {
   const positional: string[] = [];

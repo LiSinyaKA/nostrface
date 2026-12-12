@@ -105,6 +105,15 @@ ow publish ./model-dir --id meta-llama/Llama-3-70B --from-hf meta-llama/Llama-3-
 ow publish ./ds-dir --from-hf acme/corpus --dataset --nsec ...
 ow publish ./my-data --id me/my-data --type dataset --nsec ...   # formats auto-detected
 
+# import live swarms from OpenFace (MIT JSONL snapshot) or PirateFace (public API)
+# Publishes signed kind-2003 events with hybrid v1+v2 infohashes, trackers, per-file
+# SHA-256 digests, and BEP-19/flat web seeds (deduplicated by infohash on the relay).
+# Use --with-health for upstream claimed counts, or --scrape to verify live via trackers.
+ow import openface --limit 50 --min-seeders 1 --with-health --nsec ... --relays ws://127.0.0.1:7284
+ow import pirateface --limit 25 --with-health --nsec ... --relays ws://127.0.0.1:7284
+ow import pirateface meta-llama/Llama-3.1-8B-Instruct --scrape --nsec ... --relays ws://127.0.0.1:7284
+ow import openface --dry-run --limit 10   # preview without signing or publishing
+
 # search / info / download / verify
 ow search "qwen 72b" --relay ws://127.0.0.1:7284
 ow info openweights/demo-model --relay ws://127.0.0.1:7284

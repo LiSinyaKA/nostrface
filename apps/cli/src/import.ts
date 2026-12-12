@@ -1,0 +1,762 @@
+/**
+ * `ow import <openface|pirateface>` — import verified torrent manifests from
+ * OpenFace (MIT-licensed bulk JSONL snapshot) and PirateFace (public torrent API)
+ * as signed Nostr NIP-35 kind-2003 events.
+ *
+ * Because BitTorrent swarms are content-addressed by infohash, importing these
+ * manifests lets OpenWeights clients join live swarms immediately while keeping
+ * OpenWeights' local SHA-256 verification and Web-of-Trust boundaries intact.
+ */
+import { readFile } from "node:fs/promises";
+import {
+  RelayPool,
+  createModelEvent,
+  createSwarmHealthEvent,
+  detectFormats,
+  parseMagnet,
+  parseModelEvent,
+  type ModelFile,
+  type ModelPublishInput,
+  type ModelType,
+} from "@openweights/core/node";
+import { scrapeSwarms } from "@openweights/relay/scrape";
+import { decodeSecretKey } from "./nsec.js";
+import { formatParams } from "./hf.js";
+
+export const OPENFACE_CATALOG_URL = "https://openface.co/api/v1/snapshot/catalog.jsonl";
+export const PIRATEFACE_BASE_URL = "https://pirateface.co";
+export const IMPORT_TIMEOUT_MS = 20_000;
+
+export type ImportSource = "openface" | "pirateface";
+
+export interface ImportedRecord {
+  source: ImportSource;
+  input: ModelPublishInput;
+  /** Upstream-reported seeder/leecher counts (for filtering & optional claimed tags). */
+  upstreamSeeders?: number;
+  upstreamLeechers?: number;
+}
+
+export interface RunImportOptions {
+  source: ImportSource;
+  /** Explicit repo IDs (used for pirateface, or to filter openface). */
+  repos?: string[];
+  limit?: number;
+  type?: ModelType;
+  minSeeders?: number;
+  /** Attach upstream seeders/leechers tags to kind-2003 (displayed as "claimed" in web UI). */
+  withHealth?: boolean;
+  /** Actively scrape trackers and publish signed kind-2005 source=tracker-scrape events. */
+  scrape?: boolean;
+  scrapeTimeoutMs?: number;
+  dryRun?: boolean;
+  force?: boolean;
+  /** Local JSONL/JSON fixture path (skips network fetch). */
+  file?: string;
+  /** Override catalog URL (openface) or base URL (pirateface). */
+  url?: string;
+  relays: string[];
+  nsec?: string;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}
+
+// ---------------------------------------------------------------------------
+// Metadata inference helpers (so imported items populate Search facets cleanly)
+// ---------------------------------------------------------------------------
+
+const ARCH_PATTERNS: [RegExp, string][] = [
+  [/\bdeepseek/i, "deepseek"],
+  [/\bqwen/i, "qwen"],
+  [/\bllama/i, "llama"],
+  [/\bmistral|mixtral|ministral/i, "mistral"],
+  [/\bgemma/i, "gemma"],
+  [/\bphi[-_ ]?[1-4]/i, "phi"],
+  [/\bflux/i, "flux"],
+  [/\bwhisper/i, "whisper"],
+  [/\bstarcoder/i, "starcoder"],
+  [/\byi[-_ ]/i, "yi"],
+  [/\bglm/i, "glm"],
+  [/\blfm/i, "lfm"],
+];
+
+const QUANT_RE = /\b(Q[2-8]_[0-9A-Z_]+|IQ[1-4]_[A-Z]+|FP16|BF16|FP8|FP4|NVFP4|INT8|INT4|AWQ|GPTQ|EXL2)\b/i;
+const PARAMS_RE = /(?:^|[-_/ ])(\d+(?:\.\d+)?[BM])(?:[-_/ ]|$)/i;
+const MULTIMODAL_RE = /multimodal|vision|image-to-text|text-to-image|image-generation|audio|video|speech|vlm/i;
+
+function inferArch(repoId: string, tags: string[] = []): string | undefined {
+  const hay = `${repoId} ${tags.join(" ")}`;
+  for (const [re, name] of ARCH_PATTERNS) {
+    if (re.test(hay)) return name;
+  }
+  return undefined;
+}
+
+function inferQuant(repoId: string, fileNames: string[], tags: string[] = []): string | undefined {
+  for (const s of [repoId, ...fileNames.slice(0, 8), ...tags]) {
+    const m = QUANT_RE.exec(s);
+    if (m) return m[1].toUpperCase();
+  }
+  return undefined;
+}
+
+function inferParams(repoId: string, paramCount?: number | null, paramLabel?: string | null): string | undefined {
+  if (paramLabel && paramLabel.trim()) return paramLabel.trim().toUpperCase();
+  const formatted = formatParams(paramCount);
+  if (formatted) return formatted;
+  const m = PARAMS_RE.exec(repoId);
+  return m ? m[1].toUpperCase() : undefined;
+}
+
+function isFlatHfWebSeed(url: string): boolean {
+  return /^https?:\/\/huggingface\.co\/.+\/resolve\//i.test(url);
+}
+
+function isHex40(s: unknown): s is string {
+  return typeof s === "string" && /^[0-9a-f]{40}$/i.test(s);
+}
+
+function isHex64(s: unknown): s is string {
+  return typeof s === "string" && /^[0-9a-f]{64}$/i.test(s);
+}
+
+function titleFromRepoId(repoId: string): string {
+  const parts = repoId.split("/");
+  return parts.length >= 2 ? parts.slice(1).join("/") : repoId;
+}
+
+async function fetchTextWithTimeout(
+  url: string,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+): Promise<string> {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(url, {
+      signal: ac.signal,
+      headers: { accept: "application/json, text/plain, */*" },
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
+    return await res.text();
+  } catch (err) {
+    if ((err as { name?: string })?.name === "AbortError") {
+      throw new Error(`timeout after ${timeoutMs}ms fetching ${url}`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(t);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// OpenFace parser (`GET /api/v1/snapshot/catalog.jsonl`)
+// ---------------------------------------------------------------------------
+
+/** Parse one OpenFace JSONL catalog line into a normalized ImportedRecord (or null if incomplete). */
+export function parseOpenFaceEntry(raw: unknown): ImportedRecord | null {
+  if (!raw || typeof raw !== "object") return null;
+  const entry = raw as Record<string, unknown>;
+  const m = (entry.manifest && typeof entry.manifest === "object"
+    ? entry.manifest
+    : entry) as Record<string, unknown>;
+
+  const repoId = typeof m.repo_id === "string" ? m.repo_id.trim() : "";
+  if (!repoId || !isHex40(m.infohash_v1)) return null;
+
+  const type: ModelType = m.repo_type === "dataset" ? "dataset" : "model";
+  const rawFiles = Array.isArray(m.files) ? m.files : [];
+  const files: ModelFile[] = [];
+  for (const f of rawFiles) {
+    if (!f || typeof f !== "object") continue;
+    const fo = f as Record<string, unknown>;
+    const name = typeof fo.path === "string" ? fo.path : "";
+    const size = typeof fo.size_bytes === "number" && Number.isFinite(fo.size_bytes) ? fo.size_bytes : 0;
+    if (!name) continue;
+    files.push({
+      name,
+      size,
+      sha256: isHex64(fo.sha256) ? fo.sha256.toLowerCase() : undefined,
+      piecesRoot: isHex64(fo.pieces_root) ? fo.pieces_root.toLowerCase() : undefined,
+    });
+  }
+
+  const rawWebSeeds = Array.isArray(m.webseeds)
+    ? m.webseeds.filter((u): u is string => typeof u === "string" && /^https?:\/\//i.test(u))
+    : [];
+  const webSeeds: string[] = [];
+  const flatWebSeeds: string[] = [];
+  for (const u of rawWebSeeds) {
+    if (isFlatHfWebSeed(u)) flatWebSeeds.push(u);
+    else webSeeds.push(u);
+  }
+
+  const trackers = Array.isArray(m.trackers)
+    ? m.trackers.filter((t): t is string => typeof t === "string" && t.trim().length > 0)
+    : [];
+
+  const rawTags = Array.isArray(m.tags)
+    ? m.tags.filter((t): t is string => typeof t === "string")
+    : [];
+
+  const categories = new Set<string>(["openface"]);
+  if (rawTags.some((t) => MULTIMODAL_RE.test(t))) categories.add("multimodal");
+  for (const t of rawTags) {
+    if (categories.size >= 8) break;
+    if (/^(license|region|base_model|size_categories|arxiv|endpoints|autotrain):/i.test(t)) continue;
+    const cleaned = t.replace(/^(task_categories|modality|library):/i, "").trim();
+    if (cleaned && cleaned.length <= 32) categories.add(cleaned);
+  }
+
+  const fileNames = files.map((f) => f.name);
+  const formats = detectFormats(fileNames, type);
+  const totalSize =
+    typeof m.total_size_bytes === "number" && m.total_size_bytes > 0
+      ? m.total_size_bytes
+      : files.reduce((n, f) => n + f.size, 0);
+
+  const seeders =
+    typeof entry.seeder_count === "number" && Number.isInteger(entry.seeder_count) && entry.seeder_count >= 0
+      ? entry.seeder_count
+      : undefined;
+  const leechers =
+    typeof entry.tracker_leechers === "number" &&
+    Number.isInteger(entry.tracker_leechers) &&
+    entry.tracker_leechers >= 0
+      ? entry.tracker_leechers
+      : undefined;
+
+  const tier = typeof m.tier === "number" ? `tier ${m.tier}` : null;
+  const witnesses =
+    typeof entry.verified_witnesses === "number" ? `${entry.verified_witnesses} witness(es)` : null;
+  const rev = typeof m.revision === "string" && m.revision.trim() ? m.revision.trim() : undefined;
+  const upstream =
+    typeof m.upstream_url === "string" && /^https?:\/\//i.test(m.upstream_url)
+      ? m.upstream_url
+      : undefined;
+  const license = typeof m.license === "string" && m.license.trim() ? m.license.trim() : undefined;
+
+  const input: ModelPublishInput = {
+    title: titleFromRepoId(repoId),
+    modelId: repoId,
+    infoHashHex: m.infohash_v1.toLowerCase(),
+    infoHashV2Hex: isHex64(m.infohash_v2) ? m.infohash_v2.toLowerCase() : undefined,
+    type,
+    revision: rev,
+    upstream,
+    license,
+    architecture: type === "model" ? inferArch(repoId, rawTags) : undefined,
+    quantization: type === "model" ? inferQuant(repoId, fileNames, rawTags) : undefined,
+    params: type === "model" ? inferParams(repoId) : undefined,
+    formats: formats.length > 0 ? formats : undefined,
+    totalSize: totalSize > 0 ? totalSize : undefined,
+    files,
+    trackers: trackers.length > 0 ? trackers : undefined,
+    webSeeds: webSeeds.length > 0 ? webSeeds : undefined,
+    flatWebSeeds: flatWebSeeds.length > 0 ? flatWebSeeds : undefined,
+    categories: [...categories],
+    description: [
+      `Imported from OpenFace permanent archive (${[tier, witnesses].filter(Boolean).join(", ") || "catalog"}).`,
+      rev ? `Upstream revision: ${rev}.` : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  };
+
+  return {
+    source: "openface",
+    input,
+    upstreamSeeders: seeders,
+    upstreamLeechers: leechers,
+  };
+}
+
+export async function fetchOpenFaceRecords(opts: {
+  file?: string;
+  url?: string;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}): Promise<ImportedRecord[]> {
+  const text = opts.file
+    ? await readFile(opts.file, "utf8")
+    : await fetchTextWithTimeout(
+        opts.url ?? OPENFACE_CATALOG_URL,
+        opts.fetchImpl ?? fetch,
+        opts.timeoutMs ?? IMPORT_TIMEOUT_MS,
+      );
+  const out: ImportedRecord[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      const rec = parseOpenFaceEntry(JSON.parse(trimmed));
+      if (rec) out.push(rec);
+    } catch {
+      /* skip malformed JSONL line */
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// PirateFace parser (`/api/home`, `/api/torrents?repos=`, `/api/models/<id>/detail`)
+// ---------------------------------------------------------------------------
+
+/** Extract unique repo IDs from a PirateFace `/api/home` payload. */
+export function extractPirateFaceHomeRepos(homeBody: unknown): string[] {
+  if (!homeBody || typeof homeBody !== "object") return [];
+  const d = homeBody as Record<string, unknown>;
+  const ids = new Set<string>();
+  const addList = (arr: unknown, key: string) => {
+    if (!Array.isArray(arr)) return;
+    for (const item of arr) {
+      if (item && typeof item === "object") {
+        const v = (item as Record<string, unknown>)[key];
+        if (typeof v === "string" && v.includes("/")) ids.add(v.trim());
+      }
+    }
+  };
+  addList(d.spotlights, "repoId");
+  addList(d.makers, "id");
+  if (d.creator && typeof d.creator === "object") {
+    addList((d.creator as Record<string, unknown>).models, "id");
+  }
+  addList(d.needsSeeders, "repoId");
+  return [...ids];
+}
+
+/** Combine a PirateFace `/api/torrents` entry + optional `/api/models/<id>/detail` response. */
+export function parsePirateFaceEntry(
+  repoId: string,
+  torrentBody: unknown,
+  detailBody?: unknown,
+): ImportedRecord | null {
+  if (!torrentBody || typeof torrentBody !== "object") return null;
+  const t = torrentBody as Record<string, unknown>;
+  const detail =
+    detailBody && typeof detailBody === "object"
+      ? (((detailBody as Record<string, unknown>).model as Record<string, unknown> | undefined) ??
+          (detailBody as Record<string, unknown>))
+      : undefined;
+
+  let infoHashV1 = isHex40(t.infohash) ? t.infohash.toLowerCase() : undefined;
+  let infoHashV2: string | undefined;
+  let trackers: string[] = [];
+
+  if (typeof t.magnet === "string" && t.magnet.startsWith("magnet:?")) {
+    try {
+      const parsed = parseMagnet(t.magnet);
+      if (!infoHashV1 && parsed.infoHashHex) infoHashV1 = parsed.infoHashHex;
+      if (parsed.infoHashV2Hex) infoHashV2 = parsed.infoHashV2Hex;
+      trackers = parsed.trackers;
+    } catch {
+      /* keep raw infohash if magnet is malformed */
+    }
+  }
+  if (!infoHashV1) return null;
+
+  const revision =
+    typeof t.revision === "string" && t.revision.trim()
+      ? t.revision.trim()
+      : typeof detail?.revision === "string" && detail.revision.trim()
+        ? detail.revision.trim()
+        : undefined;
+
+  // Build file list merging detail sizes + torrent SHA-256s
+  const fileMap = new Map<string, ModelFile>();
+  const detailFiles = Array.isArray(detail?.files) ? detail.files : [];
+  for (const f of detailFiles) {
+    if (!f || typeof f !== "object") continue;
+    const fo = f as Record<string, unknown>;
+    const name = typeof fo.path === "string" ? fo.path : "";
+    if (!name) continue;
+    fileMap.set(name, {
+      name,
+      size: typeof fo.size === "number" && Number.isFinite(fo.size) ? fo.size : 0,
+      sha256: isHex64(fo.sha256) ? fo.sha256.toLowerCase() : undefined,
+    });
+  }
+  const torrentFiles = Array.isArray(t.files) ? t.files : [];
+  for (const f of torrentFiles) {
+    if (!f || typeof f !== "object") continue;
+    const fo = f as Record<string, unknown>;
+    const name = typeof fo.path === "string" ? fo.path : "";
+    if (!name) continue;
+    const cur = fileMap.get(name);
+    const sha = isHex64(fo.sha256) ? fo.sha256.toLowerCase() : cur?.sha256;
+    const size =
+      typeof fo.size === "number" && Number.isFinite(fo.size)
+        ? fo.size
+        : cur?.size ?? 0;
+    fileMap.set(name, { name, size, sha256: sha });
+  }
+  const files = [...fileMap.values()];
+  const fileNames = files.map((f) => f.name);
+  const totalSize =
+    files.reduce((n, f) => n + f.size, 0) ||
+    (typeof detail?.sizeBytes === "number" ? detail.sizeBytes : 0);
+
+  const hfBacked = t.hf === true || detail?.hfBacked === true;
+  const upstream = hfBacked ? `https://huggingface.co/${repoId}` : undefined;
+  const flatWebSeeds =
+    hfBacked && revision
+      ? [`https://huggingface.co/${repoId}/resolve/${revision}/`]
+      : [];
+
+  const license =
+    typeof detail?.license === "string" && detail.license.trim()
+      ? detail.license.trim()
+      : undefined;
+  const task = typeof detail?.task === "string" ? detail.task : "";
+  const formatHint = typeof detail?.format === "string" ? [detail.format.toLowerCase()] : [];
+  const formats = [...new Set([...detectFormats(fileNames, "model"), ...formatHint])].filter(Boolean);
+
+  const categories = new Set<string>(["pirateface"]);
+  if (task) categories.add(task);
+  if (MULTIMODAL_RE.test(`${task} ${repoId}`)) categories.add("multimodal");
+
+  const seeders =
+    typeof t.seeders === "number" && Number.isInteger(t.seeders) && t.seeders >= 0
+      ? t.seeders
+      : undefined;
+  const leechers =
+    typeof t.leechers === "number" && Number.isInteger(t.leechers) && t.leechers >= 0
+      ? t.leechers
+      : undefined;
+
+  const input: ModelPublishInput = {
+    title:
+      typeof detail?.name === "string" && detail.name.trim()
+        ? detail.name.trim()
+        : titleFromRepoId(repoId),
+    modelId: repoId,
+    infoHashHex: infoHashV1,
+    infoHashV2Hex: infoHashV2,
+    type: "model",
+    revision,
+    upstream,
+    license,
+    architecture: inferArch(repoId, [...categories]),
+    quantization: inferQuant(repoId, fileNames),
+    params: inferParams(
+      repoId,
+      typeof detail?.params === "number" ? detail.params : null,
+      typeof detail?.paramLabel === "string" ? detail.paramLabel : null,
+    ),
+    formats: formats.length > 0 ? formats : undefined,
+    totalSize: totalSize > 0 ? totalSize : undefined,
+    files,
+    trackers: trackers.length > 0 ? trackers : undefined,
+    flatWebSeeds: flatWebSeeds.length > 0 ? flatWebSeeds : undefined,
+    categories: [...categories],
+    description: [
+      `Imported from PirateFace torrent index.`,
+      revision ? `Upstream revision: ${revision}.` : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
+  };
+
+  return {
+    source: "pirateface",
+    input,
+    upstreamSeeders: seeders,
+    upstreamLeechers: leechers,
+  };
+}
+
+export async function fetchPirateFaceRecords(opts: {
+  repos?: string[];
+  limit?: number;
+  file?: string;
+  baseUrl?: string;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}): Promise<ImportedRecord[]> {
+  if (opts.file) {
+    const raw = JSON.parse(await readFile(opts.file, "utf8")) as {
+      torrents?: Record<string, unknown>;
+      details?: Record<string, unknown>;
+    };
+    const out: ImportedRecord[] = [];
+    for (const [id, t] of Object.entries(raw.torrents ?? {})) {
+      const rec = parsePirateFaceEntry(id, t, raw.details?.[id]);
+      if (rec) out.push(rec);
+    }
+    return out;
+  }
+
+  const base = (opts.baseUrl ?? PIRATEFACE_BASE_URL).replace(/\/+$/, "");
+  const fetchImpl = opts.fetchImpl ?? fetch;
+  const timeoutMs = opts.timeoutMs ?? IMPORT_TIMEOUT_MS;
+
+  let repoIds = (opts.repos ?? []).map((r) => r.trim()).filter(Boolean);
+  if (repoIds.length === 0) {
+    const homeJson = JSON.parse(
+      await fetchTextWithTimeout(`${base}/api/home`, fetchImpl, timeoutMs),
+    );
+    repoIds = extractPirateFaceHomeRepos(homeJson);
+  }
+  const cap = opts.limit ?? 25;
+  repoIds = repoIds.slice(0, Math.max(cap * 2, cap));
+  if (repoIds.length === 0) return [];
+
+  // Fetch torrents in batches of 15
+  const torrentsByRepo: Record<string, unknown> = {};
+  for (let i = 0; i < repoIds.length; i += 15) {
+    const batch = repoIds.slice(i, i + 15);
+    const url = `${base}/api/torrents?repos=${batch.map(encodeURIComponent).join(",")}`;
+    try {
+      const body = JSON.parse(await fetchTextWithTimeout(url, fetchImpl, timeoutMs)) as {
+        torrents?: Record<string, unknown>;
+      };
+      Object.assign(torrentsByRepo, body.torrents ?? {});
+    } catch {
+      /* skip failing batch */
+    }
+  }
+
+  const records: ImportedRecord[] = [];
+  for (const id of repoIds) {
+    if (records.length >= cap) break;
+    const t = torrentsByRepo[id];
+    if (!t) continue;
+    let detail: unknown;
+    try {
+      const encoded = id.split("/").map(encodeURIComponent).join("/");
+      detail = JSON.parse(
+        await fetchTextWithTimeout(`${base}/api/models/${encoded}/detail`, fetchImpl, timeoutMs),
+      );
+    } catch {
+      detail = undefined;
+    }
+    const rec = parsePirateFaceEntry(id, t, detail);
+    if (rec) records.push(rec);
+  }
+  return records;
+}
+
+// ---------------------------------------------------------------------------
+// Runner (`ow import <openface|pirateface>`)
+// ---------------------------------------------------------------------------
+
+export async function runImport(
+  opts: RunImportOptions,
+  write: (s: string) => void = (s) => process.stdout.write(s),
+): Promise<number> {
+  const limit = opts.limit ?? (opts.source === "openface" ? 50 : 25);
+
+  let records =
+    opts.source === "openface"
+      ? await fetchOpenFaceRecords({
+          file: opts.file,
+          url: opts.url,
+          fetchImpl: opts.fetchImpl,
+          timeoutMs: opts.timeoutMs,
+        })
+      : await fetchPirateFaceRecords({
+          repos: opts.repos,
+          limit,
+          file: opts.file,
+          baseUrl: opts.url,
+          fetchImpl: opts.fetchImpl,
+          timeoutMs: opts.timeoutMs,
+        });
+
+  // Optional filters
+  if (opts.source === "openface" && opts.repos && opts.repos.length > 0) {
+    const want = new Set(opts.repos.map((r) => r.toLowerCase()));
+    records = records.filter((r) => want.has(r.input.modelId.toLowerCase()));
+  }
+  if (opts.type) {
+    records = records.filter((r) => (r.input.type ?? "model") === opts.type);
+  }
+  if (opts.minSeeders !== undefined && opts.minSeeders > 0) {
+    records = records.filter((r) => (r.upstreamSeeders ?? 0) >= opts.minSeeders!);
+  }
+
+  // Sort by upstream seeders desc so --limit picks the healthiest live swarms first
+  records.sort((a, b) => (b.upstreamSeeders ?? -1) - (a.upstreamSeeders ?? -1));
+  const selected = records.slice(0, limit);
+
+  if (opts.dryRun) {
+    write(
+      JSON.stringify(
+        {
+          ok: true,
+          dryRun: true,
+          source: opts.source,
+          matched: records.length,
+          selected: selected.length,
+          items: selected.map((r) => ({
+            modelId: r.input.modelId,
+            type: r.input.type ?? "model",
+            infoHashV1: r.input.infoHashHex,
+            infoHashV2: r.input.infoHashV2Hex ?? null,
+            totalSize: r.input.totalSize ?? 0,
+            formats: r.input.formats ?? [],
+            trackers: r.input.trackers?.length ?? 0,
+            webSeeds: r.input.webSeeds?.length ?? 0,
+            flatWebSeeds: r.input.flatWebSeeds?.length ?? 0,
+            upstreamSeeders: r.upstreamSeeders ?? null,
+          })),
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    return 0;
+  }
+
+  if (!opts.nsec) {
+    throw new Error("import: --nsec nsec1... or OW_NSEC env is required (or pass --dry-run)");
+  }
+  if (opts.relays.length === 0) {
+    throw new Error("import: --relays ws://... or OW_RELAYS env is required (or pass --dry-run)");
+  }
+
+  const secretKey = decodeSecretKey(opts.nsec);
+  const pool = new RelayPool(opts.relays);
+  await pool.connect();
+
+  try {
+    // Deduplicate against infohashes already stored on the relay
+    const existingHashes = new Set<string>();
+    if (!opts.force) {
+      const existing = await pool.query({ kinds: [2003], limit: 5000 });
+      for (const ev of existing) {
+        const parsed = parseModelEvent(ev);
+        if (parsed) existingHashes.add(parsed.infoHashHex.toLowerCase());
+      }
+    }
+
+    let published = 0;
+    let skippedExisting = 0;
+    let scrapedPublished = 0;
+    const errors: { modelId: string; error: string }[] = [];
+    const items: {
+      modelId: string;
+      type: ModelType;
+      infoHashV1: string;
+      eventId?: string;
+      status: "published" | "skipped-existing" | "rejected";
+      scrapedSeeders?: number;
+    }[] = [];
+
+    const publishedRecords: {
+      hash: string;
+      input: ModelPublishInput;
+      itemIndex: number;
+    }[] = [];
+
+    for (const rec of selected) {
+      const hash = rec.input.infoHashHex.toLowerCase();
+      if (!opts.force && existingHashes.has(hash)) {
+        skippedExisting += 1;
+        items.push({
+          modelId: rec.input.modelId,
+          type: rec.input.type ?? "model",
+          infoHashV1: hash,
+          status: "skipped-existing",
+        });
+        continue;
+      }
+
+      const publishInput: ModelPublishInput = {
+        ...rec.input,
+        ...(opts.withHealth && rec.upstreamSeeders !== undefined
+          ? { seeders: rec.upstreamSeeders, leechers: rec.upstreamLeechers ?? 0 }
+          : {}),
+      };
+
+      try {
+        const event = createModelEvent(publishInput, secretKey);
+        const res = await pool.publish(event);
+        if (res.accepted) {
+          published += 1;
+          existingHashes.add(hash);
+          const itemIndex = items.length;
+          items.push({
+            modelId: rec.input.modelId,
+            type: rec.input.type ?? "model",
+            infoHashV1: hash,
+            eventId: event.id,
+            status: "published",
+          });
+          if (opts.scrape && publishInput.trackers && publishInput.trackers.length > 0) {
+            publishedRecords.push({ hash, input: publishInput, itemIndex });
+          }
+        } else {
+          items.push({
+            modelId: rec.input.modelId,
+            type: rec.input.type ?? "model",
+            infoHashV1: hash,
+            status: "rejected",
+          });
+        }
+      } catch (err) {
+        errors.push({
+          modelId: rec.input.modelId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+
+    if (opts.scrape && publishedRecords.length > 0) {
+      try {
+        const results = await scrapeSwarms(
+          publishedRecords.map((r) => ({
+            infoHash: r.hash,
+            trackers: r.input.trackers ?? [],
+          })),
+          { timeoutMs: opts.scrapeTimeoutMs ?? 6000 },
+        );
+        for (let i = 0; i < publishedRecords.length; i++) {
+          const rec = publishedRecords[i];
+          const s = results[i];
+          if (!s || s.respondedTrackers.length === 0) continue;
+          const hev = createSwarmHealthEvent(
+            {
+              infoHashHex: rec.hash,
+              infoHashV2Hex: rec.input.infoHashV2Hex,
+              modelId: rec.input.modelId,
+              seeders: s.seeders,
+              leechers: s.leechers,
+              completed: s.completed,
+              trackers: s.respondedTrackers,
+            },
+            secretKey,
+          );
+          const hres = await pool.publish(hev);
+          if (hres.accepted) {
+            scrapedPublished += 1;
+            items[rec.itemIndex].scrapedSeeders = s.seeders;
+          }
+        }
+      } catch {
+        /* scrape is best-effort */
+      }
+    }
+
+    write(
+      JSON.stringify(
+        {
+          ok: errors.length === 0,
+          source: opts.source,
+          matched: records.length,
+          selected: selected.length,
+          published,
+          skippedExisting,
+          scrapedPublished,
+          errors,
+          items,
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    return errors.length === 0 ? 0 : 1;
+  } finally {
+    pool.close();
+  }
+}

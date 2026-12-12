@@ -46,6 +46,7 @@ import { runComment, runReport, runSeedStatus } from "./social.js";
 import { runTorznabServer } from "./torznab.js";
 import { runSeed } from "./seed.js";
 import { runScrape } from "./scrape.js";
+import { runImport, type ImportSource } from "./import.js";
 import type { SeedPolicy } from "./download.js";
 import type { EngineOptions } from "./engine/types.js";
 import { parseDuration } from "@openweights/relay/scrape";
@@ -64,6 +65,7 @@ const USAGE = [
   "  ow seed <dir> --id <org/name> [--torrent f.torrent] [--name N] [--piece-length N] [--seed-ratio N] [--seed-time 1h]",
   "  ow scrape <org/name> | --all [--tracker url]... [--no-default-trackers] [--timeout 8s] [--publish --nsec nsec1...]",
   "  ow hf-import <org/name> [--dataset] [--revision rev] [--out dir]",
+  "  ow import <openface|pirateface> [org/name ...] [--limit N] [--type model|dataset] [--min-seeders N] [--with-health] [--scrape] [--dry-run] [--relays ws://...] [--nsec nsec1...]",
   "  ow publish <dir> --from-hf <org/name> [--dataset] [meta flags]   (HF prefill + revision pin + flat webseed)",
   "  ow comment <modelId> --content ... [--relay ws://a | --relays a,b]",
   "  ow seed-status <modelId> [--seeding | --no-seeding] [--relay ws://a | --relays a,b]",
@@ -313,6 +315,48 @@ export async function main(argv: string[]): Promise<number> {
           timeoutMs: durationFlag(args, "timeout"),
           publish,
           nsec,
+        },
+        (s) => process.stdout.write(s),
+      );
+    }
+    case "import": {
+      const source = args.positional[0] as ImportSource | undefined;
+      if (source !== "openface" && source !== "pirateface") {
+        throw new Error(
+          "import: usage: ow import <openface|pirateface> [org/name ...] [--limit N] [--type model|dataset] [--min-seeders N] [--with-health] [--scrape] [--dry-run] [--relays ws://...] [--nsec ...]",
+        );
+      }
+      const typeFlag = flag(args, "type") ?? (hasFlag(args, "dataset") ? "dataset" : undefined);
+      if (typeFlag !== undefined && typeFlag !== "model" && typeFlag !== "dataset") {
+        throw new Error("import: --type must be model or dataset");
+      }
+      const limitFlag = flag(args, "limit") ?? flag(args, "top");
+      const limit = limitFlag !== undefined ? Number(limitFlag) : undefined;
+      if (limit !== undefined && (!Number.isInteger(limit) || limit <= 0)) {
+        throw new Error("import: --limit must be a positive integer");
+      }
+      const minSeedersFlag = flag(args, "min-seeders");
+      const minSeeders = minSeedersFlag !== undefined ? Number(minSeedersFlag) : undefined;
+      if (minSeeders !== undefined && (!Number.isInteger(minSeeders) || minSeeders < 0)) {
+        throw new Error("import: --min-seeders must be a non-negative integer");
+      }
+      const relays = relayList(args);
+      return await runImport(
+        {
+          source,
+          repos: args.positional.slice(1),
+          limit,
+          type: typeFlag as ModelType | undefined,
+          minSeeders,
+          withHealth: hasFlag(args, "with-health"),
+          scrape: hasFlag(args, "scrape"),
+          scrapeTimeoutMs: durationFlag(args, "timeout"),
+          dryRun: hasFlag(args, "dry-run"),
+          force: hasFlag(args, "force"),
+          file: flag(args, "file"),
+          url: flag(args, "url"),
+          relays: relays.length > 0 ? relays : envRelays(),
+          nsec: flag(args, "nsec") ?? process.env.OW_NSEC,
         },
         (s) => process.stdout.write(s),
       );
