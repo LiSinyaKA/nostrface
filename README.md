@@ -2,9 +2,11 @@
 
 A **Nostr-native, censorship-resistant discovery and coordination layer for
 open-weight AI models**. Publish and discover verified BitTorrent magnets via
-signed NIP-35 (kind 2003)) events; actual file transfer stays BitTorrent
-(DHT + optional BEP-19 web seeds). No central indexer, no website, no
-telemetry — the network is the relay set you choose.
+signed NIP-35 (kind 2003) events; actual file transfer is BitTorrent —
+BEP-52 hybrid v1+v2 torrents moved peer-to-peer by the built-in engine
+(trackers + DHT), with web seeds (BEP-19 or flat, e.g. pinned Hugging Face
+revisions) as fallback. No central indexer, no website, no telemetry — the
+network is the relay set you choose. Models **and datasets** are first-class.
 
 Requirements: `docs/OpenWeights-PRD.md`. Stack decisions: `DESIGN.md`.
 
@@ -22,21 +24,23 @@ Requirements: `docs/OpenWeights-PRD.md`. Stack decisions: `DESIGN.md`.
         │  ow CLI (apps/cli)       │      │  Web client (apps/web)    │
         │  publish/search/info/    │      │  Discover/Search/Detail/  │
         │  download/verify/torznab/ │     │  Publish/Settings · NIP-07 │
-        │  hf-import/comment/report│      │  static bundle gateway    │
+        │  hf-import/seed/scrape/  │      │  Swarm · static gateway   │
         └───────────────┬──────────┘      └───────────┬───────────────┘
                         │  share @openweights/core (packages/core)
-                        │  kind-2003 events · BEP-3 metainfo · magnet ·
-                        │  v1 infohash (SHA-1) · SHA-256 verification
+                        │  kind-2003/2005 events · BEP-52 hybrid (v1+v2)
+                        │  metainfo · magnets · health classes · SHA-256
                         ▼
         ┌──────────────────────────────────────────────────────────┐
-        │        BitTorrent (DHT + web seeds) — any client          │
-        │  magnet:?xt=urn:btih:<infohash>&dn=...&ws=<webseed>      │
+        │  BitTorrent (trackers + DHT + web seeds) — any client     │
+        │  ow CLI engine: webtorrent (TCP/uTP/WebRTC) + HTTP seeds  │
+        │  magnet:?xt=urn:btih:<v1>&xt=urn:btmh:1220<v2>&tr=…&ws=… │
         └──────────────────────────────────────────────────────────┘
 
         ┌──────────────────────────────────────────────────────────┐
         │  server/relay (ow-relay): self-hostable minimal relay    │
         │  NIP-01 EVENT/REQ/EOSE/OK/CLOSE · NIP-09 deletion ·      │
         │  --data <file> JSON persistence · --help self-hosting    │
+        │  --scrape-interval: in-process kind-2005 health bot      │
         └──────────────────────────────────────────────────────────┘
 ```
 
@@ -44,14 +48,29 @@ Requirements: `docs/OpenWeights-PRD.md`. Stack decisions: `DESIGN.md`.
 
 ```bash
 pnpm install                # install workspace deps
+pnpm -r rebuild              # ONCE per checkout: fetch native addons (see below)
 pnpm -r build                # build every package
 ```
+
+> **Native addons.** The BitTorrent engine (`webtorrent`) loads two native
+> N-API addons, `node-datachannel` (WebRTC) and `utp-native` (uTP). They are
+> allow-listed in `pnpm-workspace.yaml` (`onlyBuiltDependencies`), but pnpm 10
+> does not re-run install scripts on an existing checkout, so run
+> `pnpm -r rebuild` once. If the engine still fails to load, `ow download`
+> warns and falls back to web seeds; `OW_ENGINE=none` disables the engine
+> entirely (web seeds only, no BitTorrent sockets opened).
 
 Start a local relay (self-hosted, durable):
 
 ```bash
 node server/relay/dist/index.js --port=7284 --data=/var/lib/ow-relay/events.json
 node server/relay/dist/index.js --help   # documents self-hosting
+
+# optional: in-process swarm-health bot (same code as `ow scrape --all --publish`)
+OW_SCRAPE_NSEC=nsec1... node server/relay/dist/index.js --port=7284 \
+  --data=/var/lib/ow-relay/events.json --scrape-interval=15m \
+  [--scrape-tracker=udp://extra.tracker:6969]... [--scrape-timeout=8s]
+# (--scrape-nsec=nsec1... works too; minimum interval 1m)
 ```
 
 Preview the web client:
@@ -71,7 +90,9 @@ ow publish ./model-dir \
   --webseed http://my-seed.example/files/ --out ./out
 
 # publishes a BEP-52 hybrid (v1+v2) torrent; default public UDP trackers are
-# added (override: --tracker <url>... / --no-default-trackers)
+# added (override: --tracker <url>... / --no-default-trackers).
+# --webseed = BEP-19 seed (torrent url-list + magnet ws=); --flat-webseed =
+# base URL joined as base + <file path> (event only, see "Web seeds" below)
 
 # prefill from a Hugging Face repo (metadata; no download required).
 # Records the commit sha as `revision`, upstream LFS sha256 per file, formats,
@@ -91,6 +112,23 @@ ow download openweights/demo-model --dir ./models --relay ws://127.0.0.1:7284
 ow download meta-llama/Llama-3-70B --revision <sha> --author <npub> --dir ./models --relay ws://127.0.0.1:7284
 ow verify --event-file out/openweights-demo-model.event.json --dir ./models
 
+# P2P: peers first (trackers + DHT), then web seeds for anything missing;
+# every file is sha256-re-verified against the event either way
+ow download openweights/demo-model --dir ./models --seed                 # keep seeding until Ctrl-C
+ow download openweights/demo-model --dir ./models --seed-ratio 2        # …or until ratio 2
+ow download openweights/demo-model --dir ./models --seed-time 1h        # …or for 1 hour
+ow download openweights/demo-model --dir ./models --no-dht --tracker udp://my.tracker:6969
+ow download openweights/demo-model --dir ./models --no-p2p              # web seeds only
+# --peer-timeout 15s (120s when there are no web seeds), --stall-timeout 60s
+
+# seed files you already have (rebuilds the hybrid torrent, checks it
+# matches the event's infohash, then announces)
+ow seed ./models --id openweights/demo-model [--torrent demo-model.torrent] [--seed-time 24h]
+
+# swarm health: BEP-15 UDP / BEP-48 HTTP tracker scrape (max across trackers)
+ow scrape openweights/demo-model
+ow scrape --all --publish --nsec <scraper nsec>   # sign kind-2005 tracker-scrape events
+
 # social: comment (2004), seeding status (2005), report (1984 NIP-56)
 ow comment openweights/demo-model --content "works great" --nsec ... --relay ws://127.0.0.1:7284
 ow seed-status openweights/demo-model --nsec ... --relay ws://127.0.0.1:7284
@@ -102,6 +140,103 @@ curl "http://127.0.0.1:9117/api?t=caps"
 curl "http://127.0.0.1:9117/api?t=search&q=demo"
 ow torznab --port 9117 --relay ws://127.0.0.1:7284 --json   # JSON mode for agents
 ```
+
+## Event tags (kind 2003)
+
+All P2P-slice tags are additive; older events still parse. New tags are
+**bold**.
+
+| Tag | Meaning |
+|---|---|
+| `["title", t]` + `["t", t]` | title. **`title`** is the NIP-35 tag; `t` is the legacy title, still emitted this release (see DESIGN.md §8) |
+| `["d", "org/name"]` | model / dataset id (HF-style) |
+| `["x", v1hex]` | BitTorrent v1 infohash (NIP-35) |
+| **`["i", "btmh:1220<v2hex>"]`** | BitTorrent v2 infohash (multihash, like magnet `urn:btmh`) |
+| **`["tracker", url]`** | repeatable announce URL (NIP-35) |
+| **`["type", "model" \| "dataset"]`** | missing ⇒ `model` |
+| **`["revision", sha]`** | upstream commit the bytes are pinned to (e.g. HF commit) |
+| **`["upstream", url]`** | e.g. `https://huggingface.co/<id>` |
+| **`["format", fmt]`** | repeatable, derived from file extensions (`gguf`, `safetensors`, `parquet`, …) |
+| **`["size", bytes]`** | total payload size |
+| `["file", name, size, piecesRoot?]` | repeatable; **4th element** = v2 per-file pieces root (hex) |
+| `["sha256", name, hex]` | official per-file SHA-256 — the download trust boundary |
+| `["webseed", url, "flat"?]` | repeatable; **`"flat"`** ⇒ file URL = `url + path` (see below) |
+| `license` / `architecture` / `quantization` / `params` / `category` | metadata |
+| `["seeders", n]` / `["leechers", n]` | optional publisher self-report (shown as "claimed") |
+
+Swarm health is a separate kind-**2005** event with
+`["source","tracker-scrape"]`, `x`, optional `i` btmh, `t` = model id,
+`seeders`, `leechers`, `completed` and the `tracker`s that answered.
+
+## Hybrid torrents, trackers and DHT
+
+- `ow publish` builds a **BEP-52 hybrid (v1+v2)** torrent: one info dict
+  carrying v1 `pieces` + BEP-47 pad files *and* the v2 `file tree` /
+  `piece layers`. Its v1 and v2 infohashes are byte-identical to
+  libtorrent's (golden fixtures in `packages/core/test/fixtures/hybrid/`).
+  Magnets carry both `xt=urn:btih:` and `xt=urn:btmh:1220…`. Piece length
+  is a power of two ≥ 16 KiB (`--piece-length`, else picked from size).
+- **Default trackers** (`DEFAULT_TRACKERS` in `packages/core/src/trackers.ts`;
+  added to `announce-list`, magnets and `tracker` tags):
+  `udp://tracker.opentrackr.org:1337/announce`,
+  `udp://open.stealth.si:80/announce`,
+  `udp://tracker.torrent.eu.org:451/announce`,
+  `udp://exodus.desync.com:6969/announce`. Explicit `--tracker <url>`
+  (repeatable) goes first; `--no-default-trackers` drops the defaults
+  (`ow publish`, and `ow scrape`, which otherwise falls back to them for
+  events without `tracker` tags).
+- The CLI engine also uses the **DHT** by default; `--no-dht` turns it off.
+  LSD and UPnP/NAT-PMP are always off.
+
+> **Privacy: trackers and DHT peers see your IP.** Announcing to a public
+> tracker (or the DHT) tells its operator and every peer which infohash your
+> IP is fetching or seeding. For anonymity use `--no-default-trackers`
+> + `--no-dht` with your own tracker, `--no-p2p` (web seeds only, ideally via
+> Tor/proxy), or `OW_ENGINE=none`. Relays and web seeds never learn more
+> than they already did.
+
+## Web seeds: BEP-19 vs flat
+
+- `["webseed", url]` (`--webseed`): BEP-19. Goes into the torrent `url-list`
+  and the magnet `ws=`, so every BitTorrent client can use it.
+- `["webseed", url, "flat"]` (`--flat-webseed`): the file URL is simply
+  `url + <file path>`. This is what Hugging Face serves:
+  `https://huggingface.co/[datasets/]<id>/resolve/<revision>/` — pinned to
+  the commit, so the bytes can't drift. BEP-19 would append
+  `<torrent-name>/<path>`, which doesn't match HF's layout, so flat seeds are
+  **event-only** (not in `url-list`/`ws=`); `ow download` uses them, other
+  clients still get peers + BEP-19 seeds.
+
+## Datasets and revisions
+
+- `ow hf-import <id> --dataset` / `ow publish --from-hf <id> --dataset` use
+  `/api/datasets/<id>`; `ow publish --type dataset` (or `--dataset`) for
+  local data. Formats are auto-detected from extensions.
+- `--from-hf` records `revision` (HF commit sha), `upstream`, per-file LFS
+  sha256 from the HF tree API, `format`, `size`, and a flat HF web seed.
+  Local bytes must match the pinned upstream revision, or publish fails.
+- `ow download <id> --revision <sha|≥7-char prefix>` picks the event for that
+  revision; otherwise the newest event (from `--author`/`OW_TRUSTED_AUTHORS`
+  when set) wins.
+- The web client has Models | Datasets tabs, facets (format, size bucket,
+  license, health, architecture, quantization), sorting and pagination.
+
+## Swarm health and its trust model
+
+- `ow scrape <id> | --all` scrapes the event's trackers (BEP-15 UDP, BEP-48
+  HTTP), takes the max across trackers and classifies: **endangered** < 3
+  seeders, **vulnerable** 3–9, **immortal** ≥ 10.
+- `--publish --nsec <key>` signs kind-2005 `tracker-scrape` events. A relay
+  operator can run the same bot in-process with
+  `--scrape-interval=15m --scrape-nsec=…` (or `OW_SCRAPE_NSEC`).
+- **Anyone can sign a scrape event, so the web client shows health as
+  "trusted" only for scrape events signed by pubkeys you follow** (Settings →
+  Web-of-Trust follow list). Everything else — scrapes from unfollowed keys
+  and the publisher's own `seeders`/`leechers` tags — is labelled "claimed".
+  With an empty follow list every number is "claimed".
+- **Operators:** publish your scraper's **npub** (README of your relay, your
+  site, a pinned note). **Users:** add that npub in Settings to see trusted
+  health. Use a dedicated scraper key, not your publishing key.
 
 ## Security & privacy model
 
@@ -118,26 +253,36 @@ ow torznab --port 9117 --relay ws://127.0.0.1:7284 --json   # JSON mode for agen
   endpoints exist anywhere in this codebase.
 - **Hash verification**: downloads are SHA-256-verified against the hashes
   published in the kind-2003 event; tampered files are reported as `tampered`
-  with a non-zero exit code.
+  with a non-zero exit code. This holds for P2P too: BitTorrent piece hashes
+  only prove the bytes match the torrent; the event's `sha256` tags are the
+  trust boundary, and `--seed` never seeds a file that failed them.
+- **BitTorrent exposure**: see the privacy note under "Hybrid torrents,
+  trackers and DHT" (`--no-default-trackers`, `--no-dht`, `--no-p2p`,
+  `OW_ENGINE=none`).
 
 ## PRD requirement → implementation map
 
 | PRD section | Requirement | Implementation |
 |---|---|---|
 | §5.1 Publishing | Signed kind-2003 event: title, infohash, files+sizes, SHA-256, modelId, license/arch/quant/params, web seeds, categories | `packages/core/src/nip35.ts` (`createModelEvent`/`parseModelEvent`), `ow publish` |
-| §5.1 | v1 + v2 (BEP-52) infohashes "where relevant" | v1 (SHA-1) implemented; v2 documented as optional extension — magnets pass through unchanged (see DESIGN.md §6) |
+| §5.1 | v1 + v2 (BEP-52) infohashes "where relevant" | BEP-52 hybrid torrents (`createHybridTorrent`, libtorrent golden vectors); `x` + `i btmh:1220…` tags; dual-`xt` magnets (DESIGN.md §6) |
 | §5.1 | One-click publish from local files or Hugging Face repo | `ow publish <dir>` + `ow hf-import` / `ow publish --from-hf` prefill |
 | §5.2 Discovery | Query relays for kind 2003; filters by name/org, license, arch, recency | `RelayPool.query`, `ow search`, web Discover/Search |
 | §5.2 | Web-of-trust filtering | Follow-list filter in web client (kind 10000-style WoT) |
-| §5.3 Download | Magnet from event, web seeds, resume, auto SHA-256 verify | `ow download` (BEP-19 streaming, resume, verification), `ow verify` |
+| §5.3 Download | Magnet from event, web seeds, resume, auto SHA-256 verify | `ow download`: webtorrent peers (trackers/DHT) → BEP-19/flat web-seed fallback with resume → SHA-256 re-verify; `--seed`, `ow seed`, `ow verify` |
+| §5.2/§5.4 | Seeding status / swarm health | `ow scrape [--publish]`, relay `--scrape-interval`; kind-2005 `tracker-scrape`; web health badges + Swarm page (trusted = followed scraper) |
 | §5.4 Social | Comments (2004), seeding status (2005), report (1984), mute | `ow comment`, `ow seed-status`, `ow report`; web threads + trust badges |
 | §5.5 Agents | CLI with JSON output; Torznab endpoint; simple agent API | all `ow` commands print JSON; `ow torznab` serves `/api?t=caps|search|tvsearch` (+ `--json`) |
 | §4 Relays | Self-hostable relay | `server/relay` (`ow-relay`): NIP-01 + NIP-09 deletion, `--data` persistence, strict sig verification |
 | §6 Privacy | No telemetry, keys stay client-side, Tor/proxy support | no network calls except user-chosen relays + optional Hugging Face API |
 | §6 Security | Strict signature verification, low-trust warnings | `verifyEvent` everywhere; UI trust badges |
-| §10 Success | Publish → discover → download with zero websites | verified live in `docs/verification/e2e-run.log` |
+| §10 Success | Publish → discover → download with zero websites | verified live in `docs/verification/e2e-run.log`; P2P (peer-only download + scrape → health event) in `docs/verification/p2p-verification.md` |
 
 ## Verification
+
+P2P slice: `docs/verification/p2p-verification.md` (e2e transcript of
+hybrid publish → peer-only download → tracker scrape → signed health event,
+plus Search-facets / Swarm / Detail-health screenshots).
 
 The full live transcript (publish → search → info → download → verify,
 tamper detection, missing-file detection) is committed at
@@ -188,9 +333,14 @@ $ curl "http://127.0.0.1:9118/api?t=search&q=demo"
 
 ```bash
 pnpm --filter @openweights/core test   # protocol unit tests
-pnpm --filter @openweights/cli test    # CLI tests (torznab XML + hf-import parser + social)
-pnpm --filter @openweights/e2e test     # local e2e smoke (no internet)
+pnpm --filter @openweights/cli test    # CLI tests (publish/download/hf-import/torznab/social, local swarm + scrape)
+pnpm --filter @openweights/e2e test     # local e2e: smoke + P2P (relay + local tracker, no internet, DHT off)
+pnpm -r build && pnpm typecheck && pnpm -r test   # everything
 ```
+
+No test touches public trackers or the DHT: `apps/cli/vitest.config.ts`
+sets `OW_ENGINE=none` for the suite, and the swarm tests / e2e opt in with a
+local `bittorrent-tracker` and `dht: false`.
 
 ## License
 

@@ -3,19 +3,21 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "End-to-end smoke test: local relay + core publish/query/verify flow",
+  "description": "End-to-end test: local relay + core publish/query/verify, then P2P (hybrid publish \u2192 peer-only download \u2192 tracker scrape \u2192 signed health event)",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "node dist/e2e.js",
     "e2e": "node dist/e2e.js"
   },
   "dependencies": {
+    "@openweights/cli": "workspace:*",
     "@openweights/core": "workspace:*",
     "@openweights/relay": "workspace:*",
     "nostr-tools": "^2.10.4"
   },
   "devDependencies": {
     "@types/node": "^22.9.0",
+    "bittorrent-tracker": "^11.2.3",
     "typescript": "^5.6.3"
   }
 }
