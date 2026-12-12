@@ -139,14 +139,26 @@ export function useModelFeed(
 
   useEffect(() => {
     let cancelled = false;
-    setStatus("connecting");
     setError(null);
-    setModels([]);
     setHasMore(false);
-    rawRef.current = [];
+
+    // SWR: hydrate immediately from verified localStorage snapshot if present
+    const cachedInit = cacheGet<Event[]>(cacheKey);
+    const hydrated =
+      cachedInit && Array.isArray(cachedInit.data) ? parseAll(cachedInit.data) : [];
+    if (hydrated.length > 0) {
+      rawRef.current = hydrated.map((p) => p.event);
+      for (const p of hydrated) cache.set(p.infoHashHex.toLowerCase(), p);
+      setModels(hydrated);
+      setStatus("degraded");
+    } else {
+      rawRef.current = [];
+      setModels([]);
+      setStatus("connecting");
+    }
 
     const relays = loadRelays();
-    const pool = new RelayPool(relays, { timeoutMs: 4000 });
+    const pool = new RelayPool(relays, { timeoutMs: 15000 });
 
     (async () => {
       let connectErr: string | null = null;
@@ -160,17 +172,11 @@ export function useModelFeed(
       const opened = pool.connectedRelays.length;
       setConnectedRelays(opened);
       if (opened === 0) {
-        // Offline-first: serve the cached snapshot (re-parsed + re-verified).
-        const cached = cacheGet<Event[]>(cacheKey);
-        const parsed = cached && Array.isArray(cached.data) ? parseAll(cached.data) : [];
-        if (parsed.length > 0) {
-          rawRef.current = parsed.map((p) => p.event);
-          for (const p of parsed) cache.set(p.infoHashHex.toLowerCase(), p);
-          setModels(parsed);
+        if (hydrated.length > 0) {
           setStatus("degraded");
           setError(
             connectErr ??
-              `relay unreachable — showing cached snapshot (${parsed.length} events)`,
+              `relay unreachable — showing cached snapshot (${hydrated.length} events)`,
           );
         } else {
           setStatus("error");
@@ -182,12 +188,13 @@ export function useModelFeed(
         pool.close();
         return;
       }
-      setStatus(opened < relays.length ? "degraded" : "open");
 
       const events = await pool.query({ ...baseFilter(), limit });
+      pool.close();
       if (cancelled) return;
       setHasMore(events.length >= limit);
       commit(events);
+      setStatus(opened < relays.length ? "degraded" : "open");
     })();
 
     return () => {
@@ -238,7 +245,7 @@ export function useModelFeed(
 // ---------------------------------------------------------------------------
 
 const HEALTH_CACHE_KEY = "health:v1";
-const HEALTH_LIMIT = 5000;
+const HEALTH_LIMIT = 400;
 
 export interface UseSwarmHealthResult {
   index: HealthIndex;
@@ -257,8 +264,16 @@ export function useSwarmHealth(): UseSwarmHealthResult {
 
   useEffect(() => {
     let cancelled = false;
+
+    // SWR: hydrate health cache immediately
+    const cachedInit = cacheGet<Event[]>(HEALTH_CACHE_KEY);
+    if (cachedInit && Array.isArray(cachedInit.data) && cachedInit.data.length > 0) {
+      setEvents(cachedInit.data);
+      setStatus("degraded");
+    }
+
     const relays = loadRelays();
-    const pool = new RelayPool(relays, { timeoutMs: 4000 });
+    const pool = new RelayPool(relays, { timeoutMs: 12000 });
     (async () => {
       let opened = 0;
       try {
@@ -269,9 +284,7 @@ export function useSwarmHealth(): UseSwarmHealthResult {
       opened = pool.connectedRelays.length;
       if (cancelled) return;
       if (opened === 0) {
-        const cached = cacheGet<Event[]>(HEALTH_CACHE_KEY);
-        if (cached && Array.isArray(cached.data)) {
-          setEvents(cached.data);
+        if (cachedInit && Array.isArray(cachedInit.data) && cachedInit.data.length > 0) {
           setStatus("degraded");
         } else {
           setStatus("error");
@@ -280,14 +293,24 @@ export function useSwarmHealth(): UseSwarmHealthResult {
         return;
       }
       const raw = await pool.query({ kinds: [SWARM_HEALTH_KIND], limit: HEALTH_LIMIT });
+      pool.close();
       if (cancelled) return;
-      const reports = raw.filter((e) =>
-        e.tags.some((t) => t[0] === "source" && t[1] === TRACKER_SCRAPE_SOURCE),
-      );
+      // Keep only the newest tracker-scrape report per (pubkey, infohash)
+      const latestByPair = new Map<string, Event>();
+      for (const e of raw) {
+        if (!e.tags.some((t) => t[0] === "source" && t[1] === TRACKER_SCRAPE_SOURCE)) continue;
+        const xTag = e.tags.find((t) => t[0] === "x")?.[1]?.toLowerCase();
+        if (!xTag) continue;
+        const pairKey = `${e.pubkey}:${xTag}`;
+        const prev = latestByPair.get(pairKey);
+        if (!prev || e.created_at > prev.created_at) {
+          latestByPair.set(pairKey, e);
+        }
+      }
+      const reports = Array.from(latestByPair.values());
       cacheSet(HEALTH_CACHE_KEY, reports);
       setEvents(reports);
       setStatus(opened < relays.length ? "degraded" : "open");
-      pool.close();
     })();
     return () => {
       cancelled = true;
