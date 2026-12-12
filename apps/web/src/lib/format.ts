@@ -17,6 +17,7 @@ export function humanSize(bytes: number): string {
 
 export function truncHex(hex: string, head = 8, tail = 6): string {
   if (!hex) return "";
+  if (tail <= 0) return hex.length <= head ? hex : `${hex.slice(0, head)}…`;
   if (hex.length <= head + tail + 1) return hex;
   return `${hex.slice(0, head)}…${hex.slice(-tail)}`;
 }

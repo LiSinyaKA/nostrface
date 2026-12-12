@@ -175,7 +175,8 @@ body {
 }
 
 /* Accessible current-page & selected-tab underline (shape + color, forced-colors safe) */
-.ow-nav-link {
+.ow-nav-link,
+.ow-tab {
   position: relative;
 }
 

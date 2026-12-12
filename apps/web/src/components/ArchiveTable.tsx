@@ -39,18 +39,18 @@ export default function ArchiveTable({
       aria-label={label}
       className="table-wrapper rounded border border-edge bg-panel"
     >
-      <table className="w-full text-left border-collapse min-w-[820px]">
+      <table className="w-full text-left border-collapse min-w-[760px]">
         <thead>
           <tr className="border-b border-edge bg-panel-subtle font-mono text-[10px] font-semibold uppercase tracking-widest text-ink-faint">
             <th scope="col" className="py-2.5 px-3">Name / ID</th>
-            <th scope="col" className="py-2.5 px-2">Type</th>
-            <th scope="col" className="py-2.5 px-2">Format</th>
-            <th scope="col" className="py-2.5 px-2 text-right">Size</th>
-            <th scope="col" className="py-2.5 px-2">License</th>
-            <th scope="col" className="py-2.5 px-2">Trust</th>
-            <th scope="col" className="py-2.5 px-2">Health</th>
-            <th scope="col" className="py-2.5 px-2 text-right">S / L</th>
-            <th scope="col" className="py-2.5 px-2">Infohash (BTIH)</th>
+            <th scope="col" className="py-2.5 px-1.5">Type</th>
+            <th scope="col" className="py-2.5 px-1.5">Format</th>
+            <th scope="col" className="py-2.5 px-1.5 text-right">Size</th>
+            <th scope="col" className="py-2.5 px-1.5">License</th>
+            <th scope="col" className="py-2.5 px-1.5">Trust</th>
+            <th scope="col" className="py-2.5 px-1.5">Health</th>
+            <th scope="col" className="py-2.5 px-1.5 text-right">S / L</th>
+            <th scope="col" className="py-2.5 px-1.5">Infohash</th>
             <th scope="col" className="py-2.5 px-3 text-right">Actions</th>
           </tr>
         </thead>
@@ -72,7 +72,7 @@ export default function ArchiveTable({
                 key={m.event.id}
                 className="hover:bg-panel-elevated/60 transition-colors"
               >
-                <th scope="row" className="py-2.5 px-3 font-normal max-w-[260px]">
+                <th scope="row" className="py-2.5 px-3 font-normal max-w-[205px]">
                   <Link
                     to={`/model/${m.infoHashHex}`}
                     className="font-display text-sm font-semibold text-ink hover:text-primary block truncate"
@@ -84,25 +84,25 @@ export default function ArchiveTable({
                     {m.modelId}
                   </div>
                 </th>
-                <td className="py-2.5 px-2 whitespace-nowrap">
+                <td className="py-2.5 px-1.5 whitespace-nowrap">
                   <TypeBadge type={m.type} />
                 </td>
-                <td className="py-2.5 px-2 font-mono text-[11px] text-ink-dim whitespace-nowrap">
+                <td className="py-2.5 px-1.5 font-mono text-[11px] text-ink-dim whitespace-nowrap">
                   {fmtLabel || "—"}
                 </td>
-                <td className="py-2.5 px-2 text-right font-mono text-[11px] text-ink tabular-nums whitespace-nowrap">
+                <td className="py-2.5 px-1.5 text-right font-mono text-[11px] text-ink tabular-nums whitespace-nowrap">
                   {m.totalSize > 0 ? humanSize(m.totalSize) : "—"}
                 </td>
-                <td className="py-2.5 px-2 font-mono text-[11px] text-ink-dim whitespace-nowrap">
+                <td className="py-2.5 px-1.5 font-mono text-[11px] text-ink-dim whitespace-nowrap">
                   {m.license ?? "—"}
                 </td>
-                <td className="py-2.5 px-2 whitespace-nowrap">
+                <td className="py-2.5 px-1.5 whitespace-nowrap">
                   <TrustBadge hashesPublished={hashesPublished} followed={followed} />
                 </td>
-                <td className="py-2.5 px-2 whitespace-nowrap">
+                <td className="py-2.5 px-1.5 whitespace-nowrap">
                   <HealthBadge h={health} compact />
                 </td>
-                <td className="py-2.5 px-2 text-right font-mono text-[11px] tabular-nums whitespace-nowrap">
+                <td className="py-2.5 px-1.5 text-right font-mono text-[11px] tabular-nums whitespace-nowrap">
                   {health.source === "none" ? (
                     <span className="text-ink-faint">—</span>
                   ) : (
@@ -123,11 +123,11 @@ export default function ArchiveTable({
                     </>
                   )}
                 </td>
-                <td className="py-2.5 px-2 font-mono text-[11px] text-ink-faint whitespace-nowrap">
-                  <span title={m.infoHashHex}>{truncHex(m.infoHashHex, 8, 5)}</span>
+                <td className="py-2.5 px-1.5 font-mono text-[11px] text-ink-faint whitespace-nowrap">
+                  <span title={m.infoHashHex}>{truncHex(m.infoHashHex, 6, 4)}</span>
                 </td>
                 <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                  <div className="inline-flex items-center gap-1.5">
+                  <div className="inline-flex items-center gap-1">
                     <a
                       href={magnet}
                       className="inline-flex items-center gap-1 rounded bg-primary px-2 py-1 font-mono text-[10px] font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover transition-colors"
