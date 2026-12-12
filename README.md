@@ -1,3 +1,22 @@
+<p align="center">
+  <a href="https://nostrface.co">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/nostrface/.github/main/profile/banner-dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/nostrface/.github/main/profile/banner-light.svg" />
+      <img alt="NostrFace — Uncensorable AI weights, verified by math." src="https://raw.githubusercontent.com/nostrface/.github/main/profile/banner-dark.svg" width="100%" />
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://nostrface.co"><strong>nostrface.co</strong></a> ·
+  <a href="https://nostrface.co/discover"><strong>Discover</strong></a> ·
+  <a href="https://nostrface.co/cli"><strong>CLI &amp; Node</strong></a> ·
+  <a href="https://nostrface.co/swarm"><strong>Swarm</strong></a> ·
+  <a href="https://pwa.cash/s/xbtoshi"><strong>Donate</strong></a> ·
+  <a href="https://x.com/xbtoshi"><strong>@xbtoshi</strong></a>
+</p>
+
 # NostrFace (`nostrface.co` / `nostrface.com`)
 
 A **Nostr-native, censorship-resistant discovery and coordination layer for
@@ -21,7 +40,7 @@ Requirements: `docs/OpenWeights-PRD.md`. Stack decisions: `DESIGN.md`.
                 └───────▲──────────────────────────────▲────────────┘
                         │ NIP-01 EVENT/REQ            │
         ┌───────────────┴──────────┐      ┌───────────┴───────────────┐
-        │  ow CLI (apps/cli)       │      │  Web client (apps/web)    │
+        │  nf CLI (apps/cli)       │      │  Web client (apps/web)    │
         │  publish/search/info/    │      │  Discover/Search/Detail/  │
         │  download/verify/torznab/ │     │  Publish/Settings · NIP-07 │
         │  hf-import/seed/scrape/  │      │  Swarm · static gateway   │
@@ -32,7 +51,7 @@ Requirements: `docs/OpenWeights-PRD.md`. Stack decisions: `DESIGN.md`.
                         ▼
         ┌──────────────────────────────────────────────────────────┐
         │  BitTorrent (trackers + DHT + web seeds) — any client     │
-        │  ow CLI engine: webtorrent (TCP/uTP/WebRTC) + HTTP seeds  │
+        │  nf CLI engine: webtorrent (TCP/uTP/WebRTC) + HTTP seeds  │
         │  magnet:?xt=urn:btih:<v1>&xt=urn:btmh:1220<v2>&tr=…&ws=… │
         └──────────────────────────────────────────────────────────┘
 
