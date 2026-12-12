@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>OpenWeights — Publish Wizard</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "inverse-surface": "#e2e2e5",
+            "outline": "#849584",
+            "outline-variant": "#3b4a3d",
+            "on-error-container": "#ffdad6",
+            "primary": "#f5fff2",
+            "tertiary-fixed-dim": "#bec7d3",
+            "on-primary-container": "#007236",
+            "on-tertiary-fixed-variant": "#3f4852",
+            "on-primary-fixed-variant": "#005225",
+            "secondary-container": "#fdaf00",
+            "surface": "#111416",
+            "on-surface": "#e2e2e5",
+            "secondary": "#ffd393",
+            "surface-container-highest": "#333537",
+            "inverse-primary": "#006d34",
+            "on-background": "#e2e2e5",
+            "on-primary-fixed": "#00210b",
+            "tertiary-container": "#d7e0ed",
+            "background": "#111416",
+            "on-surface-variant": "#bacbb9",
+            "surface-bright": "#37393c",
+            "surface-container-low": "#1a1c1e",
+            "secondary-fixed": "#ffddaf",
+            "on-secondary-fixed-variant": "#614000",
+            "tertiary-fixed": "#dae3f0",
+            "surface-container-lowest": "#0c0e10",
+            "inverse-on-surface": "#2e3133",
+            "surface-variant": "#333537",
+            "on-tertiary": "#28313b",
+            "surface-tint": "#00e473",
+            "surface-container": "#1e2022",
+            "on-secondary-container": "#694600",
+            "on-tertiary-container": "#5a636e",
+            "primary-container": "#39ff88",
+            "secondary-fixed-dim": "#ffba43",
+            "primary-fixed-dim": "#00e473",
+            "surface-container-high": "#282a2c",
+            "error-container": "#93000a",
+            "error": "#ffb4ab",
+            "on-error": "#690005",
+            "on-secondary-fixed": "#281800",
+            "on-primary": "#003918",
+            "on-secondary": "#432c00",
+            "primary-fixed": "#63ff95",
+            "surface-dim": "#111416",
+            "tertiary": "#fbfbff",
+            "on-tertiary-fixed": "#131c25"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-sm": "0.5rem",
+            "space-xl": "1.5rem",
+            "margin": "1rem",
+            "space-md": "0.75rem",
+            "space-xs": "0.25rem",
+            "gutter": "0.75rem",
+            "space-lg": "1rem"
+          },
+          "fontFamily": {
+            "label-sm": ["JetBrains Mono"],
+            "body-lg": ["JetBrains Mono"],
+            "headline-md": ["Space Grotesk"],
+            "label-lg": ["JetBrains Mono"],
+            "headline-lg-mobile": ["Space Grotesk"],
+            "headline-lg": ["Space Grotesk"],
+            "headline-sm": ["Space Grotesk"],
+            "body-sm": ["JetBrains Mono"],
+            "body-md": ["JetBrains Mono"]
+          },
+          "fontSize": {
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.08em", "fontWeight": "500" }],
+            "body-lg": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "headline-md": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-lg": ["12px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "600" }],
+            "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-md": ["13px", { "lineHeight": "20px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .terminal-grid-bg {
+      background-image:
+        linear-gradient(to right, rgba(59, 74, 61, 0.14) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(59, 74, 61, 0.14) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .phosphor-glow {
+      box-shadow: 0 0 12px rgba(57, 255, 136, 0.25);
+    }
+    .phosphor-glow-hover:hover {
+      box-shadow: 0 0 16px rgba(57, 255, 136, 0.35);
+    }
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    }
+  </style>
+</head>
+<body class="bg-surface-container-lowest text-on-surface font-body-md text-body-md antialiased min-h-screen terminal-grid-bg">
+<!-- Top Navigation Bar -->
+<header class="sticky top-0 z-40 w-full border-b border-outline-variant dark:border-outline-variant bg-surface-container-lowest dark:bg-surface-container-lowest">
+<div class="flex justify-between items-center w-full px-margin max-w-7xl mx-auto h-14">
+<div class="flex items-center gap-8">
+<a class="flex items-center gap-2.5" href="#">
+<span class="w-5 h-5 rounded bg-primary-container flex items-center justify-center text-on-primary font-label-lg text-label-lg phosphor-glow">
+<span class="material-symbols-outlined text-[14px]" data-icon="terminal">terminal</span>
+</span>
+<span class="font-headline-sm text-headline-sm text-primary dark:text-primary tracking-tight">OpenWeights</span>
+</a>
+<nav class="hidden md:flex items-center gap-6">
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150" href="#">Discover</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150" href="#">Search</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150" href="#">Swarm</a>
+<a class="text-primary-container dark:text-primary-container border-b-2 border-primary-container dark:border-primary-container pb-1 font-label-lg text-label-lg transition-colors duration-150" href="#">Publish</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150" href="#">Settings</a>
+</nav>
+</div>
+<div class="flex items-center gap-3">
+<div class="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-surface-container-low border border-outline-variant">
+<span class="w-2 h-2 rounded-full bg-primary-container phosphor-glow"></span>
+<span class="font-label-sm text-label-sm text-on-surface">3/3 relays</span>
+</div>
+<button class="flex items-center gap-2 px-2 py-1 rounded-lg bg-surface-container-low border border-outline-variant hover:border-primary-container transition-colors duration-150">
+<img alt="npub avatar" class="w-6 h-6 rounded object-cover border border-outline-variant" data-alt="A minimalist cyberpunk hacker avatar featuring a glowing neon green terminal glyph on a dark obsidian square background, high contrast digital vector art style." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC6RHRPkmUMzCvYfWSNGnwbjtuFLOETwJh2anKQLLb0eTNVk6AP6rTVWg7lcVwCtp59zPRBDjhcGTaNC6jF9pdtF_6K4hmzy_uh1cpvJ4M109ijB7qxqsR6ZWJqQGdQKACV9ZcMatvGh2eoi3sAX7Q109-wcb0q9kQ3SucWI-zcYiSje3kgNY6swZGM-dWTa7KZ7nsfmWWEhsY01rhNhfQeP0eFFNrARyT5JMK4l0HguaYlU5F7vzoaYnMaoP2GWw"/>
+<span class="font-label-sm text-label-sm text-on-surface-variant hidden sm:inline">npub1...7x9q</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main Content -->
+<main class="max-w-7xl mx-auto px-margin py-space-xl">
+<!-- Page Header & 4-Step Horizontal Stepper -->
+<div class="mb-space-xl">
+<div class="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-space-lg">
+<div>
+<div class="flex items-center gap-2 mb-1">
+<span class="font-label-sm text-label-sm text-primary-container uppercase">NOSTR KIND-2003 // TORRENT-V2</span>
+</div>
+<h1 class="font-headline-lg text-headline-lg text-primary">Publish Artifact to Swarm</h1>
+</div>
+<div class="flex items-center gap-2 font-body-sm text-body-sm text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px] text-primary-container" data-icon="shield_lock">shield_lock</span>
+<span>Local hashing verified • 14.8 GiB staged</span>
+</div>
+</div>
+<!-- 4-Step Horizontal Stepper -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-gutter bg-surface-container-low border border-outline-variant rounded-lg p-space-md">
+<!-- Step 1: Completed -->
+<div class="flex items-center gap-3 px-2 py-1.5 rounded border border-outline-variant bg-surface-container-lowest">
+<div class="w-6 h-6 rounded flex items-center justify-center bg-primary-container/15 border border-primary-container text-primary-container">
+<span class="material-symbols-outlined text-[16px]" data-icon="check">check</span>
+</div>
+<div class="min-w-0">
+<div class="font-label-sm text-label-sm text-primary-container uppercase">STEP 01</div>
+<div class="font-label-lg text-label-lg text-on-surface truncate">Files</div>
+</div>
+</div>
+<!-- Step 2: Active -->
+<div class="flex items-center gap-3 px-2 py-1.5 rounded border border-primary-container bg-primary-container/10 phosphor-glow">
+<div class="w-6 h-6 rounded flex items-center justify-center bg-primary-container text-on-primary font-label-lg text-label-lg">
+            2
+          </div>
+<div class="min-w-0">
+<div class="font-label-sm text-label-sm text-primary-container uppercase">STEP 02 // ACTIVE</div>
+<div class="font-label-lg text-label-lg text-primary truncate">Metadata</div>
+</div>
+</div>
+<!-- Step 3: Pending -->
+<div class="flex items-center gap-3 px-2 py-1.5 rounded border border-outline-variant bg-surface-container-lowest opacity-75">
+<div class="w-6 h-6 rounded flex items-center justify-center bg-surface-container border border-outline-variant text-on-surface-variant font-label-lg text-label-lg">
+            3
+          </div>
+<div class="min-w-0">
+<div class="font-label-sm text-label-sm text-outline uppercase">STEP 03</div>
+<div class="font-label-lg text-label-lg text-on-surface-variant truncate">Torrent</div>
+</div>
+</div>
+<!-- Step 4: Pending -->
+<div class="flex items-center gap-3 px-2 py-1.5 rounded border border-outline-variant bg-surface-container-lowest opacity-75">
+<div class="w-6 h-6 rounded flex items-center justify-center bg-surface-container border border-outline-variant text-on-surface-variant font-label-lg text-label-lg">
+            4
+          </div>
+<div class="min-w-0">
+<div class="font-label-sm text-label-sm text-outline uppercase">STEP 04</div>
+<div class="font-label-lg text-label-lg text-on-surface-variant truncate">Sign &amp; Publish</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Two-Column Layout -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-start">
+<!-- Left Column: Form Sections (7 cols) -->
+<div class="lg:col-span-7 space-y-space-lg">
+<!-- a) Metadata Section -->
+<section class="bg-surface-container-low border border-outline-variant rounded-lg p-space-xl">
+<div class="flex flex-wrap items-center justify-between gap-3 pb-space-md mb-space-lg border-b border-outline-variant">
+<div class="flex items-center gap-2.5">
+<span class="w-2 h-2 bg-primary-container"></span>
+<h2 class="font-headline-sm text-headline-sm text-primary">02. Artifact Metadata</h2>
+</div>
+<button class="flex items-center gap-2 px-3 py-1.5 rounded border border-outline-variant bg-surface-container-lowest hover:border-primary-container hover:text-primary-container text-on-surface font-label-sm text-label-sm uppercase transition-colors duration-150" id="hf-import-btn" type="button">
+<span class="material-symbols-outlined text-[16px] text-secondary-container" data-icon="cloud_download">cloud_download</span>
+<span>Import from HuggingFace</span>
+</button>
+</div>
+<div class="space-y-space-lg">
+<!-- Type Selector Toggle -->
+<div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant uppercase mb-2">Artifact Type</label>
+<div class="inline-flex rounded border border-outline-variant bg-surface-container-lowest p-1">
+<button class="type-toggle-btn px-4 py-1.5 rounded font-label-lg text-label-lg uppercase bg-primary-container text-on-primary transition-colors duration-150" data-type="model" type="button">Model</button>
+<button class="type-toggle-btn px-4 py-1.5 rounded font-label-lg text-label-lg uppercase text-on-surface-variant hover:text-primary transition-colors duration-150" data-type="dataset" type="button">Dataset</button>
+</div>
+</div>
+<!-- Model ID & Title -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md">
+<div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant uppercase mb-1.5" for="input-model-id">Model ID (org/name)</label>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded px-3 py-2 font-body-md text-body-md text-primary focus:outline-none focus:border-primary-container" id="input-model-id" type="text" value="meta-llama/Llama-3.1-8B-Instruct"/>
+</div>
+<div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant uppercase mb-1.5" for="input-title">Display Title</label>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded px-3 py-2 font-body-md text-body-md text-primary focus:outline-none focus:border-primary-container" id="input-title" type="text" value="Llama 3.1 8B Instruct (GGUF)"/>
+</div>
+</div>
+<!-- License, Architecture, Params -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-space-md">
+<div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant uppercase mb-1.5" for="input-license">License</label>
+<select class="w-full bg-surface-container-lowest border border-outline-variant rounded px-3 py-2 font-body-md text-body-md text-primary focus:outline-none focus:border-primary-container" id="input-license">
+<option selected="" value="llama3.1">llama3.1</option>
+<option value="apache-2.0">apache-2.0</option>
+<option value="mit">mit</option>
+<option value="cc-by-4.0">cc-by-4.0</option>
+</select>
+</div>
+<div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant uppercase mb-1.5" for="input-arch">Architecture</label>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded px-3 py-2 font-body-md text-body-md text-primary focus:outline-none focus:border-primary-container" id="input-arch" type="text" value="LlamaForCausalLM"/>
+</div>
+<div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant uppercase mb-1.5" for="input-params">Parameters</label>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded px-3 py-2 font-body-md text-body-md text-primary focus:outline-none focus:border-primary-container" id="input-params" type="text" value="8.03B"/>
+</div>
+</div>
+<!-- Quantization Chips -->
+<div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant uppercase mb-2">Quantization</label>
+<div class="flex flex-wrap gap-2" id="quant-chips">
+<button class="quant-chip px-3 py-1 rounded border border-primary-container bg-primary-container/15 text-primary-container font-label-sm text-label-sm uppercase" data-quant="Q4_K_M" type="button">Q4_K_M</button>
+<button class="quant-chip px-3 py-1 rounded border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:border-primary-container font-label-sm text-label-sm uppercase" data-quant="Q5_K_M" type="button">Q5_K_M</button>
+<button class="quant-chip px-3 py-1 rounded border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:border-primary-container font-label-sm text-label-sm uppercase" data-quant="Q8_0" type="button">Q8_0</button>
+<button class="quant-chip px-3 py-1 rounded border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:border-primary-container font-label-sm text-label-sm uppercase" data-quant="FP16" type="button">FP16</button>
+<button class="quant-chip px-3 py-1 rounded border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:border-primary-container font-label-sm text-label-sm uppercase" data-quant="BF16" type="button">BF16</button>
+</div>
+</div>
+<!-- Revision + Upstream URL -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-space-md">
+<div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant uppercase mb-1.5" for="input-revision">Revision</label>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded px-3 py-2 font-body-md text-body-md text-primary focus:outline-none focus:border-primary-container" id="input-revision" type="text" value="main"/>
+</div>
+<div class="md:col-span-2">
+<label class="block font-label-sm text-label-sm text-on-surface-variant uppercase mb-1.5" for="input-upstream">Upstream URL</label>
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded px-3 py-2 font-body-md text-body-md text-primary focus:outline-none focus:border-primary-container" id="input-upstream" type="url" value="https://huggingface.co/meta-llama/Llama-3.1-8B-Instruct"/>
+</div>
+</div>
+</div>
+</section>
+<!-- b) Torrent Section -->
+<section class="bg-surface-container-low border border-outline-variant rounded-lg p-space-xl">
+<div class="flex items-center justify-between pb-space-md mb-space-lg border-b border-outline-variant">
+<div class="flex items-center gap-2.5">
+<span class="w-2 h-2 bg-outline"></span>
+<h2 class="font-headline-sm text-headline-sm text-primary">03. Torrent &amp; Swarm Config</h2>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">BEP-52 HYBRID</span>
+</div>
+<div class="space-y-space-lg">
+<div class="grid grid-cols-1 md:grid-cols-2 gap-space-md items-center">
+<div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant uppercase mb-1.5" for="input-piece-length">Piece Length</label>
+<select class="w-full bg-surface-container-lowest border border-outline-variant rounded px-3 py-2 font-body-md text-body-md text-primary focus:outline-none focus:border-primary-container" id="input-piece-length">
+<option value="4 MiB">4 MiB</option>
+<option value="8 MiB">8 MiB</option>
+<option selected="" value="16 MiB">16 MiB (Recommended)</option>
+<option value="32 MiB">32 MiB</option>
+</select>
+</div>
+<div class="flex items-center justify-between p-3 rounded border border-outline-variant bg-surface-container-lowest">
+<div>
+<div class="font-label-lg text-label-lg text-primary">Hybrid v1+v2 Torrent</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">SHA-256 merkle + legacy infohash</div>
+</div>
+<label class="relative inline-flex items-center cursor-pointer">
+<input checked="" class="sr-only peer" type="checkbox"/>
+<div class="w-10 h-5 bg-surface-container border border-outline-variant rounded peer-checked:bg-primary-container/25 peer-checked:border-primary-container after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-primary-container after:rounded-sm after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-5"></div>
+</label>
+</div>
+</div>
+<!-- Trackers Textarea -->
+<div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant uppercase mb-1.5" for="input-trackers">Announce Trackers (1 per line)</label>
+<textarea class="w-full bg-surface-container-lowest border border-outline-variant rounded px-3 py-2 font-body-sm text-body-sm text-primary focus:outline-none focus:border-primary-container" id="input-trackers" rows="4">udp://tracker.opentrackr.org:1337/announce
+udp://open.stealth.si:80/announce
+udp://tracker.torrent.eu.org:451/announce
+udp://exodus.desync.com:6969/announce</textarea>
+</div>
+<!-- Amber Privacy Warning Banner -->
+<div class="flex items-start gap-3 p-3 rounded border border-secondary-container bg-secondary-container/10">
+<span class="material-symbols-outlined text-[18px] text-secondary-container shrink-0 mt-0.5" data-icon="warning">warning</span>
+<div class="font-body-sm text-body-sm text-secondary">
+                Trackers see your IP address when announcing or seeding. Use a VPN, Tor, or I2P-compatible tracker if publishing sensitive weights.
+              </div>
+</div>
+<!-- Web Seeds List -->
+<div>
+<div class="flex items-center justify-between mb-1.5">
+<label class="font-label-sm text-label-sm text-on-surface-variant uppercase">Web Seeds (BEP-19 HTTP/S)</label>
+<button class="font-label-sm text-label-sm text-primary-container hover:underline uppercase" type="button">+ Add Mirror</button>
+</div>
+<div class="space-y-2">
+<div class="flex items-center gap-2">
+<input class="w-full bg-surface-container-lowest border border-outline-variant rounded px-3 py-1.5 font-body-sm text-body-sm text-primary focus:outline-none focus:border-primary-container" type="url" value="https://cdn.openweights.org/models/meta-llama/Llama-3.1-8B-Instruct/"/>
+<button class="p-1.5 rounded border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:text-error hover:border-error transition-colors" type="button">
+<span class="material-symbols-outlined text-[16px]" data-icon="delete">delete</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- c) Key & Signing Section -->
+<section class="bg-surface-container-low border border-outline-variant rounded-lg p-space-xl">
+<div class="flex items-center justify-between pb-space-md mb-space-lg border-b border-outline-variant">
+<div class="flex items-center gap-2.5">
+<span class="w-2 h-2 bg-outline"></span>
+<h2 class="font-headline-sm text-headline-sm text-primary">04. Key &amp; Signing</h2>
+</div>
+</div>
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-3 rounded border border-outline-variant bg-surface-container-lowest mb-space-lg">
+<div class="flex items-center gap-2.5">
+<span class="px-2 py-0.5 rounded bg-primary-container/15 border border-primary-container text-primary-container font-label-sm text-label-sm uppercase">NIP-07 extension detected</span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Alby / nos2x ready</span>
+</div>
+<div class="flex items-center gap-1.5 text-secondary-container font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[15px]" data-icon="key">key</span>
+<span>Local nsec warning: disabled</span>
+</div>
+</div>
+<button class="w-full py-3.5 px-6 rounded bg-primary-container text-on-primary font-label-lg text-label-lg uppercase tracking-wider phosphor-glow phosphor-glow-hover transition-all duration-150 flex items-center justify-center gap-2" id="publish-btn" type="button">
+<span class="material-symbols-outlined text-[18px]" data-icon="publish">publish</span>
+<span>PUBLISH TO 3 RELAYS</span>
+</button>
+</section>
+</div>
+<!-- Right Column: Sticky Kind-2003 Event Preview (5 cols) -->
+<aside class="lg:col-span-5 lg:sticky lg:top-20">
+<div class="bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden">
+<!-- Preview Header -->
+<div class="flex items-center justify-between px-space-lg py-space-md bg-surface-container-lowest border-b border-outline-variant">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[16px] text-primary-container" data-icon="code">code</span>
+<span class="font-label-lg text-label-lg text-primary uppercase">KIND-2003 EVENT PREVIEW</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="px-2 py-0.5 rounded bg-secondary-container/15 border border-secondary-container text-secondary-container font-label-sm text-label-sm uppercase">UNSIGNED</span>
+<span class="px-2 py-0.5 rounded bg-primary-container/15 border border-primary-container text-primary-container font-label-sm text-label-sm uppercase">LIVE JSON</span>
+</div>
+</div>
+<!-- JSON Body -->
+<div class="p-space-lg bg-surface-container-lowest">
+<pre class="font-body-sm text-body-sm text-on-surface overflow-x-auto leading-relaxed whitespace-pre-wrap break-all" id="json-preview"></pre>
+</div>
+<!-- Preview Footer -->
+<div class="flex items-center justify-between px-space-lg py-space-sm bg-surface-container border-t border-outline-variant">
+<span class="font-label-sm text-label-sm text-on-surface-variant">NIP-35 // Torrent Event</span>
+<button class="flex items-center gap-1.5 px-2.5 py-1 rounded border border-outline-variant bg-surface-container-lowest hover:border-primary-container hover:text-primary-container font-label-sm text-label-sm uppercase transition-colors" id="copy-json-btn" type="button">
+<span class="material-symbols-outlined text-[14px]" data-icon="content_copy">content_copy</span>
+<span>Copy JSON</span>
+</button>
+</div>
+</div>
+</aside>
+</div>
+</main>
+<script>
+    (function () {
+      const state = {
+        type: 'model',
+        quant: 'Q4_K_M'
+      };
+
+      const elModelId = document.getElementById('input-model-id');
+      const elTitle = document.getElementById('input-title');
+      const elLicense = document.getElementById('input-license');
+      const elArch = document.getElementById('input-arch');
+      const elParams = document.getElementById('input-params');
+      const elRevision = document.getElementById('input-revision');
+      const elUpstream = document.getElementById('input-upstream');
+      const elTrackers = document.getElementById('input-trackers');
+      const elPreview = document.getElementById('json-preview');
+
+      function renderPreview() {
+        const trackers = elTrackers.value
+          .split('\n')
+          .map(t => t.trim())
+          .filter(Boolean)
+          .map(t => ["tracker", t]);
+
+        const eventObj = {
+          kind: 2003,
+          created_at: Math.floor(Date.now() / 1000),
+          pubkey: "7f8e9a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f",
+          tags: [
+            ["d", elModelId.value || "unknown"],
+            ["title", elTitle.value || "Untitled"],
+            ["type", state.type],
+            ["x", "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"],
+            ["i", "btmh:12209f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"],
+            ["license", elLicense.value],
+            ["arch", elArch.value],
+            ["params", elParams.value],
+            ["quant", state.quant],
+            ["revision", elRevision.value],
+            ["r", elUpstream.value],
+            ...trackers
+          ],
+          content: "Verified open-weight artifact published via OpenWeights CLI/Web.",
+          id: "<pending_sha256>",
+          sig: "<pending_nip07_signature>"
+        };
+
+        elPreview.textContent = JSON.stringify(eventObj, null, 2);
+      }
+
+      document.querySelectorAll('.type-toggle-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.type = btn.dataset.type;
+          document.querySelectorAll('.type-toggle-btn').forEach(b => {
+            b.className = b === btn
+              ? 'type-toggle-btn px-4 py-1.5 rounded font-label-lg text-label-lg uppercase bg-primary-container text-on-primary transition-colors duration-150'
+              : 'type-toggle-btn px-4 py-1.5 rounded font-label-lg text-label-lg uppercase text-on-surface-variant hover:text-primary transition-colors duration-150';
+          });
+          renderPreview();
+        });
+      });
+
+      document.querySelectorAll('.quant-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          state.quant = chip.dataset.quant;
+          document.querySelectorAll('.quant-chip').forEach(c => {
+            c.className = c === chip
+              ? 'quant-chip px-3 py-1 rounded border border-primary-container bg-primary-container/15 text-primary-container font-label-sm text-label-sm uppercase'
+              : 'quant-chip px-3 py-1 rounded border border-outline-variant bg-surface-container-lowest text-on-surface-variant hover:border-primary-container font-label-sm text-label-sm uppercase';
+          });
+          renderPreview();
+        });
+      });
+
+      [elModelId, elTitle, elLicense, elArch, elParams, elRevision, elUpstream, elTrackers].forEach(el => {
+        el.addEventListener('input', renderPreview);
+      });
+
+      document.getElementById('copy-json-btn').addEventListener('click', function () {
+        navigator.clipboard?.writeText(elPreview.textContent);
+        const span = this.querySelector('span:last-child');
+        span.textContent = 'COPIED';
+        setTimeout(() => { span.textContent = 'Copy JSON'; }, 1200);
+      });
+
+      renderPreview();
+    })();
+  </script>
+</body></html>

@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>OpenWeights — Swarm Health</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "surface-container-highest": "#333537",
+            "primary-container": "#39ff88",
+            "surface-container-high": "#282a2c",
+            "inverse-surface": "#e2e2e5",
+            "secondary-container": "#fdaf00",
+            "on-surface-variant": "#bacbb9",
+            "error-container": "#93000a",
+            "surface-dim": "#111416",
+            "on-tertiary-fixed-variant": "#3f4852",
+            "tertiary": "#fbfbff",
+            "primary-fixed": "#63ff95",
+            "secondary-fixed-dim": "#ffba43",
+            "error": "#ffb4ab",
+            "on-secondary": "#432c00",
+            "inverse-primary": "#006d34",
+            "surface": "#111416",
+            "on-tertiary-container": "#5a636e",
+            "on-primary": "#003918",
+            "on-secondary-container": "#694600",
+            "surface-tint": "#00e473",
+            "on-tertiary": "#28313b",
+            "on-error": "#690005",
+            "outline-variant": "#3b4a3d",
+            "inverse-on-surface": "#2e3133",
+            "tertiary-fixed-dim": "#bec7d3",
+            "outline": "#849584",
+            "on-secondary-fixed-variant": "#614000",
+            "on-primary-fixed": "#00210b",
+            "surface-bright": "#37393c",
+            "surface-variant": "#333537",
+            "on-primary-container": "#007236",
+            "secondary-fixed": "#ffddaf",
+            "on-secondary-fixed": "#281800",
+            "tertiary-fixed": "#dae3f0",
+            "surface-container-low": "#1a1c1e",
+            "primary-fixed-dim": "#00e473",
+            "secondary": "#ffd393",
+            "on-surface": "#e2e2e5",
+            "primary": "#f5fff2",
+            "on-background": "#e2e2e5",
+            "background": "#111416",
+            "surface-container-lowest": "#0c0e10",
+            "on-primary-fixed-variant": "#005225",
+            "tertiary-container": "#d7e0ed",
+            "on-error-container": "#ffdad6",
+            "on-tertiary-fixed": "#131c25",
+            "surface-container": "#1e2022"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-md": "0.75rem",
+            "space-sm": "0.5rem",
+            "space-lg": "1rem",
+            "gutter": "0.75rem",
+            "margin": "1rem",
+            "space-xs": "0.25rem",
+            "space-xl": "1.5rem"
+          },
+          "fontFamily": {
+            "label-sm": ["JetBrains Mono"],
+            "headline-md": ["Space Grotesk"],
+            "label-lg": ["JetBrains Mono"],
+            "body-sm": ["JetBrains Mono"],
+            "body-lg": ["JetBrains Mono"],
+            "body-md": ["JetBrains Mono"],
+            "headline-lg": ["Space Grotesk"],
+            "headline-lg-mobile": ["Space Grotesk"],
+            "headline-sm": ["Space Grotesk"]
+          },
+          "fontSize": {
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.08em", "fontWeight": "500" }],
+            "headline-md": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "label-lg": ["12px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "600" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-lg": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "body-md": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .bg-terminal-grid {
+      background-image:
+        linear-gradient(to right, rgba(59, 74, 61, 0.14) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(59, 74, 61, 0.14) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .scanline-overlay {
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.015) 0px,
+        rgba(255, 255, 255, 0.015) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+      pointer-events: none;
+    }
+    .glow-primary {
+      box-shadow: 0 0 10px rgba(57, 255, 136, 0.2);
+    }
+    .glow-primary-subtle {
+      box-shadow: 0 0 8px rgba(57, 255, 136, 0.12);
+    }
+    input[type="range"].terminal-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 4px;
+      background: #282a2c;
+      border-radius: 2px;
+      outline: none;
+    }
+    input[type="range"].terminal-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 2px;
+      background: #39ff88;
+      cursor: pointer;
+      box-shadow: 0 0 8px rgba(57, 255, 136, 0.5);
+      border: 1px solid #0c0e10;
+    }
+  </style>
+</head>
+<body class="bg-surface-container-lowest text-on-surface font-body-md text-body-md min-h-screen bg-terminal-grid relative selection:bg-primary-container selection:text-on-primary">
+<div class="scanline-overlay fixed inset-0 z-50"></div>
+<!-- TopNavBar -->
+<header class="sticky top-0 z-40 w-full border-b border-outline-variant dark:border-outline-variant bg-surface-container-lowest dark:bg-surface-container-lowest">
+<div class="flex justify-between items-center w-full px-margin max-w-7xl mx-auto h-14">
+<!-- Left: Brand + Nav -->
+<div class="flex items-center gap-8">
+<a class="flex items-center gap-2.5 group" href="#">
+<span class="w-3.5 h-3.5 bg-primary-container rounded-DEFAULT inline-block glow-primary"></span>
+<span class="font-headline-sm text-headline-sm text-primary dark:text-primary tracking-tight">OpenWeights</span>
+</a>
+<nav class="hidden md:flex items-center gap-6">
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150 pb-1 border-b-2 border-transparent" href="#">Discover</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150 pb-1 border-b-2 border-transparent" href="#">Search</a>
+<a class="text-primary-container dark:text-primary-container border-b-2 border-primary-container dark:border-primary-container pb-1 font-label-lg text-label-lg transition-colors duration-150" href="#">Swarm</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150 pb-1 border-b-2 border-transparent" href="#">Publish</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150 pb-1 border-b-2 border-transparent" href="#">Settings</a>
+</nav>
+</div>
+<!-- Right: Relays Pill + npub Avatar -->
+<div class="flex items-center gap-3">
+<div class="flex items-center gap-2 px-2.5 py-1 bg-surface-container-low border border-outline-variant rounded-lg">
+<span class="w-2 h-2 rounded-full bg-primary-container glow-primary"></span>
+<span class="font-label-sm text-label-sm text-on-surface">3/3 relays</span>
+</div>
+<button class="flex items-center gap-2 px-2 py-1 bg-surface-container-low border border-outline-variant rounded-lg hover:border-primary-container transition-colors duration-150">
+<img alt="npub avatar" class="w-5 h-5 rounded-DEFAULT object-cover border border-outline-variant" data-alt="Minimalist cyberpunk pixel-art avatar of a hooded terminal node operator in neon green and dark obsidian tones, crisp 8-bit geometric aesthetic, dark background, glowing phosphor green visor, high contrast." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDEkXv3zaz1-3VnC4y2OfBG3p1-stkaVJWjjETe7Nd3aVZ0_miTNcKv51u0pnAM8dg_jby-THxnF2c_0QDgjh5EKxzyZLTrqI8UkdPfo5BEvXlYwWlXql-3KmYvCCi8G2MhK0SpYaGFcItS9lv97g-sF7fQdPGDO1Df0s_dBj3qCbmBvqyQQsO5ONJGIXjzPAlY06500epzcmrRTYFCYNXL8yS59hBu7BzxdJjW5KOo81bgKgfN-hecqaLB7u6vgw"/>
+<span class="font-label-sm text-label-sm text-on-surface-variant">npub1q8...9x4</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main Content -->
+<main class="max-w-7xl mx-auto px-margin py-space-xl space-y-space-xl">
+<!-- 1. Header Row -->
+<section class="flex flex-col md:flex-row md:items-center justify-between gap-space-md">
+<div>
+<div class="flex items-center gap-3">
+<h1 class="font-headline-lg text-headline-lg text-primary tracking-tight">Swarm Health</h1>
+<span class="px-2 py-0.5 bg-primary-container/10 border border-primary-container/40 text-primary-container font-label-sm text-label-sm rounded-DEFAULT">LIVE TELEMETRY</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant mt-1">Real-time BitTorrent &amp; Nostr relay swarm availability across indexed open-weight archives.</p>
+</div>
+<!-- Segmented Toggle -->
+<div aria-label="Trust filter" class="inline-flex bg-surface-container-low border border-outline-variant rounded-lg p-1 self-start md:self-auto" role="group">
+<button class="px-3 py-1.5 rounded-DEFAULT font-label-sm text-label-sm bg-primary-container text-on-primary glow-primary transition-colors duration-150" id="toggle-trusted-claimed" onclick="setTrustMode('trusted-claimed')">
+          Trusted+claimed
+        </button>
+<button class="px-3 py-1.5 rounded-DEFAULT font-label-sm text-label-sm text-on-surface-variant hover:text-on-surface transition-colors duration-150" id="toggle-trusted-only" onclick="setTrustMode('trusted-only')">
+          Trusted only
+        </button>
+</div>
+</section>
+<!-- 2. KPI Stat Tiles Row (5 tiles) -->
+<section class="grid grid-cols-2 md:grid-cols-5 gap-gutter">
+<!-- Tile 1: Items Indexed -->
+<div class="bg-surface-container-low border border-outline-variant rounded-lg p-space-lg flex flex-col justify-between gap-space-md hover:border-outline transition-colors">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Items Indexed</span>
+<span class="material-symbols-outlined text-on-surface-variant text-[16px]">database</span>
+</div>
+<div class="flex items-end justify-between gap-2">
+<div>
+<div class="font-headline-md text-headline-md text-primary" id="kpi-indexed">1,596</div>
+<div class="font-label-sm text-label-sm text-primary-container mt-0.5">+24 (24h)</div>
+</div>
+<!-- Mini bar chart -->
+<div class="flex items-end gap-1 h-8">
+<div class="w-1.5 bg-outline-variant h-3 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-outline-variant h-5 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-outline-variant h-4 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-outline-variant h-6 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-on-surface-variant h-7 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-primary h-8 rounded-DEFAULT"></div>
+</div>
+</div>
+</div>
+<!-- Tile 2: Total Bytes -->
+<div class="bg-surface-container-low border border-outline-variant rounded-lg p-space-lg flex flex-col justify-between gap-space-md hover:border-outline transition-colors">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Total Bytes</span>
+<span class="material-symbols-outlined text-on-surface-variant text-[16px]">hard_drive</span>
+</div>
+<div class="flex items-end justify-between gap-2">
+<div>
+<div class="font-headline-md text-headline-md text-primary" id="kpi-bytes">48.2 TB</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">SHA256 verified</div>
+</div>
+<div class="flex items-end gap-1 h-8">
+<div class="w-1.5 bg-outline-variant h-4 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-outline-variant h-4 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-outline-variant h-5 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-outline-variant h-6 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-on-surface-variant h-7 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-primary h-8 rounded-DEFAULT"></div>
+</div>
+</div>
+</div>
+<!-- Tile 3: Live Seeders -->
+<div class="bg-surface-container-low border border-outline-variant rounded-lg p-space-lg flex flex-col justify-between gap-space-md hover:border-primary-container/60 transition-colors">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Live Seeders</span>
+<span class="material-symbols-outlined text-primary-container text-[16px]">hub</span>
+</div>
+<div class="flex items-end justify-between gap-2">
+<div>
+<div class="font-headline-md text-headline-md text-primary-container" id="kpi-seeders">3,912</div>
+<div class="font-label-sm text-label-sm text-primary-container mt-0.5">+4.8% vs 7d</div>
+</div>
+<div class="flex items-end gap-1 h-8">
+<div class="w-1.5 bg-primary-container/30 h-4 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-primary-container/40 h-5 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-primary-container/50 h-4 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-primary-container/70 h-6 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-primary-container/85 h-7 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-primary-container h-8 rounded-DEFAULT glow-primary-subtle"></div>
+</div>
+</div>
+</div>
+<!-- Tile 4: Live Leechers -->
+<div class="bg-surface-container-low border border-outline-variant rounded-lg p-space-lg flex flex-col justify-between gap-space-md hover:border-secondary-container/60 transition-colors">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Live Leechers</span>
+<span class="material-symbols-outlined text-secondary-container text-[16px]">downloading</span>
+</div>
+<div class="flex items-end justify-between gap-2">
+<div>
+<div class="font-headline-md text-headline-md text-secondary-container" id="kpi-leechers">1,201</div>
+<div class="font-label-sm text-label-sm text-secondary-container mt-0.5">3.26:1 ratio</div>
+</div>
+<div class="flex items-end gap-1 h-8">
+<div class="w-1.5 bg-secondary-container/30 h-5 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-secondary-container/45 h-7 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-secondary-container/60 h-6 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-secondary-container/75 h-8 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-secondary-container/85 h-5 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-secondary-container h-6 rounded-DEFAULT"></div>
+</div>
+</div>
+</div>
+<!-- Tile 5: Active Scrapers -->
+<div class="col-span-2 md:col-span-1 bg-surface-container-low border border-outline-variant rounded-lg p-space-lg flex flex-col justify-between gap-space-md hover:border-tertiary/60 transition-colors">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Active Scrapers</span>
+<span class="material-symbols-outlined text-tertiary text-[16px]">radar</span>
+</div>
+<div class="flex items-end justify-between gap-2">
+<div>
+<div class="font-headline-md text-headline-md text-tertiary" id="kpi-scrapers">14</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant mt-0.5">DHT + Tracker</div>
+</div>
+<div class="flex items-end gap-1 h-8">
+<div class="w-1.5 bg-tertiary/30 h-5 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-tertiary/50 h-6 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-tertiary/70 h-6 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-tertiary/80 h-7 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-tertiary/90 h-7 rounded-DEFAULT"></div>
+<div class="w-1.5 bg-tertiary h-8 rounded-DEFAULT"></div>
+</div>
+</div>
+</div>
+</section>
+<!-- 3. Large Survival Breakdown Panel -->
+<section class="bg-surface-container-low border border-outline-variant rounded-lg p-space-lg space-y-space-lg">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+<div class="flex items-center gap-2.5">
+<span class="font-headline-sm text-headline-sm text-primary">Survival Breakdown</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">1,596 ARCHIVES</span>
+</div>
+<span class="font-body-sm text-body-sm text-on-surface-variant">Last full swarm sweep: 04m 12s ago</span>
+</div>
+<!-- Full-width stacked horizontal bar -->
+<div class="w-full h-4 bg-surface-container-lowest border border-outline-variant rounded-DEFAULT overflow-hidden flex gap-0.5 p-0.5">
+<div class="h-full bg-primary-container rounded-DEFAULT" style="width: 68.0%" title="Immortal: 68.0%"></div>
+<div class="h-full bg-secondary-container rounded-DEFAULT" style="width: 22.0%" title="Vulnerable: 22.0%"></div>
+<div class="h-full bg-error rounded-DEFAULT" style="width: 8.9%" title="Endangered: 8.9%"></div>
+<div class="h-full bg-outline rounded-DEFAULT" style="width: 1.1%" title="Unknown: 1.1%"></div>
+</div>
+<!-- 4 Large Tiles -->
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter">
+<!-- Immortal -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-space-md flex flex-col justify-between gap-space-sm hover:border-primary-container/60 transition-colors">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-DEFAULT bg-primary-container"></span>
+<span class="font-label-lg text-label-lg text-on-surface">Immortal</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">&gt;=10 seeders</span>
+</div>
+<div class="flex items-baseline justify-between mt-1">
+<span class="font-headline-md text-headline-md text-primary-container">1,085</span>
+<span class="font-label-lg text-label-lg text-on-surface-variant">68.0%</span>
+</div>
+<a class="font-label-sm text-label-sm text-primary-container hover:underline inline-flex items-center gap-1 mt-1" href="#">
+            View all -&gt;
+          </a>
+</div>
+<!-- Vulnerable -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-space-md flex flex-col justify-between gap-space-sm hover:border-secondary-container/60 transition-colors">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-DEFAULT bg-secondary-container"></span>
+<span class="font-label-lg text-label-lg text-on-surface">Vulnerable</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">3-9 seeders</span>
+</div>
+<div class="flex items-baseline justify-between mt-1">
+<span class="font-headline-md text-headline-md text-secondary-container">351</span>
+<span class="font-label-lg text-label-lg text-on-surface-variant">22.0%</span>
+</div>
+<a class="font-label-sm text-label-sm text-secondary-container hover:underline inline-flex items-center gap-1 mt-1" href="#">
+            View all -&gt;
+          </a>
+</div>
+<!-- Endangered -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-space-md flex flex-col justify-between gap-space-sm hover:border-error/60 transition-colors">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-DEFAULT bg-error"></span>
+<span class="font-label-lg text-label-lg text-on-surface">Endangered</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">&lt;3 seeders</span>
+</div>
+<div class="flex items-baseline justify-between mt-1">
+<span class="font-headline-md text-headline-md text-error">142</span>
+<span class="font-label-lg text-label-lg text-on-surface-variant">8.9%</span>
+</div>
+<a class="font-label-sm text-label-sm text-error hover:underline inline-flex items-center gap-1 mt-1" href="#">
+            View all -&gt;
+          </a>
+</div>
+<!-- Unknown -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-space-md flex flex-col justify-between gap-space-sm hover:border-outline transition-colors">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-DEFAULT bg-outline"></span>
+<span class="font-label-lg text-label-lg text-on-surface">Unknown</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">0 / unscraped</span>
+</div>
+<div class="flex items-baseline justify-between mt-1">
+<span class="font-headline-md text-headline-md text-on-surface-variant">18</span>
+<span class="font-label-lg text-label-lg text-on-surface-variant">1.1%</span>
+</div>
+<a class="font-label-sm text-label-sm text-on-surface-variant hover:underline inline-flex items-center gap-1 mt-1" href="#">
+            View all -&gt;
+          </a>
+</div>
+</div>
+</section>
+<!-- 4. Two-Column Lower Section -->
+<section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter items-start">
+<!-- Left/Main (8 cols): Most endangered dense sortable table -->
+<div class="lg:col-span-8 bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden">
+<div class="p-space-lg border-b border-outline-variant flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+<div class="flex items-center gap-2.5">
+<span class="w-2 h-2 rounded-DEFAULT bg-error"></span>
+<h2 class="font-headline-sm text-headline-sm text-primary">Most endangered</h2>
+<span class="px-2 py-0.5 bg-error-container/30 border border-error/40 text-error font-label-sm text-label-sm rounded-DEFAULT">PRIORITY SEED</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">SORTED BY SEEDERS ASC</span>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-lowest border-b border-outline-variant font-label-sm text-label-sm text-on-surface-variant uppercase">
+<th class="py-2.5 px-space-md cursor-pointer hover:text-primary-container" onclick="sortTable(0)">Name</th>
+<th class="py-2.5 px-space-sm cursor-pointer hover:text-primary-container" onclick="sortTable(1)">Type</th>
+<th class="py-2.5 px-space-sm cursor-pointer hover:text-primary-container" onclick="sortTable(2)">Size</th>
+<th class="py-2.5 px-space-sm cursor-pointer hover:text-primary-container text-right" onclick="sortTable(3)">Seeders</th>
+<th class="py-2.5 px-space-sm cursor-pointer hover:text-primary-container text-right" onclick="sortTable(4)">Leechers</th>
+<th class="py-2.5 px-space-sm">Last Scraped</th>
+<th class="py-2.5 px-space-sm">Reporter Trust</th>
+<th class="py-2.5 px-space-md text-right">Action</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant font-body-sm text-body-sm" id="endangered-tbody">
+<tr class="hover:bg-surface-container transition-colors border-l-2 border-l-transparent hover:border-l-primary-container">
+<td class="py-3 px-space-md font-medium text-primary">
+<div>allenai/ai2_arc</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant">sha256:9f82c1...e41a</div>
+</td>
+<td class="py-3 px-space-sm"><span class="px-1.5 py-0.5 bg-surface-container-lowest border border-outline-variant rounded-DEFAULT font-label-sm text-label-sm text-tertiary">Dataset</span></td>
+<td class="py-3 px-space-sm text-on-surface">1.4 GB</td>
+<td class="py-3 px-space-sm text-right font-semibold text-error">1</td>
+<td class="py-3 px-space-sm text-right text-secondary-container">14</td>
+<td class="py-3 px-space-sm text-on-surface-variant">2m ago</td>
+<td class="py-3 px-space-sm"><span class="px-1.5 py-0.5 bg-primary-container/10 border border-primary-container/40 text-primary-container rounded-DEFAULT font-label-sm text-label-sm">Verified</span></td>
+<td class="py-3 px-space-md text-right">
+<button class="px-2.5 py-1 bg-primary-container text-on-primary font-label-sm text-label-sm rounded-DEFAULT hover:glow-primary transition-all uppercase">Seed</button>
+</td>
+</tr>
+<tr class="hover:bg-surface-container transition-colors border-l-2 border-l-transparent hover:border-l-primary-container">
+<td class="py-3 px-space-md font-medium text-primary">
+<div>EleutherAI/pile-uncopyrighted</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant">sha256:4a19d0...7b3c</div>
+</td>
+<td class="py-3 px-space-sm"><span class="px-1.5 py-0.5 bg-surface-container-lowest border border-outline-variant rounded-DEFAULT font-label-sm text-label-sm text-tertiary">Dataset</span></td>
+<td class="py-3 px-space-sm text-on-surface">825.0 GB</td>
+<td class="py-3 px-space-sm text-right font-semibold text-error">1</td>
+<td class="py-3 px-space-sm text-right text-secondary-container">31</td>
+<td class="py-3 px-space-sm text-on-surface-variant">5m ago</td>
+<td class="py-3 px-space-sm"><span class="px-1.5 py-0.5 bg-primary-container/10 border border-primary-container/40 text-primary-container rounded-DEFAULT font-label-sm text-label-sm">Verified</span></td>
+<td class="py-3 px-space-md text-right">
+<button class="px-2.5 py-1 bg-primary-container text-on-primary font-label-sm text-label-sm rounded-DEFAULT hover:glow-primary transition-all uppercase">Seed</button>
+</td>
+</tr>
+<tr class="hover:bg-surface-container transition-colors border-l-2 border-l-transparent hover:border-l-primary-container">
+<td class="py-3 px-space-md font-medium text-primary">
+<div>bigcode/starcoder2-15b</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant">sha256:7c30e2...11f8</div>
+</td>
+<td class="py-3 px-space-sm"><span class="px-1.5 py-0.5 bg-surface-container-lowest border border-outline-variant rounded-DEFAULT font-label-sm text-label-sm text-primary-container">Model</span></td>
+<td class="py-3 px-space-sm text-on-surface">31.8 GB</td>
+<td class="py-3 px-space-sm text-right font-semibold text-error">2</td>
+<td class="py-3 px-space-sm text-right text-secondary-container">19</td>
+<td class="py-3 px-space-sm text-on-surface-variant">8m ago</td>
+<td class="py-3 px-space-sm"><span class="px-1.5 py-0.5 bg-surface-container-lowest border border-outline-variant text-on-surface-variant rounded-DEFAULT font-label-sm text-label-sm">WoT (3)</span></td>
+<td class="py-3 px-space-md text-right">
+<button class="px-2.5 py-1 bg-primary-container text-on-primary font-label-sm text-label-sm rounded-DEFAULT hover:glow-primary transition-all uppercase">Seed</button>
+</td>
+</tr>
+<tr class="hover:bg-surface-container transition-colors border-l-2 border-l-transparent hover:border-l-primary-container">
+<td class="py-3 px-space-md font-medium text-primary">
+<div>deepseek-ai/DeepSeek-V2-Lite</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant">sha256:2d94a7...8e02</div>
+</td>
+<td class="py-3 px-space-sm"><span class="px-1.5 py-0.5 bg-surface-container-lowest border border-outline-variant rounded-DEFAULT font-label-sm text-label-sm text-primary-container">Model</span></td>
+<td class="py-3 px-space-sm text-on-surface">31.4 GB</td>
+<td class="py-3 px-space-sm text-right font-semibold text-error">2</td>
+<td class="py-3 px-space-sm text-right text-secondary-container">27</td>
+<td class="py-3 px-space-sm text-on-surface-variant">11m ago</td>
+<td class="py-3 px-space-sm"><span class="px-1.5 py-0.5 bg-primary-container/10 border border-primary-container/40 text-primary-container rounded-DEFAULT font-label-sm text-label-sm">Verified</span></td>
+<td class="py-3 px-space-md text-right">
+<button class="px-2.5 py-1 bg-primary-container text-on-primary font-label-sm text-label-sm rounded-DEFAULT hover:glow-primary transition-all uppercase">Seed</button>
+</td>
+</tr>
+<tr class="hover:bg-surface-container transition-colors border-l-2 border-l-transparent hover:border-l-primary-container">
+<td class="py-3 px-space-md font-medium text-primary">
+<div>mistralai/Mistral-7B-Instruct-v0.3</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant">sha256:e51b89...3a9d</div>
+</td>
+<td class="py-3 px-space-sm"><span class="px-1.5 py-0.5 bg-surface-container-lowest border border-outline-variant rounded-DEFAULT font-label-sm text-label-sm text-primary-container">Model</span></td>
+<td class="py-3 px-space-sm text-on-surface">14.5 GB</td>
+<td class="py-3 px-space-sm text-right font-semibold text-error">2</td>
+<td class="py-3 px-space-sm text-right text-secondary-container">42</td>
+<td class="py-3 px-space-sm text-on-surface-variant">14m ago</td>
+<td class="py-3 px-space-sm"><span class="px-1.5 py-0.5 bg-surface-container-lowest border border-outline-variant text-on-surface-variant rounded-DEFAULT font-label-sm text-label-sm">WoT (5)</span></td>
+<td class="py-3 px-space-md text-right">
+<button class="px-2.5 py-1 bg-primary-container text-on-primary font-label-sm text-label-sm rounded-DEFAULT hover:glow-primary transition-all uppercase">Seed</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<!-- Right Column (4 cols) -->
+<div class="lg:col-span-4 space-y-gutter">
+<!-- Seeders over time area chart -->
+<div class="bg-surface-container-low border border-outline-variant rounded-lg p-space-lg space-y-space-md">
+<div class="flex items-center justify-between">
+<h2 class="font-headline-sm text-headline-sm text-primary">Seeders over time</h2>
+<div class="inline-flex bg-surface-container-lowest border border-outline-variant rounded-DEFAULT p-0.5">
+<button class="chart-range-btn px-2 py-0.5 font-label-sm text-label-sm bg-surface-container-high text-primary-container rounded-DEFAULT" onclick="setChartRange('24h', this)">24h</button>
+<button class="chart-range-btn px-2 py-0.5 font-label-sm text-label-sm text-on-surface-variant hover:text-on-surface rounded-DEFAULT" onclick="setChartRange('7d', this)">7d</button>
+<button class="chart-range-btn px-2 py-0.5 font-label-sm text-label-sm text-on-surface-variant hover:text-on-surface rounded-DEFAULT" onclick="setChartRange('30d', this)">30d</button>
+</div>
+</div>
+<div class="relative bg-surface-container-lowest border border-outline-variant rounded-DEFAULT p-3">
+<svg class="w-full h-32 overflow-visible" viewbox="0 0 320 120">
+<defs>
+<lineargradient id="seederGrad" x1="0" x2="0" y1="0" y2="1">
+<stop offset="0%" stop-color="#39ff88" stop-opacity="0.28"></stop>
+<stop offset="100%" stop-color="#39ff88" stop-opacity="0.0"></stop>
+</lineargradient>
+</defs>
+<!-- Grid lines -->
+<line stroke="#3b4a3d" stroke-dasharray="3 3" stroke-opacity="0.35" x1="0" x2="320" y1="30" y2="30"></line>
+<line stroke="#3b4a3d" stroke-dasharray="3 3" stroke-opacity="0.35" x1="0" x2="320" y1="60" y2="60"></line>
+<line stroke="#3b4a3d" stroke-dasharray="3 3" stroke-opacity="0.35" x1="0" x2="320" y1="90" y2="90"></line>
+<!-- Area -->
+<path d="M0,92 L45,84 L90,88 L135,68 L180,72 L225,52 L270,44 L320,28 L320,120 L0,120 Z" fill="url(#seederGrad)" id="chart-area"></path>
+<!-- Line -->
+<path d="M0,92 L45,84 L90,88 L135,68 L180,72 L225,52 L270,44 L320,28" fill="none" id="chart-line" stroke="#39ff88" stroke-width="2" style="filter: drop-shadow(0 0 6px rgba(57,255,136,0.5));"></path>
+<!-- Endpoint dot -->
+<circle cx="320" cy="28" fill="#39ff88" r="3.5"></circle>
+</svg>
+<div class="flex justify-between font-label-sm text-label-sm text-on-surface-variant mt-2">
+<span>00:00</span>
+<span>08:00</span>
+<span>16:00</span>
+<span class="text-primary-container">NOW (3,912)</span>
+</div>
+</div>
+</div>
+<!-- Pledge disk panel -->
+<div class="bg-surface-container-low border border-outline-variant rounded-lg p-space-lg space-y-space-md">
+<div class="flex items-center justify-between">
+<h2 class="font-headline-sm text-headline-sm text-primary">Pledge disk</h2>
+<span class="px-2 py-0.5 bg-primary-container/10 border border-primary-container/40 text-primary-container font-label-lg text-label-lg rounded-DEFAULT" id="pledge-value-badge">500 GB</span>
+</div>
+<!-- Slider -->
+<div class="space-y-1.5">
+<input class="w-full terminal-slider" id="pledge-slider" max="2000" min="50" oninput="updatePledge(this.value)" step="50" type="range" value="500"/>
+<div class="flex justify-between font-label-sm text-label-sm text-on-surface-variant">
+<span>50 GB</span>
+<span>1 TB</span>
+<span>2 TB</span>
+</div>
+</div>
+<!-- Adopted archives list -->
+<div class="space-y-1.5">
+<div class="font-label-sm text-label-sm text-on-surface-variant uppercase">Archives adopted within budget</div>
+<div class="bg-surface-container-lowest border border-outline-variant rounded-DEFAULT divide-y divide-outline-variant font-body-sm text-body-sm" id="pledge-list">
+<div class="flex items-center justify-between px-2.5 py-2">
+<span class="text-on-surface truncate">allenai/ai2_arc</span>
+<div class="flex items-center gap-2 shrink-0">
+<span class="text-on-surface-variant">1.4 GB</span>
+<span class="text-error font-label-sm text-label-sm">1s</span>
+</div>
+</div>
+<div class="flex items-center justify-between px-2.5 py-2">
+<span class="text-on-surface truncate">bigcode/starcoder2-15b</span>
+<div class="flex items-center gap-2 shrink-0">
+<span class="text-on-surface-variant">31.8 GB</span>
+<span class="text-error font-label-sm text-label-sm">2s</span>
+</div>
+</div>
+<div class="flex items-center justify-between px-2.5 py-2">
+<span class="text-on-surface truncate">deepseek-ai/DeepSeek-V2-Lite</span>
+<div class="flex items-center gap-2 shrink-0">
+<span class="text-on-surface-variant">31.4 GB</span>
+<span class="text-error font-label-sm text-label-sm">2s</span>
+</div>
+</div>
+<div class="flex items-center justify-between px-2.5 py-2">
+<span class="text-on-surface truncate">mistralai/Mistral-7B-Instruct-v0.3</span>
+<div class="flex items-center gap-2 shrink-0">
+<span class="text-on-surface-variant">14.5 GB</span>
+<span class="text-error font-label-sm text-label-sm">2s</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Copyable CLI command box -->
+<div class="bg-surface-container-lowest border border-outline-variant rounded-DEFAULT p-2.5 flex items-center justify-between gap-2">
+<code class="font-body-sm text-body-sm text-primary-container truncate" id="pledge-cmd">$ ow seed --pledge 500G --endangered</code>
+<button class="px-2 py-1 bg-surface-container-low border border-outline-variant rounded-DEFAULT font-label-sm text-label-sm text-on-surface-variant hover:border-primary-container hover:text-primary-container transition-colors shrink-0" id="copy-cmd-btn" onclick="copyPledgeCmd()">
+              COPY
+            </button>
+</div>
+</div>
+</div>
+</section>
+</main>
+<script>
+    function setTrustMode(mode) {
+      const btnClaimed = document.getElementById('toggle-trusted-claimed');
+      const btnOnly = document.getElementById('toggle-trusted-only');
+      if (mode === 'trusted-claimed') {
+        btnClaimed.className = 'px-3 py-1.5 rounded-DEFAULT font-label-sm text-label-sm bg-primary-container text-on-primary glow-primary transition-colors duration-150';
+        btnOnly.className = 'px-3 py-1.5 rounded-DEFAULT font-label-sm text-label-sm text-on-surface-variant hover:text-on-surface transition-colors duration-150';
+        document.getElementById('kpi-indexed').textContent = '1,596';
+        document.getElementById('kpi-seeders').textContent = '3,912';
+      } else {
+        btnOnly.className = 'px-3 py-1.5 rounded-DEFAULT font-label-sm text-label-sm bg-primary-container text-on-primary glow-primary transition-colors duration-150';
+        btnClaimed.className = 'px-3 py-1.5 rounded-DEFAULT font-label-sm text-label-sm text-on-surface-variant hover:text-on-surface transition-colors duration-150';
+        document.getElementById('kpi-indexed').textContent = '1,142';
+        document.getElementById('kpi-seeders').textContent = '2,840';
+      }
+    }
+
+    function setChartRange(range, el) {
+      document.querySelectorAll('.chart-range-btn').forEach(btn => {
+        btn.className = 'chart-range-btn px-2 py-0.5 font-label-sm text-label-sm text-on-surface-variant hover:text-on-surface rounded-DEFAULT';
+      });
+      el.className = 'chart-range-btn px-2 py-0.5 font-label-sm text-label-sm bg-surface-container-high text-primary-container rounded-DEFAULT';
+
+      const line = document.getElementById('chart-line');
+      const area = document.getElementById('chart-area');
+      if (range === '24h') {
+        line.setAttribute('d', 'M0,92 L45,84 L90,88 L135,68 L180,72 L225,52 L270,44 L320,28');
+        area.setAttribute('d', 'M0,92 L45,84 L90,88 L135,68 L180,72 L225,52 L270,44 L320,28 L320,120 L0,120 Z');
+      } else if (range === '7d') {
+        line.setAttribute('d', 'M0,104 L45,96 L90,78 L135,82 L180,60 L225,58 L270,38 L320,28');
+        area.setAttribute('d', 'M0,104 L45,96 L90,78 L135,82 L180,60 L225,58 L270,38 L320,28 L320,120 L0,120 Z');
+      } else {
+        line.setAttribute('d', 'M0,110 L45,102 L90,94 L135,76 L180,64 L225,48 L270,34 L320,28');
+        area.setAttribute('d', 'M0,110 L45,102 L90,94 L135,76 L180,64 L225,48 L270,34 L320,28 L320,120 L0,120 Z');
+      }
+    }
+
+    function updatePledge(val) {
+      const gb = parseInt(val, 10);
+      const label = gb >= 1000 ? (gb / 1000).toFixed(1).replace('.0', '') + ' TB' : gb + ' GB';
+      const flag = gb >= 1000 ? (gb / 1000).toFixed(1).replace('.0', '') + 'T' : gb + 'G';
+      document.getElementById('pledge-value-badge').textContent = label;
+      document.getElementById('pledge-cmd').textContent = `$ ow seed --pledge ${flag} --endangered`;
+    }
+
+    function copyPledgeCmd() {
+      const cmd = document.getElementById('pledge-cmd').textContent.replace(/^\$\s*/, '');
+      navigator.clipboard?.writeText(cmd);
+      const btn = document.getElementById('copy-cmd-btn');
+      btn.textContent = 'COPIED';
+      btn.classList.add('border-primary-container', 'text-primary-container');
+      setTimeout(() => {
+        btn.textContent = 'COPY';
+        btn.classList.remove('border-primary-container', 'text-primary-container');
+      }, 1500);
+    }
+
+    let sortDir = 1;
+    function sortTable(colIdx) {
+      const tbody = document.getElementById('endangered-tbody');
+      const rows = Array.from(tbody.querySelectorAll('tr'));
+      sortDir *= -1;
+      rows.sort((a, b) => {
+        const aText = a.children[colIdx].innerText.trim();
+        const bText = b.children[colIdx].innerText.trim();
+        const aNum = parseFloat(aText.replace(/[^0-9.]/g, ''));
+        const bNum = parseFloat(bText.replace(/[^0-9.]/g, ''));
+        if (!isNaN(aNum) && !isNaN(bNum)) {
+          return (aNum - bNum) * sortDir;
+        }
+        return aText.localeCompare(bText) * sortDir;
+      });
+      rows.forEach(r => tbody.appendChild(r));
+    }
+  </script>
+</body></html>

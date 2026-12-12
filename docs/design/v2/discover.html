@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>OpenWeights — OW Discover</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-error-container": "#ffdad6",
+            "primary-container": "#39ff88",
+            "primary-fixed": "#63ff95",
+            "secondary-container": "#fdaf00",
+            "on-tertiary": "#28313b",
+            "surface-container": "#1e2022",
+            "secondary-fixed-dim": "#ffba43",
+            "on-primary-fixed-variant": "#005225",
+            "on-secondary": "#432c00",
+            "primary": "#f5fff2",
+            "surface-dim": "#111416",
+            "inverse-surface": "#e2e2e5",
+            "surface-container-lowest": "#0c0e10",
+            "surface-variant": "#333537",
+            "surface-container-high": "#282a2c",
+            "secondary": "#ffd393",
+            "on-secondary-container": "#694600",
+            "on-surface-variant": "#bacbb9",
+            "surface-tint": "#00e473",
+            "primary-fixed-dim": "#00e473",
+            "tertiary-fixed-dim": "#bec7d3",
+            "on-primary-container": "#007236",
+            "on-background": "#e2e2e5",
+            "on-surface": "#e2e2e5",
+            "on-secondary-fixed-variant": "#614000",
+            "secondary-fixed": "#ffddaf",
+            "error-container": "#93000a",
+            "surface": "#111416",
+            "outline-variant": "#3b4a3d",
+            "on-primary": "#003918",
+            "on-tertiary-fixed": "#131c25",
+            "surface-container-highest": "#333537",
+            "error": "#ffb4ab",
+            "on-tertiary-fixed-variant": "#3f4852",
+            "tertiary-fixed": "#dae3f0",
+            "tertiary-container": "#d7e0ed",
+            "on-secondary-fixed": "#281800",
+            "on-error": "#690005",
+            "background": "#111416",
+            "tertiary": "#fbfbff",
+            "outline": "#849584",
+            "inverse-primary": "#006d34",
+            "surface-container-low": "#1a1c1e",
+            "surface-bright": "#37393c",
+            "on-primary-fixed": "#00210b",
+            "inverse-on-surface": "#2e3133",
+            "on-tertiary-container": "#5a636e"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-xs": "0.25rem",
+            "space-xl": "1.5rem",
+            "margin": "1rem",
+            "gutter": "0.75rem",
+            "space-sm": "0.5rem",
+            "space-lg": "1rem",
+            "space-md": "0.75rem"
+          },
+          "fontFamily": {
+            "headline-lg-mobile": ["Space Grotesk"],
+            "headline-sm": ["Space Grotesk"],
+            "headline-md": ["Space Grotesk"],
+            "body-sm": ["JetBrains Mono"],
+            "body-lg": ["JetBrains Mono"],
+            "label-sm": ["JetBrains Mono"],
+            "headline-lg": ["Space Grotesk"],
+            "body-md": ["JetBrains Mono"],
+            "label-lg": ["JetBrains Mono"]
+          },
+          "fontSize": {
+            "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "headline-md": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-lg": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.08em", "fontWeight": "500" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-md": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-lg": ["12px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "600" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .bg-grid-terminal {
+      background-image:
+        linear-gradient(to right, rgba(59, 74, 61, 0.14) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(59, 74, 61, 0.14) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .scanlines {
+      background-image: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.015) 0px,
+        rgba(255, 255, 255, 0.015) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    }
+    .glow-primary {
+      box-shadow: 0 0 10px rgba(57, 255, 136, 0.2);
+    }
+    .glow-primary-hover:hover {
+      box-shadow: 0 0 12px rgba(57, 255, 136, 0.28);
+    }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md text-body-md min-h-screen bg-grid-terminal antialiased selection:bg-primary-container selection:text-on-primary">
+<!-- TopNavBar -->
+<header class="sticky top-0 z-40 w-full border-b border-outline-variant dark:border-outline-variant bg-surface-container-lowest dark:bg-surface-container-lowest">
+<div class="flex justify-between items-center w-full px-margin max-w-7xl mx-auto h-14">
+<!-- Brand Logo -->
+<div class="flex items-center gap-3">
+<a class="flex items-center gap-2.5 group" href="#">
+<div class="w-6 h-6 rounded bg-primary-container flex items-center justify-center glow-primary">
+<span class="material-symbols-outlined text-on-primary text-[16px] font-bold">terminal</span>
+</div>
+<span class="font-headline-sm text-headline-sm text-primary dark:text-primary tracking-tight">OpenWeights</span>
+</a>
+<span class="hidden lg:inline-block font-label-sm text-label-sm text-outline border border-outline-variant px-1.5 py-0.5 rounded bg-surface-container-low">v0.9.4-nostr</span>
+</div>
+<!-- Navigation Links -->
+<nav class="hidden md:flex items-center gap-6 h-full">
+<a class="text-primary-container dark:text-primary-container border-b-2 border-primary-container dark:border-primary-container pb-1 font-label-lg text-label-lg transition-colors duration-150 flex items-center h-full pt-1" href="#">Discover</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150 flex items-center h-full pt-1 border-b-2 border-transparent" href="#">Search</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150 flex items-center h-full pt-1 border-b-2 border-transparent" href="#">Swarm</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150 flex items-center h-full pt-1 border-b-2 border-transparent" href="#">Publish</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150 flex items-center h-full pt-1 border-b-2 border-transparent" href="#">Settings</a>
+</nav>
+<!-- Trailing Actions -->
+<div class="flex items-center gap-3">
+<div class="flex items-center gap-2 px-2.5 py-1 rounded bg-surface-container-low border border-outline-variant">
+<span class="w-2 h-2 rounded-full bg-primary-container animate-pulse"></span>
+<span class="font-label-sm text-label-sm text-primary-container">3/3 relays</span>
+</div>
+<button class="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded bg-surface-container-low border border-outline-variant hover:border-primary-container transition-colors duration-150">
+<img class="w-5 h-5 rounded object-cover border border-outline-variant" data-alt="A dark cyberpunk terminal avatar portrait of an anonymous open-source hacker node operator, rendered in high-contrast monochrome with subtle neon phosphor green rim lighting, pixelated grid overlay, and deep obsidian background." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDic3eJ9ZsNu99euD4MFjGRv4eDETYxBIzdFNgJ-x9eRGKlOM3T5lXoHqHgGz4PQ-EsacgF3WZYbPVVKQGpQoyztQNvfadw3mjhl3nT3-NkOshsj6M8w9LXFI1HGdw8pm4ytVuR9c6hPu1tjkv3ga3njmR68R3XO3EMHmOzfBUBqpBcAAeKfZ6U2LYIc8UeBccIF0CyoMtkURp4pEa_HMXqo8F-ETPeD2ULqJpuTiXVdeBQsIa-kOk8Tq6mB9YS6w"/>
+<span class="font-label-sm text-label-sm text-on-surface">npub1k9...8f4a</span>
+</button>
+</div>
+</div>
+</header>
+<main class="max-w-7xl mx-auto px-margin py-space-xl space-y-space-xl">
+<!-- HERO PANEL -->
+<section class="relative rounded-lg border border-outline-variant bg-surface-container-lowest p-6 scanlines overflow-hidden">
+<div class="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+<div class="space-y-2 max-w-3xl">
+<div class="flex items-center gap-2 font-label-sm text-label-sm text-primary-container">
+<span>NOSTR KIND 2003</span>
+<span class="text-outline">//</span>
+<span>HYBRID BITTORRENT V1+V2</span>
+<span class="text-outline">//</span>
+<span>SHA-256 VERIFIED</span>
+<span class="text-outline">//</span>
+<span>WEB-OF-TRUST</span>
+</div>
+<h1 class="font-headline-lg text-headline-lg text-primary">Decentralized Open-Weight Archive</h1>
+</div>
+<div class="flex items-center gap-2 font-body-sm text-body-sm text-on-surface-variant">
+<span class="material-symbols-outlined text-[16px] text-primary-container">verified_user</span>
+<span>DHT + Trackerless Swarm Active</span>
+</div>
+</div>
+<!-- Terminal Search Bar -->
+<div class="mt-5 flex flex-col sm:flex-row gap-2">
+<div class="relative flex-1 flex items-center bg-surface border border-outline-variant rounded focus-within:border-primary-container focus-within:glow-primary transition-all">
+<span class="pl-3.5 pr-2 font-body-md text-body-md text-primary-container select-none">&gt;</span>
+<input class="w-full bg-transparent border-0 py-2.5 pr-12 font-body-md text-body-md text-on-surface placeholder:text-outline focus:ring-0" id="terminal-search" placeholder="search models, datasets, infohashes, npubs..." type="text"/>
+<kbd class="absolute right-3 px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface-variant">/</kbd>
+</div>
+<button class="px-6 py-2.5 rounded bg-primary-container text-on-primary font-label-lg text-label-lg uppercase tracking-wider hover:bg-primary-fixed glow-primary-hover transition-all flex items-center justify-center gap-2">
+<span class="material-symbols-outlined text-[16px]">search</span>
+<span>QUERY</span>
+</button>
+</div>
+<!-- Quick Filter Chips -->
+<div class="mt-4 flex flex-wrap items-center gap-2">
+<span class="font-label-sm text-label-sm text-outline mr-1">QUICK FILTERS:</span>
+<button class="filter-chip px-2.5 py-1 rounded border border-outline-variant bg-surface-container-low font-label-sm text-label-sm text-on-surface-variant hover:border-primary-container hover:text-primary-container transition-colors" data-filter="GGUF">GGUF</button>
+<button class="filter-chip px-2.5 py-1 rounded border border-outline-variant bg-surface-container-low font-label-sm text-label-sm text-on-surface-variant hover:border-primary-container hover:text-primary-container transition-colors" data-filter="Safetensors">Safetensors</button>
+<button class="filter-chip px-2.5 py-1 rounded border border-outline-variant bg-surface-container-low font-label-sm text-label-sm text-on-surface-variant hover:border-primary-container hover:text-primary-container transition-colors" data-filter="Datasets">Datasets</button>
+<button class="filter-chip px-2.5 py-1 rounded border border-error/40 bg-error-container/20 font-label-sm text-label-sm text-error hover:border-error transition-colors" data-filter="Endangered">Endangered</button>
+</div>
+</section>
+<!-- KPI & SURVIVAL ROW -->
+<section class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-gutter">
+<!-- KPI 1 -->
+<div class="rounded border border-outline-variant bg-surface-container-lowest p-3.5 flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Models</span>
+<span class="material-symbols-outlined text-[16px] text-primary-container">deployed_code</span>
+</div>
+<div class="mt-2 font-headline-md text-headline-md text-primary">1,284</div>
+<div class="mt-2 flex items-end gap-1 h-4">
+<span class="w-1.5 bg-primary-container/40 h-2 rounded-sm"></span>
+<span class="w-1.5 bg-primary-container/60 h-3 rounded-sm"></span>
+<span class="w-1.5 bg-primary-container/50 h-2.5 rounded-sm"></span>
+<span class="w-1.5 bg-primary-container/80 h-3.5 rounded-sm"></span>
+<span class="w-1.5 bg-primary-container h-4 rounded-sm"></span>
+<span class="ml-auto font-label-sm text-label-sm text-primary-container">+18/wk</span>
+</div>
+</div>
+<!-- KPI 2 -->
+<div class="rounded border border-outline-variant bg-surface-container-lowest p-3.5 flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Datasets</span>
+<span class="material-symbols-outlined text-[16px] text-tertiary-fixed-dim">database</span>
+</div>
+<div class="mt-2 font-headline-md text-headline-md text-primary">312</div>
+<div class="mt-2 flex items-end gap-1 h-4">
+<span class="w-1.5 bg-tertiary-fixed-dim/40 h-1.5 rounded-sm"></span>
+<span class="w-1.5 bg-tertiary-fixed-dim/60 h-2.5 rounded-sm"></span>
+<span class="w-1.5 bg-tertiary-fixed-dim/70 h-3 rounded-sm"></span>
+<span class="w-1.5 bg-tertiary-fixed-dim/80 h-3.5 rounded-sm"></span>
+<span class="w-1.5 bg-tertiary-fixed-dim h-4 rounded-sm"></span>
+<span class="ml-auto font-label-sm text-label-sm text-tertiary-fixed-dim">+6/wk</span>
+</div>
+</div>
+<!-- KPI 3 -->
+<div class="rounded border border-outline-variant bg-surface-container-lowest p-3.5 flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Indexed</span>
+<span class="material-symbols-outlined text-[16px] text-primary-container">hard_drive</span>
+</div>
+<div class="mt-2 font-headline-md text-headline-md text-primary">48.2 TB</div>
+<div class="mt-2 flex items-end gap-1 h-4">
+<span class="w-1.5 bg-primary-container/50 h-2 rounded-sm"></span>
+<span class="w-1.5 bg-primary-container/60 h-2.5 rounded-sm"></span>
+<span class="w-1.5 bg-primary-container/70 h-3 rounded-sm"></span>
+<span class="w-1.5 bg-primary-container/90 h-3.5 rounded-sm"></span>
+<span class="w-1.5 bg-primary-container h-4 rounded-sm"></span>
+<span class="ml-auto font-label-sm text-label-sm text-on-surface-variant">SHA-256</span>
+</div>
+</div>
+<!-- KPI 4 -->
+<div class="rounded border border-outline-variant bg-surface-container-lowest p-3.5 flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Live Seeders</span>
+<span class="material-symbols-outlined text-[16px] text-primary-container">hub</span>
+</div>
+<div class="mt-2 font-headline-md text-headline-md text-primary-container">3,912</div>
+<div class="mt-2 flex items-end gap-1 h-4">
+<span class="w-1.5 bg-primary-container/60 h-2.5 rounded-sm"></span>
+<span class="w-1.5 bg-primary-container/80 h-3.5 rounded-sm"></span>
+<span class="w-1.5 bg-primary-container h-4 rounded-sm"></span>
+<span class="w-1.5 bg-primary-container/90 h-3 rounded-sm"></span>
+<span class="w-1.5 bg-primary-container h-4 rounded-sm"></span>
+<span class="ml-auto font-label-sm text-label-sm text-primary-container">99.2% up</span>
+</div>
+</div>
+<!-- KPI 5 -->
+<div class="rounded border border-outline-variant bg-surface-container-lowest p-3.5 flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Leechers</span>
+<span class="material-symbols-outlined text-[16px] text-secondary-container">downloading</span>
+</div>
+<div class="mt-2 font-headline-md text-headline-md text-primary">1,201</div>
+<div class="mt-2 flex items-end gap-1 h-4">
+<span class="w-1.5 bg-secondary-container/40 h-2 rounded-sm"></span>
+<span class="w-1.5 bg-secondary-container/60 h-3 rounded-sm"></span>
+<span class="w-1.5 bg-secondary-container/80 h-3.5 rounded-sm"></span>
+<span class="w-1.5 bg-secondary-container/70 h-2.5 rounded-sm"></span>
+<span class="w-1.5 bg-secondary-container h-4 rounded-sm"></span>
+<span class="ml-auto font-label-sm text-label-sm text-secondary-container">3.2:1</span>
+</div>
+</div>
+<!-- Survival Breakdown Tile -->
+<div class="rounded border border-outline-variant bg-surface-container-lowest p-3.5 flex flex-col justify-between col-span-2 md:col-span-1">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase">Swarm Survival</span>
+<span class="material-symbols-outlined text-[16px] text-primary-container">monitoring</span>
+</div>
+<div class="mt-2 w-full h-3 rounded-sm overflow-hidden flex gap-0.5 bg-surface">
+<div class="bg-primary-container h-full" style="width: 68%" title="Immortal 68%"></div>
+<div class="bg-secondary-container h-full" style="width: 22%" title="Vulnerable 22%"></div>
+<div class="bg-error h-full" style="width: 10%" title="Endangered 10%"></div>
+</div>
+<div class="mt-2.5 flex items-center justify-between font-label-sm text-label-sm">
+<span class="text-primary-container">68% IMM</span>
+<span class="text-secondary-container">22% VUL</span>
+<span class="text-error">10% END</span>
+</div>
+</div>
+</section>
+<!-- MAIN CONTENT & RIGHT RAIL -->
+<section class="grid grid-cols-1 lg:grid-cols-12 gap-space-lg items-start">
+<!-- Left/Center: 8 columns -->
+<div class="lg:col-span-8 space-y-space-md">
+<!-- Toolbar -->
+<div class="flex flex-wrap items-center justify-between gap-3 rounded border border-outline-variant bg-surface-container-lowest px-4 py-2.5">
+<div class="flex items-center gap-2">
+<button class="px-3 py-1 rounded bg-primary-container/15 border border-primary-container text-primary-container font-label-lg text-label-lg">Models <span class="opacity-75">(1,284)</span></button>
+<button class="px-3 py-1 rounded border border-transparent text-on-surface-variant hover:text-primary-container font-label-lg text-label-lg transition-colors">Datasets <span class="opacity-75">(312)</span></button>
+</div>
+<div class="flex items-center gap-3">
+<div class="flex items-center rounded border border-outline-variant bg-surface p-0.5">
+<button class="px-2 py-1 rounded-sm bg-surface-container-high text-primary-container font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">grid_view</span>
+<span>Cards</span>
+</button>
+<button class="px-2 py-1 rounded-sm text-on-surface-variant hover:text-on-surface font-label-sm text-label-sm flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">table_rows</span>
+<span>Table</span>
+</button>
+</div>
+<select class="bg-surface border border-outline-variant rounded px-2.5 py-1 font-label-sm text-label-sm text-on-surface focus:border-primary-container focus:ring-0">
+<option>Sort: Most Seeded</option>
+<option>Sort: Recently Published</option>
+<option>Sort: Endangered First</option>
+<option>Sort: Size (High-Low)</option>
+</select>
+</div>
+</div>
+<!-- 2-Column Grid of Model Cards -->
+<div class="grid grid-cols-1 md:grid-cols-2 gap-gutter">
+<!-- Card 1 -->
+<article class="rounded border border-outline-variant bg-surface-container-lowest p-4 hover:border-l-2 hover:border-l-primary-container transition-all flex flex-col justify-between gap-3">
+<div class="space-y-2.5">
+<div class="flex items-center justify-between gap-2">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface-variant uppercase">MODEL</span>
+<span class="px-2 py-0.5 rounded bg-primary-container/10 border border-primary-container/50 font-label-sm text-label-sm text-primary-container flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">verified</span>
+                  VERIFIED
+                </span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-primary truncate">Llama-3.3-70B-Instruct</h2>
+<div class="flex flex-wrap gap-1.5">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface">Q4_K_M</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface">GGUF</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface-variant">42.5 GB</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface-variant">LLAMA-3.3</span>
+</div>
+</div>
+<div class="space-y-2.5 pt-2 border-t border-outline-variant/60">
+<div class="flex items-center justify-between font-label-sm text-label-sm">
+<span class="text-primary-container font-semibold">IMMORTAL</span>
+<span class="text-on-surface-variant">142 seeders / 19 leechers</span>
+</div>
+<div class="font-body-sm text-body-sm text-primary-container tracking-tight">[██████████] 98%</div>
+<div class="font-body-sm text-body-sm text-outline truncate">btih:9f84c2a109e4...b712e10a</div>
+<div class="flex items-center gap-2 pt-1">
+<button class="px-3 py-1.5 rounded bg-primary-container text-on-primary font-label-sm text-label-sm font-semibold hover:bg-primary-fixed transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">bolt</span>
+                  MAGNET
+                </button>
+<button class="flex-1 px-2.5 py-1.5 rounded bg-surface border border-outline-variant font-body-sm text-body-sm text-on-surface-variant hover:border-primary-container hover:text-primary-container transition-colors flex items-center justify-between truncate" onclick="copyCmd(this, 'ow download btih:9f84c2a109e4b712e10a')">
+<span class="truncate">$ ow download ...9f84c2</span>
+<span class="material-symbols-outlined text-[14px] shrink-0 ml-1">content_copy</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Card 2 -->
+<article class="rounded border border-outline-variant bg-surface-container-lowest p-4 hover:border-l-2 hover:border-l-primary-container transition-all flex flex-col justify-between gap-3">
+<div class="space-y-2.5">
+<div class="flex items-center justify-between gap-2">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface-variant uppercase">MODEL</span>
+<span class="px-2 py-0.5 rounded bg-primary-container/10 border border-primary-container/50 font-label-sm text-label-sm text-primary-container flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">hub</span>
+                  WEB-OF-TRUST
+                </span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-primary truncate">DeepSeek-R1-Distill-Qwen-32B</h2>
+<div class="flex flex-wrap gap-1.5">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface">FP16</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface">SAFETENSORS</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface-variant">65.1 GB</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface-variant">MIT</span>
+</div>
+</div>
+<div class="space-y-2.5 pt-2 border-t border-outline-variant/60">
+<div class="flex items-center justify-between font-label-sm text-label-sm">
+<span class="text-primary-container font-semibold">IMMORTAL</span>
+<span class="text-on-surface-variant">89 seeders / 34 leechers</span>
+</div>
+<div class="font-body-sm text-body-sm text-primary-container tracking-tight">[█████████░] 91%</div>
+<div class="font-body-sm text-body-sm text-outline truncate">btih:4a11d8e772c0...9031f44b</div>
+<div class="flex items-center gap-2 pt-1">
+<button class="px-3 py-1.5 rounded bg-primary-container text-on-primary font-label-sm text-label-sm font-semibold hover:bg-primary-fixed transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">bolt</span>
+                  MAGNET
+                </button>
+<button class="flex-1 px-2.5 py-1.5 rounded bg-surface border border-outline-variant font-body-sm text-body-sm text-on-surface-variant hover:border-primary-container hover:text-primary-container transition-colors flex items-center justify-between truncate" onclick="copyCmd(this, 'ow download btih:4a11d8e772c09031f44b')">
+<span class="truncate">$ ow download ...4a11d8</span>
+<span class="material-symbols-outlined text-[14px] shrink-0 ml-1">content_copy</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Card 3 -->
+<article class="rounded border border-outline-variant bg-surface-container-lowest p-4 hover:border-l-2 hover:border-l-primary-container transition-all flex flex-col justify-between gap-3">
+<div class="space-y-2.5">
+<div class="flex items-center justify-between gap-2">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-tertiary-fixed-dim uppercase">DATASET</span>
+<span class="px-2 py-0.5 rounded bg-secondary-container/10 border border-secondary-container/50 font-label-sm text-label-sm text-secondary-container flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">shield</span>
+                  CLAIMED
+                </span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-primary truncate">FineWeb-Edu-100B-Sample</h2>
+<div class="flex flex-wrap gap-1.5">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface">PARQUET</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface-variant">214.0 GB</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface-variant">ODC-BY</span>
+</div>
+</div>
+<div class="space-y-2.5 pt-2 border-t border-outline-variant/60">
+<div class="flex items-center justify-between font-label-sm text-label-sm">
+<span class="text-secondary-container font-semibold">VULNERABLE</span>
+<span class="text-on-surface-variant">7 seeders / 12 leechers</span>
+</div>
+<div class="font-body-sm text-body-sm text-secondary-container tracking-tight">[█████░░░░░] 52%</div>
+<div class="font-body-sm text-body-sm text-outline truncate">btih:7c09b3f118a2...5512c88d</div>
+<div class="flex items-center gap-2 pt-1">
+<button class="px-3 py-1.5 rounded bg-primary-container text-on-primary font-label-sm text-label-sm font-semibold hover:bg-primary-fixed transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">bolt</span>
+                  MAGNET
+                </button>
+<button class="flex-1 px-2.5 py-1.5 rounded bg-surface border border-outline-variant font-body-sm text-body-sm text-on-surface-variant hover:border-primary-container hover:text-primary-container transition-colors flex items-center justify-between truncate" onclick="copyCmd(this, 'ow download btih:7c09b3f118a25512c88d')">
+<span class="truncate">$ ow download ...7c09b3</span>
+<span class="material-symbols-outlined text-[14px] shrink-0 ml-1">content_copy</span>
+</button>
+</div>
+</div>
+</article>
+<!-- Card 4 -->
+<article class="rounded border border-outline-variant bg-surface-container-lowest p-4 hover:border-l-2 hover:border-l-primary-container transition-all flex flex-col justify-between gap-3">
+<div class="space-y-2.5">
+<div class="flex items-center justify-between gap-2">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface-variant uppercase">MODEL</span>
+<span class="px-2 py-0.5 rounded bg-primary-container/10 border border-primary-container/50 font-label-sm text-label-sm text-primary-container flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">verified</span>
+                  VERIFIED
+                </span>
+</div>
+<h2 class="font-headline-sm text-headline-sm text-primary truncate">Qwen2.5-Coder-32B-Instruct</h2>
+<div class="flex flex-wrap gap-1.5">
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface">Q8_0</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface">GGUF</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface-variant">34.8 GB</span>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface-variant">APACHE-2.0</span>
+</div>
+</div>
+<div class="space-y-2.5 pt-2 border-t border-outline-variant/60">
+<div class="flex items-center justify-between font-label-sm text-label-sm">
+<span class="text-primary-container font-semibold">IMMORTAL</span>
+<span class="text-on-surface-variant">64 seeders / 8 leechers</span>
+</div>
+<div class="font-body-sm text-body-sm text-primary-container tracking-tight">[████████░░] 84%</div>
+<div class="font-body-sm text-body-sm text-outline truncate">btih:1e55a9c044d1...3390a12f</div>
+<div class="flex items-center gap-2 pt-1">
+<button class="px-3 py-1.5 rounded bg-primary-container text-on-primary font-label-sm text-label-sm font-semibold hover:bg-primary-fixed transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]">bolt</span>
+                  MAGNET
+                </button>
+<button class="flex-1 px-2.5 py-1.5 rounded bg-surface border border-outline-variant font-body-sm text-body-sm text-on-surface-variant hover:border-primary-container hover:text-primary-container transition-colors flex items-center justify-between truncate" onclick="copyCmd(this, 'ow download btih:1e55a9c044d13390a12f')">
+<span class="truncate">$ ow download ...1e55a9</span>
+<span class="material-symbols-outlined text-[14px] shrink-0 ml-1">content_copy</span>
+</button>
+</div>
+</div>
+</article>
+</div>
+</div>
+<!-- Right Rail: 4 columns -->
+<aside class="lg:col-span-4 space-y-space-lg">
+<!-- 1. Endangered - needs seeders -->
+<div class="rounded border border-error/40 bg-surface-container-lowest p-4 space-y-3">
+<div class="flex items-center justify-between border-b border-outline-variant pb-2.5">
+<div class="flex items-center gap-2">
+<span class="w-2 h-2 rounded-full bg-error animate-pulse"></span>
+<h3 class="font-label-lg text-label-lg text-error uppercase">Endangered — needs seeders</h3>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">4 critical</span>
+</div>
+<div class="space-y-2.5">
+<div class="p-2.5 rounded bg-surface border border-outline-variant flex items-center justify-between gap-2">
+<div class="min-w-0">
+<div class="font-body-md text-body-md text-primary truncate">Mistral-Large-2411-FP8</div>
+<div class="font-label-sm text-label-sm text-error">1 seeder · 122.4 GB</div>
+</div>
+<button class="px-2.5 py-1 rounded border border-error text-error hover:bg-error hover:text-on-error font-label-sm text-label-sm transition-colors shrink-0">SEED</button>
+</div>
+<div class="p-2.5 rounded bg-surface border border-outline-variant flex items-center justify-between gap-2">
+<div class="min-w-0">
+<div class="font-body-md text-body-md text-primary truncate">Dolma-v1.7-Clean-150B</div>
+<div class="font-label-sm text-label-sm text-error">2 seeders · 310.0 GB</div>
+</div>
+<button class="px-2.5 py-1 rounded border border-error text-error hover:bg-error hover:text-on-error font-label-sm text-label-sm transition-colors shrink-0">SEED</button>
+</div>
+<div class="p-2.5 rounded bg-surface border border-outline-variant flex items-center justify-between gap-2">
+<div class="min-w-0">
+<div class="font-body-md text-body-md text-primary truncate">Yi-1.5-34B-Chat-Q6_K</div>
+<div class="font-label-sm text-label-sm text-error">1 seeder · 28.1 GB</div>
+</div>
+<button class="px-2.5 py-1 rounded border border-error text-error hover:bg-error hover:text-on-error font-label-sm text-label-sm transition-colors shrink-0">SEED</button>
+</div>
+</div>
+</div>
+<!-- 2. Recently published -->
+<div class="rounded border border-outline-variant bg-surface-container-lowest p-4 space-y-3">
+<div class="flex items-center justify-between border-b border-outline-variant pb-2.5">
+<h3 class="font-label-lg text-label-lg text-primary uppercase">Recently published</h3>
+<span class="font-label-sm text-label-sm text-primary-container">Followed npubs</span>
+</div>
+<div class="space-y-3 font-body-sm text-body-sm">
+<div class="flex items-start justify-between gap-2 pb-2.5 border-b border-outline-variant/50">
+<div class="min-w-0">
+<div class="text-primary-container font-label-sm text-label-sm">npub1x8...92ca · 4m ago</div>
+<div class="text-on-surface truncate mt-0.5">Phi-4-14B-Q5_K_M.gguf</div>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface-variant shrink-0">10.1 GB</span>
+</div>
+<div class="flex items-start justify-between gap-2 pb-2.5 border-b border-outline-variant/50">
+<div class="min-w-0">
+<div class="text-primary-container font-label-sm text-label-sm">npub1m3...44ef · 19m ago</div>
+<div class="text-on-surface truncate mt-0.5">OpenR1-Math-220k-Parquet</div>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface-variant shrink-0">4.8 GB</span>
+</div>
+<div class="flex items-start justify-between gap-2">
+<div class="min-w-0">
+<div class="text-primary-container font-label-sm text-label-sm">npub1q7...11bd · 1h ago</div>
+<div class="text-on-surface truncate mt-0.5">Gemma-2-27B-it-abliterated</div>
+</div>
+<span class="px-1.5 py-0.5 rounded bg-surface-container-low border border-outline-variant font-label-sm text-label-sm text-on-surface-variant shrink-0">19.4 GB</span>
+</div>
+</div>
+</div>
+</aside>
+</section>
+<!-- BELOW MAIN GRID: Archive Index Table -->
+<section class="rounded border border-outline-variant bg-surface-container-lowest overflow-hidden">
+<div class="flex items-center justify-between px-4 py-3 border-b border-outline-variant bg-surface-container-low">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[18px] text-primary-container">list_alt</span>
+<h2 class="font-headline-sm text-headline-sm text-primary">Archive Index</h2>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">SHOWING 1–5 OF 1,596 VERIFIED SWARMS</span>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="border-b border-outline-variant bg-surface font-label-sm text-label-sm text-on-surface-variant uppercase">
+<th class="py-2.5 px-4">Name</th>
+<th class="py-2.5 px-3">Format</th>
+<th class="py-2.5 px-3">Size</th>
+<th class="py-2.5 px-3">License</th>
+<th class="py-2.5 px-3">Trust</th>
+<th class="py-2.5 px-3">Health</th>
+<th class="py-2.5 px-3">S / L</th>
+<th class="py-2.5 px-3">Infohash (btih)</th>
+<th class="py-2.5 px-4 text-right">Actions</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/60 font-body-sm text-body-sm">
+<tr class="hover:bg-surface-container-low transition-colors">
+<td class="py-2.5 px-4 text-primary font-medium">Llama-3.3-70B-Instruct</td>
+<td class="py-2.5 px-3 text-on-surface">GGUF (Q4_K_M)</td>
+<td class="py-2.5 px-3 text-on-surface-variant">42.5 GB</td>
+<td class="py-2.5 px-3 text-on-surface-variant">LLAMA-3.3</td>
+<td class="py-2.5 px-3 text-primary-container">VERIFIED</td>
+<td class="py-2.5 px-3 text-primary-container">IMMORTAL</td>
+<td class="py-2.5 px-3 text-on-surface">142 / 19</td>
+<td class="py-2.5 px-3 text-outline">9f84c2a1...e10a</td>
+<td class="py-2.5 px-4 text-right space-x-1.5">
+<button class="px-2 py-1 rounded bg-primary-container text-on-primary font-label-sm text-label-sm">MAGNET</button>
+<button class="px-2 py-1 rounded border border-outline-variant text-on-surface-variant hover:border-primary-container hover:text-primary-container font-label-sm text-label-sm" onclick="copyCmd(this, 'ow download btih:9f84c2a109e4b712e10a')">CLI</button>
+</td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors">
+<td class="py-2.5 px-4 text-primary font-medium">DeepSeek-R1-Distill-Qwen-32B</td>
+<td class="py-2.5 px-3 text-on-surface">SAFETENSORS</td>
+<td class="py-2.5 px-3 text-on-surface-variant">65.1 GB</td>
+<td class="py-2.5 px-3 text-on-surface-variant">MIT</td>
+<td class="py-2.5 px-3 text-primary-container">WEB-OF-TRUST</td>
+<td class="py-2.5 px-3 text-primary-container">IMMORTAL</td>
+<td class="py-2.5 px-3 text-on-surface">89 / 34</td>
+<td class="py-2.5 px-3 text-outline">4a11d8e7...f44b</td>
+<td class="py-2.5 px-4 text-right space-x-1.5">
+<button class="px-2 py-1 rounded bg-primary-container text-on-primary font-label-sm text-label-sm">MAGNET</button>
+<button class="px-2 py-1 rounded border border-outline-variant text-on-surface-variant hover:border-primary-container hover:text-primary-container font-label-sm text-label-sm" onclick="copyCmd(this, 'ow download btih:4a11d8e772c09031f44b')">CLI</button>
+</td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors">
+<td class="py-2.5 px-4 text-primary font-medium">FineWeb-Edu-100B-Sample</td>
+<td class="py-2.5 px-3 text-on-surface">PARQUET</td>
+<td class="py-2.5 px-3 text-on-surface-variant">214.0 GB</td>
+<td class="py-2.5 px-3 text-on-surface-variant">ODC-BY</td>
+<td class="py-2.5 px-3 text-secondary-container">CLAIMED</td>
+<td class="py-2.5 px-3 text-secondary-container">VULNERABLE</td>
+<td class="py-2.5 px-3 text-on-surface">7 / 12</td>
+<td class="py-2.5 px-3 text-outline">7c09b3f1...c88d</td>
+<td class="py-2.5 px-4 text-right space-x-1.5">
+<button class="px-2 py-1 rounded bg-primary-container text-on-primary font-label-sm text-label-sm">MAGNET</button>
+<button class="px-2 py-1 rounded border border-outline-variant text-on-surface-variant hover:border-primary-container hover:text-primary-container font-label-sm text-label-sm" onclick="copyCmd(this, 'ow download btih:7c09b3f118a25512c88d')">CLI</button>
+</td>
+</tr>
+<tr class="hover:bg-surface-container-low transition-colors">
+<td class="py-2.5 px-4 text-primary font-medium">Mistral-Large-2411-FP8</td>
+<td class="py-2.5 px-3 text-on-surface">SAFETENSORS</td>
+<td class="py-2.5 px-3 text-on-surface-variant">122.4 GB</td>
+<td class="py-2.5 px-3 text-on-surface-variant">MRL</td>
+<td class="py-2.5 px-3 text-primary-container">VERIFIED</td>
+<td class="py-2.5 px-3 text-error">ENDANGERED</td>
+<td class="py-2.5 px-3 text-error">1 / 6</td>
+<td class="py-2.5 px-3 text-outline">8d22e4b0...771a</td>
+<td class="py-2.5 px-4 text-right space-x-1.5">
+<button class="px-2 py-1 rounded bg-primary-container text-on-primary font-label-sm text-label-sm">MAGNET</button>
+<button class="px-2 py-1 rounded border border-outline-variant text-on-surface-variant hover:border-primary-container hover:text-primary-container font-label-sm text-label-sm" onclick="copyCmd(this, 'ow download btih:8d22e4b09912771a')">CLI</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+<script>
+    // Keyboard shortcut '/' to focus terminal search
+    document.addEventListener('keydown', (e) => {
+      if (e.key === '/' && document.activeElement.tagName !== 'INPUT') {
+        e.preventDefault();
+        document.getElementById('terminal-search').focus();
+      }
+    });
+
+    // Quick filter chip toggle
+    document.querySelectorAll('.filter-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        chip.classList.toggle('border-primary-container');
+        chip.classList.toggle('text-primary-container');
+        chip.classList.toggle('bg-primary-container/10');
+      });
+    });
+
+    // Copy CLI command feedback
+    function copyCmd(btn, cmd) {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(cmd).catch(() => {});
+      }
+      const original = btn.innerHTML;
+      btn.classList.add('border-primary-container', 'text-primary-container');
+      btn.innerHTML = '<span>COPIED</span><span class="material-symbols-outlined text-[14px]">check</span>';
+      setTimeout(() => {
+        btn.classList.remove('border-primary-container', 'text-primary-container');
+        btn.innerHTML = original;
+      }, 1200);
+    }
+  </script>
+</body></html>

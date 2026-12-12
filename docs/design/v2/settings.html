@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>OpenWeights — Settings</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-tertiary": "#28313b",
+            "on-secondary-container": "#694600",
+            "inverse-surface": "#e2e2e5",
+            "on-primary-fixed": "#00210b",
+            "on-primary-fixed-variant": "#005225",
+            "surface-bright": "#37393c",
+            "on-tertiary-fixed-variant": "#3f4852",
+            "surface": "#111416",
+            "surface-container": "#1e2022",
+            "on-secondary": "#432c00",
+            "surface-tint": "#00e473",
+            "inverse-on-surface": "#2e3133",
+            "on-tertiary-fixed": "#131c25",
+            "inverse-primary": "#006d34",
+            "outline": "#849584",
+            "background": "#111416",
+            "on-tertiary-container": "#5a636e",
+            "tertiary-fixed": "#dae3f0",
+            "outline-variant": "#3b4a3d",
+            "surface-container-low": "#1a1c1e",
+            "secondary-fixed": "#ffddaf",
+            "on-background": "#e2e2e5",
+            "surface-container-lowest": "#0c0e10",
+            "tertiary": "#fbfbff",
+            "surface-container-highest": "#333537",
+            "error": "#ffb4ab",
+            "surface-dim": "#111416",
+            "primary-fixed": "#63ff95",
+            "secondary-fixed-dim": "#ffba43",
+            "tertiary-fixed-dim": "#bec7d3",
+            "on-surface": "#e2e2e5",
+            "on-secondary-fixed-variant": "#614000",
+            "primary-container": "#39ff88",
+            "surface-container-high": "#282a2c",
+            "primary-fixed-dim": "#00e473",
+            "primary": "#f5fff2",
+            "secondary": "#ffd393",
+            "secondary-container": "#fdaf00",
+            "on-surface-variant": "#bacbb9",
+            "on-primary": "#003918",
+            "tertiary-container": "#d7e0ed",
+            "surface-variant": "#333537",
+            "on-primary-container": "#007236",
+            "on-secondary-fixed": "#281800",
+            "on-error": "#690005",
+            "on-error-container": "#ffdad6",
+            "error-container": "#93000a"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-md": "0.75rem",
+            "space-xs": "0.25rem",
+            "gutter": "0.75rem",
+            "margin": "1rem",
+            "space-sm": "0.5rem",
+            "space-lg": "1rem",
+            "space-xl": "1.5rem"
+          },
+          "fontFamily": {
+            "label-sm": ["JetBrains Mono"],
+            "headline-md": ["Space Grotesk"],
+            "headline-lg-mobile": ["Space Grotesk"],
+            "label-lg": ["JetBrains Mono"],
+            "body-sm": ["JetBrains Mono"],
+            "body-md": ["JetBrains Mono"],
+            "headline-sm": ["Space Grotesk"],
+            "headline-lg": ["Space Grotesk"],
+            "body-lg": ["JetBrains Mono"]
+          },
+          "fontSize": {
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.08em", "fontWeight": "500" }],
+            "headline-md": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "label-lg": ["12px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "600" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-md": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-lg": ["14px", { "lineHeight": "22px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .terminal-grid {
+      background-image:
+        linear-gradient(to right, rgba(59, 74, 61, 0.14) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(59, 74, 61, 0.14) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+    .scanlines {
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(255, 255, 255, 0.015) 0px,
+        rgba(255, 255, 255, 0.015) 1px,
+        transparent 1px,
+        transparent 3px
+      );
+    }
+    .glow-primary {
+      box-shadow: 0 0 10px rgba(57, 255, 136, 0.2);
+    }
+    .glow-primary-sm {
+      box-shadow: 0 0 6px rgba(57, 255, 136, 0.25);
+    }
+    html {
+      scroll-behavior: smooth;
+    }
+  </style>
+</head>
+<body class="bg-surface-container-lowest text-on-surface font-body-md text-body-md min-h-screen terminal-grid relative antialiased">
+<div class="pointer-events-none fixed inset-0 scanlines z-50"></div>
+<!-- Top Navigation Bar -->
+<header class="sticky top-0 z-40 w-full border-b border-outline-variant dark:border-outline-variant bg-surface-container-lowest dark:bg-surface-container-lowest">
+<div class="flex justify-between items-center w-full px-margin max-w-7xl mx-auto h-14">
+<div class="flex items-center gap-space-xl">
+<a class="flex items-center gap-space-sm" href="#">
+<span class="w-4 h-4 rounded-DEFAULT bg-primary-container glow-primary-sm inline-block"></span>
+<span class="font-headline-sm text-headline-sm text-primary dark:text-primary tracking-tight font-bold">OpenWeights</span>
+</a>
+<nav class="hidden md:flex items-center gap-space-lg">
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150 pb-1 border-b-2 border-transparent" href="#">Discover</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150 pb-1 border-b-2 border-transparent" href="#">Search</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150 pb-1 border-b-2 border-transparent" href="#">Swarm</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150 pb-1 border-b-2 border-transparent" href="#">Publish</a>
+<a class="text-primary-container dark:text-primary-container border-b-2 border-primary-container dark:border-primary-container pb-1 font-label-lg text-label-lg transition-colors duration-150" href="#">Settings</a>
+</nav>
+</div>
+<div class="flex items-center gap-space-md">
+<div class="flex items-center gap-space-xs px-space-sm py-space-xs rounded-lg bg-surface-container-low border border-outline-variant">
+<span class="w-2 h-2 rounded-full bg-primary-container glow-primary-sm"></span>
+<span class="font-label-sm text-label-sm text-on-surface">3/3 relays</span>
+</div>
+<div class="flex items-center gap-space-xs px-space-sm py-space-xs rounded-lg bg-surface-container-low border border-outline-variant">
+<img alt="npub avatar" class="w-5 h-5 rounded-DEFAULT object-cover border border-outline-variant" data-alt="A minimalist cyberpunk hacker avatar featuring a glowing neon green geometric terminal sigil on a pitch-black background, crisp vector lines, high contrast dark mode aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuDyuGRe1VD0zzGJmQuQtFCBXpyf5Pdt-NaRrJwxQrWqhUh4Jof8vXYWB8u5mWyJNAEvVTLinzaHJZsIWkbRNw5pLWSxXC_6kTDypaZFRQyefqRxZTFN5Cvee0WCaHNITE5ltAS4BsQJ6zC8l2V54PUvssqhOqZu9dNu9DkXOruJIYALbKaGQr-l3rPbDxXK7we8VDNHNXOnmGVIN5LZTOrwZuZUAusS-VuFy2wP7bwal7FfH9lhGVdNRMAtk6mALA"/>
+<span class="font-label-sm text-label-sm text-on-surface-variant">npub1...8x4q</span>
+</div>
+</div>
+</div>
+</header>
+<!-- Main Content -->
+<main class="max-w-7xl mx-auto px-margin py-space-xl relative z-10">
+<!-- Page Header -->
+<div class="mb-space-xl pb-space-md border-b border-outline-variant flex items-end justify-between">
+<div>
+<div class="font-label-sm text-label-sm text-primary-container mb-space-xs">// NODE CONFIGURATION &amp; IDENTITY</div>
+<h1 class="font-headline-md text-headline-md text-primary">Settings</h1>
+</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant">
+        CLIENT: <span class="text-on-surface">v0.9.4-nostr</span> · NIP-07: <span class="text-primary-container">ACTIVE</span>
+</div>
+</div>
+<!-- Two-Column Settings Layout -->
+<div class="grid grid-cols-12 gap-gutter items-start">
+<!-- Left Section Navigation (Sticky Sidebar) -->
+<aside class="col-span-12 md:col-span-3 sticky top-20 bg-surface-container-low border border-outline-variant rounded-lg p-space-sm">
+<div class="px-space-sm py-space-xs font-label-sm text-label-sm text-on-surface-variant border-b border-outline-variant mb-space-xs">
+          SECTIONS
+        </div>
+<nav class="flex flex-col gap-space-xs" id="settings-sidebar">
+<a class="sidebar-link flex items-center justify-between px-space-sm py-space-sm rounded-DEFAULT bg-surface-container border-l-2 border-primary-container text-primary-container font-label-lg text-label-lg transition-colors duration-150" data-section="relays" href="#relays">
+<span>Relays</span>
+<span class="font-label-sm text-label-sm">03</span>
+</a>
+<a class="sidebar-link flex items-center justify-between px-space-sm py-space-sm rounded-DEFAULT border-l-2 border-transparent text-on-surface-variant hover:text-primary-container hover:bg-surface-container font-label-lg text-label-lg transition-colors duration-150" data-section="keys" href="#keys">
+<span>Keys</span>
+<span class="font-label-sm text-label-sm">NIP-07</span>
+</a>
+<a class="sidebar-link flex items-center justify-between px-space-sm py-space-sm rounded-DEFAULT border-l-2 border-transparent text-on-surface-variant hover:text-primary-container hover:bg-surface-container font-label-lg text-label-lg transition-colors duration-150" data-section="wot" href="#wot">
+<span>Web-of-Trust</span>
+<span class="font-label-sm text-label-sm">04</span>
+</a>
+<a class="sidebar-link flex items-center justify-between px-space-sm py-space-sm rounded-DEFAULT border-l-2 border-transparent text-on-surface-variant hover:text-primary-container hover:bg-surface-container font-label-lg text-label-lg transition-colors duration-150" data-section="mute" href="#mute">
+<span>Mute list</span>
+<span class="font-label-sm text-label-sm">02</span>
+</a>
+<a class="sidebar-link flex items-center justify-between px-space-sm py-space-sm rounded-DEFAULT border-l-2 border-transparent text-on-surface-variant hover:text-primary-container hover:bg-surface-container font-label-lg text-label-lg transition-colors duration-150" data-section="cache" href="#cache">
+<span>Cache</span>
+<span class="font-label-sm text-label-sm">142.8M</span>
+</a>
+<a class="sidebar-link flex items-center justify-between px-space-sm py-space-sm rounded-DEFAULT border-l-2 border-transparent text-on-surface-variant hover:text-primary-container hover:bg-surface-container font-label-lg text-label-lg transition-colors duration-150" data-section="network" href="#network">
+<span>Network/Privacy</span>
+<span class="font-label-sm text-label-sm">DHT</span>
+</a>
+</nav>
+</aside>
+<!-- Right Main Content Area -->
+<div class="col-span-12 md:col-span-9 space-y-space-xl">
+<!-- 1. Relays Section -->
+<section class="bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden scroll-mt-20" id="relays">
+<div class="px-space-lg py-space-md border-b border-outline-variant bg-surface-container flex items-center justify-between">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-primary">Relays</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Nostr relay pool for kind:2003 model announcements and swarm metadata.</p>
+</div>
+<span class="px-space-sm py-space-xs rounded-DEFAULT bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-primary-container">3 CONNECTED</span>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="border-b border-outline-variant bg-surface-container-lowest font-label-sm text-label-sm text-on-surface-variant">
+<th class="py-space-sm px-space-lg">RELAY URL</th>
+<th class="py-space-sm px-space-md">STATUS</th>
+<th class="py-space-sm px-space-md text-center">READ</th>
+<th class="py-space-sm px-space-md text-center">WRITE</th>
+<th class="py-space-sm px-space-lg text-right">REMOVE</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant font-body-sm text-body-sm" id="relay-table-body">
+<tr class="hover:bg-surface-container transition-colors duration-150">
+<td class="py-space-md px-space-lg text-on-surface">wss://relay.openweights.org</td>
+<td class="py-space-md px-space-md">
+<span class="inline-flex items-center gap-space-xs text-primary-container">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+                      connected · 24ms
+                    </span>
+</td>
+<td class="py-space-md px-space-md text-center">
+<button class="px-space-sm py-space-xs rounded-DEFAULT bg-primary-container text-on-primary-fixed font-label-sm text-label-sm" data-active="true" onclick="toggleRelayFlag(this)" type="button">ON</button>
+</td>
+<td class="py-space-md px-space-md text-center">
+<button class="px-space-sm py-space-xs rounded-DEFAULT bg-primary-container text-on-primary-fixed font-label-sm text-label-sm" data-active="true" onclick="toggleRelayFlag(this)" type="button">ON</button>
+</td>
+<td class="py-space-md px-space-lg text-right">
+<button class="text-on-surface-variant hover:text-error font-label-sm text-label-sm transition-colors" onclick="removeRow(this)" type="button">REMOVE</button>
+</td>
+</tr>
+<tr class="hover:bg-surface-container transition-colors duration-150">
+<td class="py-space-md px-space-lg text-on-surface">wss://nos.lol</td>
+<td class="py-space-md px-space-md">
+<span class="inline-flex items-center gap-space-xs text-primary-container">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+                      connected · 41ms
+                    </span>
+</td>
+<td class="py-space-md px-space-md text-center">
+<button class="px-space-sm py-space-xs rounded-DEFAULT bg-primary-container text-on-primary-fixed font-label-sm text-label-sm" data-active="true" onclick="toggleRelayFlag(this)" type="button">ON</button>
+</td>
+<td class="py-space-md px-space-md text-center">
+<button class="px-space-sm py-space-xs rounded-DEFAULT bg-surface-container-lowest border border-outline-variant text-on-surface-variant font-label-sm text-label-sm" data-active="false" onclick="toggleRelayFlag(this)" type="button">OFF</button>
+</td>
+<td class="py-space-md px-space-lg text-right">
+<button class="text-on-surface-variant hover:text-error font-label-sm text-label-sm transition-colors" onclick="removeRow(this)" type="button">REMOVE</button>
+</td>
+</tr>
+<tr class="hover:bg-surface-container transition-colors duration-150">
+<td class="py-space-md px-space-lg text-on-surface">wss://relay.damus.io</td>
+<td class="py-space-md px-space-md">
+<span class="inline-flex items-center gap-space-xs text-primary-container">
+<span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+                      connected · 88ms
+                    </span>
+</td>
+<td class="py-space-md px-space-md text-center">
+<button class="px-space-sm py-space-xs rounded-DEFAULT bg-primary-container text-on-primary-fixed font-label-sm text-label-sm" data-active="true" onclick="toggleRelayFlag(this)" type="button">ON</button>
+</td>
+<td class="py-space-md px-space-md text-center">
+<button class="px-space-sm py-space-xs rounded-DEFAULT bg-primary-container text-on-primary-fixed font-label-sm text-label-sm" data-active="true" onclick="toggleRelayFlag(this)" type="button">ON</button>
+</td>
+<td class="py-space-md px-space-lg text-right">
+<button class="text-on-surface-variant hover:text-error font-label-sm text-label-sm transition-colors" onclick="removeRow(this)" type="button">REMOVE</button>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="p-space-lg border-t border-outline-variant bg-surface-container-lowest flex flex-col sm:flex-row gap-space-sm">
+<input class="flex-1 bg-surface-container-low border border-outline-variant rounded-lg px-space-md py-space-sm font-body-sm text-body-sm text-on-surface placeholder-on-surface-variant focus:border-primary-container focus:ring-0" id="new-relay-input" placeholder="wss://relay.example.com" type="text"/>
+<button class="px-space-lg py-space-sm rounded-lg bg-primary-container text-on-primary-fixed font-label-lg text-label-lg glow-primary hover:opacity-90 transition-opacity" onclick="addRelay()" type="button">+ ADD RELAY</button>
+</div>
+</section>
+<!-- 2. Keys Section -->
+<section class="bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden scroll-mt-20" id="keys">
+<div class="px-space-lg py-space-md border-b border-outline-variant bg-surface-container flex items-center justify-between">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-primary">Keys</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Cryptographic identity for signing model manifests and Web-of-Trust attestations.</p>
+</div>
+<span class="px-space-sm py-space-xs rounded-DEFAULT bg-surface-container-lowest border border-primary-container font-label-sm text-label-sm text-primary-container">NIP-07 DETECTED</span>
+</div>
+<div class="p-space-lg space-y-space-lg">
+<div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant mb-space-xs">ACTIVE PUBLIC KEY (NPUB)</label>
+<div class="flex items-center gap-space-sm">
+<div class="flex-1 bg-surface-container-lowest border border-outline-variant rounded-lg px-space-md py-space-sm font-body-sm text-body-sm text-on-surface truncate" id="active-npub">
+                  npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqs8x4q9z
+                </div>
+<button class="px-space-md py-space-sm rounded-lg bg-surface-container border border-outline-variant text-on-surface hover:border-primary-container hover:text-primary-container font-label-lg text-label-lg transition-colors" onclick="copyNpub(this)" type="button">COPY</button>
+</div>
+</div>
+<div class="pt-space-md border-t border-outline-variant space-y-space-sm">
+<div class="p-space-md rounded-lg bg-surface-container-lowest border border-secondary-container flex items-start gap-space-sm">
+<span class="material-symbols-outlined text-secondary-container text-base mt-0.5" data-icon="warning">warning</span>
+<p class="font-body-sm text-body-sm text-secondary">
+                  nsec never leaves your client; prefer NIP-07 hardware/browser signer.
+                </p>
+</div>
+<label class="block font-label-sm text-label-sm text-on-surface-variant">IMPORT PRIVATE KEY (NSEC)</label>
+<div class="flex flex-col sm:flex-row gap-space-sm">
+<input class="flex-1 bg-surface-container-lowest border border-outline-variant rounded-lg px-space-md py-space-sm font-body-sm text-body-sm text-on-surface placeholder-on-surface-variant focus:border-primary-container focus:ring-0" placeholder="nsec1..." type="password"/>
+<button class="px-space-lg py-space-sm rounded-lg bg-surface-container border border-outline-variant text-on-surface hover:border-primary-container hover:text-primary-container font-label-lg text-label-lg transition-colors" type="button">IMPORT NSEC</button>
+</div>
+</div>
+</div>
+</section>
+<!-- 3. Web-of-Trust Section -->
+<section class="bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden scroll-mt-20" id="wot">
+<div class="px-space-lg py-space-md border-b border-outline-variant bg-surface-container flex items-center justify-between">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-primary">Web-of-Trust</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Followed pubkeys whose model hashes and swarm seeds are prioritized in discovery.</p>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">4 FOLLOWED</span>
+</div>
+<div class="divide-y divide-outline-variant">
+<div class="px-space-lg py-space-md flex items-center justify-between hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-md min-w-0">
+<span class="font-body-sm text-body-sm text-on-surface truncate">npub1scraper9x2k...7m4p</span>
+<span class="px-space-sm py-space-xs rounded-DEFAULT bg-surface-container-lowest border border-primary-container font-label-sm text-label-sm text-primary-container">TRUSTED SCRAPER</span>
+</div>
+<button class="font-label-sm text-label-sm text-on-surface-variant hover:text-error" onclick="removeRow(this)" type="button">UNFOLLOW</button>
+</div>
+<div class="px-space-lg py-space-md flex items-center justify-between hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-md min-w-0">
+<span class="font-body-sm text-body-sm text-on-surface truncate">npub1mlresearch8v...2k9a</span>
+<span class="px-space-sm py-space-xs rounded-DEFAULT bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-on-surface-variant">VERIFIED</span>
+</div>
+<button class="font-label-sm text-label-sm text-on-surface-variant hover:text-error" onclick="removeRow(this)" type="button">UNFOLLOW</button>
+</div>
+<div class="px-space-lg py-space-md flex items-center justify-between hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-md min-w-0">
+<span class="font-body-sm text-body-sm text-on-surface truncate">npub1quantlab44q...9p1w</span>
+</div>
+<button class="font-label-sm text-label-sm text-on-surface-variant hover:text-error" onclick="removeRow(this)" type="button">UNFOLLOW</button>
+</div>
+</div>
+<div class="p-space-lg border-t border-outline-variant bg-surface-container-lowest flex flex-col sm:flex-row gap-space-sm">
+<input class="flex-1 bg-surface-container-low border border-outline-variant rounded-lg px-space-md py-space-sm font-body-sm text-body-sm text-on-surface placeholder-on-surface-variant focus:border-primary-container focus:ring-0" placeholder="npub1..." type="text"/>
+<button class="px-space-lg py-space-sm rounded-lg bg-primary-container text-on-primary-fixed font-label-lg text-label-lg hover:opacity-90 transition-opacity" type="button">FOLLOW</button>
+</div>
+</section>
+<!-- 4. Mute List Section -->
+<section class="bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden scroll-mt-20" id="mute">
+<div class="px-space-lg py-space-md border-b border-outline-variant bg-surface-container flex items-center justify-between">
+<div>
+<h2 class="font-headline-sm text-headline-sm text-primary">Mute list</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Filtered pubkeys and keywords excluded from local search results.</p>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">2 MUTED</span>
+</div>
+<div class="divide-y divide-outline-variant">
+<div class="px-space-lg py-space-md flex items-center justify-between hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-sm">
+<span class="px-space-xs py-0.5 rounded-DEFAULT bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-on-surface-variant">NPUB</span>
+<span class="font-body-sm text-body-sm text-on-surface">npub1spammer00x...99zz</span>
+</div>
+<button class="font-label-sm text-label-sm text-on-surface-variant hover:text-primary-container" onclick="removeRow(this)" type="button">UNMUTE</button>
+</div>
+<div class="px-space-lg py-space-md flex items-center justify-between hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-sm">
+<span class="px-space-xs py-0.5 rounded-DEFAULT bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-on-surface-variant">KEYWORD</span>
+<span class="font-body-sm text-body-sm text-on-surface">airdrop-claim</span>
+</div>
+<button class="font-label-sm text-label-sm text-on-surface-variant hover:text-primary-container" onclick="removeRow(this)" type="button">UNMUTE</button>
+</div>
+</div>
+</section>
+<!-- 5. Cache Section -->
+<section class="bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden scroll-mt-20" id="cache">
+<div class="px-space-lg py-space-md border-b border-outline-variant bg-surface-container">
+<h2 class="font-headline-sm text-headline-sm text-primary">Cache</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Local IndexedDB store for verified Nostr events and torrent magnet metadata.</p>
+</div>
+<div class="p-space-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-space-lg">
+<div class="grid grid-cols-2 gap-space-xl">
+<div>
+<div class="font-label-sm text-label-sm text-on-surface-variant mb-space-xs">SIZE USED</div>
+<div class="font-headline-md text-headline-md text-primary-container" id="cache-size">142.8 MB</div>
+</div>
+<div>
+<div class="font-label-sm text-label-sm text-on-surface-variant mb-space-xs">EVENTS CACHED</div>
+<div class="font-headline-md text-headline-md text-on-surface" id="cache-events">1,842 <span class="font-body-sm text-body-sm text-on-surface-variant">kind:2003</span></div>
+</div>
+</div>
+<button class="px-space-lg py-space-sm rounded-lg bg-surface-container-lowest border border-error text-error hover:bg-error-container hover:text-on-error-container font-label-lg text-label-lg transition-colors" onclick="clearCache(this)" type="button">CLEAR CACHE</button>
+</div>
+</section>
+<!-- 6. Network/Privacy Section -->
+<section class="bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden scroll-mt-20" id="network">
+<div class="px-space-lg py-space-md border-b border-outline-variant bg-surface-container">
+<h2 class="font-headline-sm text-headline-sm text-primary">Network/Privacy</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Peer discovery transport and onion routing preferences.</p>
+</div>
+<div class="p-space-lg space-y-space-md">
+<div class="flex items-center justify-between p-space-md rounded-lg bg-surface-container-lowest border border-outline-variant">
+<div>
+<div class="font-label-lg text-label-lg text-on-surface">DEFAULT TRACKERS</div>
+<div class="font-body-sm text-body-sm text-on-surface-variant">Include public WebSocket/UDP trackers in generated magnet links.</div>
+</div>
+<button class="px-space-md py-space-xs rounded-DEFAULT bg-primary-container text-on-primary-fixed font-label-sm text-label-sm" data-active="true" onclick="toggleRelayFlag(this)" type="button">ON</button>
+</div>
+<div class="p-space-md rounded-lg bg-surface-container-lowest border border-outline-variant flex items-center justify-between">
+<div class="flex items-center gap-space-sm">
+<span class="w-2 h-2 rounded-full bg-primary-container"></span>
+<span class="font-body-sm text-body-sm text-on-surface">BitTorrent DHT active for peer discovery</span>
+</div>
+<span class="font-label-sm text-label-sm text-primary-container">BEP-05</span>
+</div>
+<div class="p-space-md rounded-lg bg-surface-container-lowest border border-outline-variant flex items-center justify-between">
+<div class="font-body-sm text-body-sm text-on-surface-variant">
+                Tor / <code class="text-on-surface">.onion</code> relay hint: <code class="text-primary-container">ws://...onion</code> supported via SOCKS5
+              </div>
+<span class="font-label-sm text-label-sm text-on-surface-variant">SOCKS5 :9050</span>
+</div>
+</div>
+</section>
+</div>
+</div>
+</main>
+<script>
+    function toggleRelayFlag(btn) {
+      const isActive = btn.getAttribute('data-active') === 'true';
+      if (isActive) {
+        btn.setAttribute('data-active', 'false');
+        btn.textContent = 'OFF';
+        btn.className = 'px-space-sm py-space-xs rounded-DEFAULT bg-surface-container-lowest border border-outline-variant text-on-surface-variant font-label-sm text-label-sm';
+      } else {
+        btn.setAttribute('data-active', 'true');
+        btn.textContent = 'ON';
+        btn.className = 'px-space-sm py-space-xs rounded-DEFAULT bg-primary-container text-on-primary-fixed font-label-sm text-label-sm';
+      }
+    }
+
+    function removeRow(btn) {
+      const row = btn.closest('tr') || btn.closest('div.flex');
+      if (row) row.remove();
+    }
+
+    function addRelay() {
+      const input = document.getElementById('new-relay-input');
+      const url = input.value.trim();
+      if (!url) return;
+      const tbody = document.getElementById('relay-table-body');
+      const tr = document.createElement('tr');
+      tr.className = 'hover:bg-surface-container transition-colors duration-150';
+      tr.innerHTML = `
+        <td class="py-space-md px-space-lg text-on-surface">${url}</td>
+        <td class="py-space-md px-space-md">
+          <span class="inline-flex items-center gap-space-xs text-primary-container">
+            <span class="w-1.5 h-1.5 rounded-full bg-primary-container"></span>
+            connected · 32ms
+          </span>
+        </td>
+        <td class="py-space-md px-space-md text-center">
+          <button type="button" onclick="toggleRelayFlag(this)" data-active="true" class="px-space-sm py-space-xs rounded-DEFAULT bg-primary-container text-on-primary-fixed font-label-sm text-label-sm">ON</button>
+        </td>
+        <td class="py-space-md px-space-md text-center">
+          <button type="button" onclick="toggleRelayFlag(this)" data-active="true" class="px-space-sm py-space-xs rounded-DEFAULT bg-primary-container text-on-primary-fixed font-label-sm text-label-sm">ON</button>
+        </td>
+        <td class="py-space-md px-space-lg text-right">
+          <button type="button" onclick="removeRow(this)" class="text-on-surface-variant hover:text-error font-label-sm text-label-sm transition-colors">REMOVE</button>
+        </td>
+      `;
+      tbody.appendChild(tr);
+      input.value = '';
+    }
+
+    function copyNpub(btn) {
+      const npub = document.getElementById('active-npub').textContent.trim();
+      navigator.clipboard?.writeText(npub);
+      const original = btn.textContent;
+      btn.textContent = 'COPIED';
+      btn.classList.add('border-primary-container', 'text-primary-container');
+      setTimeout(() => {
+        btn.textContent = original;
+        btn.classList.remove('border-primary-container', 'text-primary-container');
+      }, 1200);
+    }
+
+    function clearCache(btn) {
+      document.getElementById('cache-size').textContent = '0.0 MB';
+      document.getElementById('cache-events').innerHTML = '0 <span class="font-body-sm text-body-sm text-on-surface-variant">kind:2003</span>';
+      btn.textContent = 'CLEARED';
+      setTimeout(() => { btn.textContent = 'CLEAR CACHE'; }, 1500);
+    }
+
+    // Sidebar active state on click
+    document.querySelectorAll('.sidebar-link').forEach(link => {
+      link.addEventListener('click', () => {
+        document.querySelectorAll('.sidebar-link').forEach(l => {
+          l.classList.remove('bg-surface-container', 'border-primary-container', 'text-primary-container');
+          l.classList.add('border-transparent', 'text-on-surface-variant');
+        });
+        link.classList.add('bg-surface-container', 'border-primary-container', 'text-primary-container');
+        link.classList.remove('border-transparent', 'text-on-surface-variant');
+      });
+    });
+  </script>
+</body></html>

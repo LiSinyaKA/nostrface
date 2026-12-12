@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>OpenWeights — meta-llama/Llama-3.1-8B-Instruct</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      theme: {
+        extend: {
+          "colors": {
+            "primary": "#0d1512",
+            "primary-container": "#0a8f4a",
+            "on-primary": "#ffffff",
+            "secondary": "#b86e00",
+            "secondary-container": "#b86e00",
+            "tertiary": "#0b7fa6",
+            "tertiary-fixed": "#0b7fa6",
+            "surface": "#ffffff",
+            "surface-container-lowest": "#f6f7f4",
+            "surface-container-low": "#ffffff",
+            "surface-container": "#eef1ec",
+            "surface-container-high": "#e4e9e2",
+            "on-surface": "#0d1512",
+            "on-surface-variant": "#5b6b63",
+            "outline": "#8fa096",
+            "outline-variant": "#d9e0da",
+            "error": "#d0263a"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.25rem",
+            "xl": "0.25rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-md": "0.75rem",
+            "space-xs": "0.25rem",
+            "space-lg": "1rem",
+            "margin": "1rem",
+            "space-xl": "1.5rem",
+            "space-sm": "0.5rem",
+            "gutter": "0.75rem"
+          },
+          "fontFamily": {
+            "headline-sm": ["Space Grotesk", "sans-serif"],
+            "body-md": ["JetBrains Mono", "monospace"],
+            "label-lg": ["JetBrains Mono", "monospace"],
+            "body-sm": ["JetBrains Mono", "monospace"],
+            "body-lg": ["JetBrains Mono", "monospace"],
+            "headline-md": ["Space Grotesk", "sans-serif"],
+            "headline-lg-mobile": ["Space Grotesk", "sans-serif"],
+            "headline-lg": ["Space Grotesk", "sans-serif"],
+            "label-sm": ["JetBrains Mono", "monospace"]
+          },
+          "fontSize": {
+            "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "700" }],
+            "body-md": ["13px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-lg": ["12px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "600" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "body-lg": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "headline-md": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+            "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.08em", "fontWeight": "500" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .bg-terminal-grid {
+      background-color: #f6f7f4;
+      background-image:
+        linear-gradient(to right, rgba(13, 21, 18, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(13, 21, 18, 0.045) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+  </style>
+</head>
+<body class="bg-[#f6f7f4] text-[#0d1512] font-body-md text-body-md antialiased min-h-screen bg-terminal-grid selection:bg-[#0a8f4a] selection:text-white">
+<!-- TopNavBar -->
+<header class="sticky top-0 z-40 w-full bg-white border-b border-[#d9e0da]">
+<div class="flex justify-between items-center w-full px-margin max-w-7xl mx-auto h-14">
+<!-- Brand + Nav -->
+<div class="flex items-center gap-8">
+<a class="flex items-center gap-2.5 group" href="#">
+<span class="w-6 h-6 rounded bg-[#0a8f4a] text-white flex items-center justify-center font-label-lg text-label-lg font-bold">OW</span>
+<span class="font-headline-sm text-headline-sm text-[#0d1512] tracking-tight font-bold">OpenWeights</span>
+</a>
+<nav class="hidden md:flex items-center gap-6">
+<a class="text-[#0a8f4a] border-b-2 border-[#0a8f4a] pb-1 font-label-lg text-label-lg uppercase tracking-wider transition-colors duration-150" href="#">Discover</a>
+<a class="text-[#5b6b63] font-label-lg text-label-lg uppercase tracking-wider hover:text-[#0a8f4a] pb-1 border-b-2 border-transparent hover:border-[#0a8f4a] transition-colors duration-150" href="#">Search</a>
+<a class="text-[#5b6b63] font-label-lg text-label-lg uppercase tracking-wider hover:text-[#0a8f4a] pb-1 border-b-2 border-transparent hover:border-[#0a8f4a] transition-colors duration-150" href="#">Swarm</a>
+<a class="text-[#5b6b63] font-label-lg text-label-lg uppercase tracking-wider hover:text-[#0a8f4a] pb-1 border-b-2 border-transparent hover:border-[#0a8f4a] transition-colors duration-150" href="#">Publish</a>
+<a class="text-[#5b6b63] font-label-lg text-label-lg uppercase tracking-wider hover:text-[#0a8f4a] pb-1 border-b-2 border-transparent hover:border-[#0a8f4a] transition-colors duration-150" href="#">Settings</a>
+</nav>
+</div>
+<!-- Trailing Status, Profile & Theme Toggle -->
+<div class="flex items-center gap-2.5">
+<div class="flex items-center gap-2 px-2.5 py-1 rounded bg-[#f6f7f4] border border-[#d9e0da]">
+<span class="w-2 h-2 rounded-full bg-[#0a8f4a]"></span>
+<span class="font-label-sm text-label-sm text-[#0a8f4a]">3/3 relays</span>
+</div>
+<button class="flex items-center gap-2 px-2.5 py-1 rounded bg-[#f6f7f4] border border-[#d9e0da] hover:border-[#0a8f4a] transition-colors duration-150">
+<span aria-label="npub avatar" class="w-5 h-5 rounded bg-[#eef1ec] border border-[#d9e0da] flex items-center justify-center text-[#0a8f4a] font-label-sm text-label-sm">np</span>
+<span class="font-label-sm text-label-sm text-[#0d1512] hidden sm:inline">npub1q8x...7v9k</span>
+</button>
+<button aria-label="Toggle theme" class="p-1.5 rounded bg-[#f6f7f4] border border-[#d9e0da] text-[#5b6b63] hover:text-[#0d1512] hover:border-[#0a8f4a] transition-colors duration-150" title="Switch theme">
+<span class="material-symbols-outlined text-[16px] block" data-icon="dark_mode">dark_mode</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main Content -->
+<main class="max-w-7xl mx-auto px-margin py-6 space-y-6 relative z-10">
+<!-- 1. Header Section -->
+<section class="bg-white border border-[#d9e0da] rounded p-5 space-y-4">
+<!-- Breadcrumbs -->
+<div class="flex items-center justify-between flex-wrap gap-2">
+<nav class="flex items-center gap-1.5 font-label-sm text-label-sm text-[#5b6b63]">
+<a class="hover:text-[#0a8f4a] transition-colors" href="#">Discover</a>
+<span>/</span>
+<a class="hover:text-[#0a8f4a] transition-colors" href="#">Models</a>
+<span>/</span>
+<a class="hover:text-[#0a8f4a] transition-colors" href="#">meta-llama</a>
+<span>/</span>
+<span class="text-[#0d1512] font-semibold">Llama-3.1-8B-Instruct</span>
+</nav>
+<span class="font-label-sm text-label-sm text-[#5b6b63] uppercase tracking-wider">NOSTR KIND 2003 • EVENT 9f8a...3c1d</span>
+</div>
+<!-- Title + Badges -->
+<div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+<div class="space-y-2">
+<div class="flex flex-wrap items-center gap-2.5">
+<h1 class="font-headline-lg text-headline-lg text-[#0d1512] tracking-tight">meta-llama/Llama-3.1-8B-Instruct</h1>
+<span class="px-2 py-0.5 rounded bg-[#eef1ec] border border-[#d9e0da] font-label-sm text-label-sm text-[#0d1512] uppercase tracking-wider">MODEL</span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0a8f4a]/10 border border-[#0a8f4a]/40 font-label-sm text-label-sm text-[#0a8f4a]">
+<span class="material-symbols-outlined text-[14px]" data-icon="verified">verified</span>
+              Verified Publisher
+            </span>
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0b7fa6]/10 border border-[#0b7fa6]/40 font-label-sm text-label-sm text-[#0b7fa6]">
+<span class="material-symbols-outlined text-[14px]" data-icon="shield">shield</span>
+              Web-of-Trust
+            </span>
+</div>
+<!-- Publisher npub -->
+<div class="flex items-center gap-2 font-body-sm text-body-sm text-[#5b6b63]">
+<span>Publisher:</span>
+<code class="text-[#0d1512] bg-[#eef1ec] px-1.5 py-0.5 rounded border border-[#d9e0da]">npub1x9k8m2p7v4n6q3r5t8w0y2z4a6c8e0g2j4m2q</code>
+<span class="text-[#0a8f4a] font-medium">• WoT: Trusted (14 hops)</span>
+</div>
+</div>
+</div>
+<!-- Metadata Chips -->
+<div class="flex flex-wrap items-center gap-2 pt-1">
+<span class="px-2.5 py-1 rounded bg-[#f6f7f4] border border-[#d9e0da] font-label-sm text-label-sm text-[#5b6b63]">license: <span class="text-[#0d1512] font-semibold">apache-2.0</span></span>
+<span class="px-2.5 py-1 rounded bg-[#f6f7f4] border border-[#d9e0da] font-label-sm text-label-sm text-[#5b6b63]">arch: <span class="text-[#0d1512] font-semibold">llama</span></span>
+<span class="px-2.5 py-1 rounded bg-[#f6f7f4] border border-[#d9e0da] font-label-sm text-label-sm text-[#5b6b63]">quant: <span class="text-[#0a8f4a] font-semibold">Q4_K_M</span></span>
+<span class="px-2.5 py-1 rounded bg-[#f6f7f4] border border-[#d9e0da] font-label-sm text-label-sm text-[#5b6b63]">params: <span class="text-[#0d1512] font-semibold">8B</span></span>
+<span class="px-2.5 py-1 rounded bg-[#f6f7f4] border border-[#d9e0da] font-label-sm text-label-sm text-[#5b6b63]">size: <span class="text-[#0d1512] font-semibold">4.9 GB</span></span>
+<a class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#f6f7f4] border border-[#d9e0da] hover:border-[#0a8f4a] font-label-sm text-label-sm text-[#5b6b63] hover:text-[#0a8f4a] transition-colors" href="#">
+          revision: <span class="text-[#0b7fa6] font-semibold">5206a32</span>
+<span class="material-symbols-outlined text-[13px]" data-icon="open_in_new">open_in_new</span>
+</a>
+</div>
+</section>
+<!-- 2. Big Action Panel -->
+<section class="bg-white border border-[#d9e0da] rounded p-4 flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-4">
+<!-- CLI Command Bar -->
+<div class="flex-1 flex items-center justify-between bg-[#eef1ec] border border-[#d9e0da] rounded px-3.5 py-2.5 gap-3">
+<div class="flex items-center gap-2.5 overflow-x-auto">
+<span class="text-[#0a8f4a] font-body-md text-body-md font-bold select-none">$</span>
+<code class="font-body-md text-body-md text-[#0d1512] whitespace-nowrap" id="cli-cmd">ow download meta-llama/Llama-3.1-8B-Instruct --revision 5206a32 --seed</code>
+</div>
+<button class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-white border border-[#d9e0da] hover:border-[#0a8f4a] text-[#5b6b63] hover:text-[#0a8f4a] font-label-sm text-label-sm uppercase tracking-wider transition-colors" onclick="copyText('cli-cmd', this)">
+<span class="material-symbols-outlined text-[14px]" data-icon="content_copy">content_copy</span>
+<span>COPY</span>
+</button>
+</div>
+<!-- Action Buttons -->
+<div class="flex items-center gap-2.5 shrink-0">
+<button class="inline-flex items-center gap-2 px-4 py-2.5 rounded bg-[#0a8f4a] text-white font-label-lg text-label-lg uppercase tracking-wider font-bold hover:bg-[#087a3e] transition-colors">
+<span class="material-symbols-outlined text-[18px]" data-icon="link">link</span>
+<span>MAGNET</span>
+</button>
+<button class="inline-flex items-center gap-2 px-4 py-2.5 rounded bg-white border border-[#d9e0da] hover:border-[#0a8f4a] text-[#0d1512] hover:text-[#0a8f4a] font-label-lg text-label-lg uppercase tracking-wider transition-colors">
+<span class="material-symbols-outlined text-[18px]" data-icon="upload">upload</span>
+<span>SEED</span>
+</button>
+<button class="inline-flex items-center gap-2 px-4 py-2.5 rounded bg-white border border-[#d9e0da] hover:border-[#b86e00] text-[#0d1512] hover:text-[#b86e00] font-label-lg text-label-lg uppercase tracking-wider transition-colors">
+<span class="material-symbols-outlined text-[18px]" data-icon="bolt">bolt</span>
+<span>ZAP</span>
+</button>
+</div>
+</section>
+<!-- 3. Two-Column Grid: Swarm Health & Torrent Details -->
+<section class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+<!-- Swarm Health Card (6 cols) -->
+<div class="lg:col-span-6 bg-white border border-[#d9e0da] rounded p-5 space-y-4">
+<div class="flex items-center justify-between border-b border-[#d9e0da] pb-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[#0a8f4a] text-[20px]" data-icon="hub">hub</span>
+<h2 class="font-headline-sm text-headline-sm text-[#0d1512]">Swarm Health</h2>
+</div>
+<span class="px-2.5 py-0.5 rounded bg-[#0a8f4a]/10 border border-[#0a8f4a]/40 text-[#0a8f4a] font-label-sm text-label-sm uppercase tracking-wider font-semibold">IMMORTAL</span>
+</div>
+<!-- Stats Row -->
+<div class="grid grid-cols-3 gap-3">
+<div class="bg-[#f6f7f4] border border-[#d9e0da] rounded p-3">
+<div class="font-label-sm text-label-sm text-[#5b6b63] uppercase tracking-wider">SEEDERS</div>
+<div class="font-headline-md text-headline-md text-[#0a8f4a] mt-1">142</div>
+</div>
+<div class="bg-[#f6f7f4] border border-[#d9e0da] rounded p-3">
+<div class="font-label-sm text-label-sm text-[#5b6b63] uppercase tracking-wider">LEECHERS</div>
+<div class="font-headline-md text-headline-md text-[#b86e00] mt-1">18</div>
+</div>
+<div class="bg-[#f6f7f4] border border-[#d9e0da] rounded p-3">
+<div class="font-label-sm text-label-sm text-[#5b6b63] uppercase tracking-wider">COMPLETED</div>
+<div class="font-headline-md text-headline-md text-[#0d1512] mt-1">2,311</div>
+</div>
+</div>
+<!-- ASCII Availability Bar -->
+<div class="bg-[#f6f7f4] border border-[#d9e0da] rounded p-3 flex items-center justify-between font-body-sm text-body-sm">
+<span class="text-[#5b6b63]">Swarm Availability</span>
+<span class="text-[#0a8f4a] font-semibold">[██████████] 100% (142.0x)</span>
+</div>
+<!-- Scrape Source -->
+<div class="flex items-center justify-between font-body-sm text-body-sm text-[#5b6b63]">
+<span>Scrape source: <code class="text-[#0d1512] font-medium">npub1v8r...9k3p</code> (Trusted)</span>
+<span>scraped 4m ago</span>
+</div>
+<!-- Per-tracker Status Rows -->
+<div class="space-y-2 pt-1">
+<div class="font-label-sm text-label-sm text-[#5b6b63] uppercase tracking-wider">TRACKER STATUS</div>
+<div class="bg-[#f6f7f4] border border-[#d9e0da] rounded divide-y divide-[#d9e0da]">
+<div class="flex items-center justify-between px-3 py-2 font-body-sm text-body-sm">
+<span class="text-[#0d1512] truncate">wss://tracker.openweights.org</span>
+<span class="text-[#0a8f4a] font-medium shrink-0">ONLINE • 18ms</span>
+</div>
+<div class="flex items-center justify-between px-3 py-2 font-body-sm text-body-sm">
+<span class="text-[#0d1512] truncate">udp://tracker.opentrackr.org:1337</span>
+<span class="text-[#0a8f4a] font-medium shrink-0">ONLINE • 42ms</span>
+</div>
+<div class="flex items-center justify-between px-3 py-2 font-body-sm text-body-sm">
+<span class="text-[#0d1512] truncate">dht://openweights</span>
+<span class="text-[#0a8f4a] font-medium shrink-0">ACTIVE • 89 nodes</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Torrent Card (6 cols) -->
+<div class="lg:col-span-6 bg-white border border-[#d9e0da] rounded p-5 space-y-4">
+<div class="flex items-center justify-between border-b border-[#d9e0da] pb-3">
+<div class="flex items-center gap-2">
+<span class="material-symbols-outlined text-[#0a8f4a] text-[20px]" data-icon="lan">lan</span>
+<h2 class="font-headline-sm text-headline-sm text-[#0d1512]">Hybrid Torrent v1 + v2</h2>
+</div>
+<span class="px-2 py-0.5 rounded bg-[#f6f7f4] border border-[#d9e0da] font-label-sm text-label-sm text-[#5b6b63] uppercase tracking-wider">BEP-52 HYBRID</span>
+</div>
+<!-- Infohashes -->
+<div class="space-y-2.5">
+<div class="bg-[#f6f7f4] border border-[#d9e0da] rounded p-3 flex items-center justify-between gap-2">
+<div class="min-w-0">
+<div class="font-label-sm text-label-sm text-[#5b6b63] uppercase tracking-wider">V1 INFOHASH (BTIH)</div>
+<code class="font-body-sm text-body-sm text-[#0a8f4a] font-medium block truncate mt-0.5" id="btih-hash">btih:8f4a9c2e7b1d4f0a8e3c5b2a9d7e1f4c8a6b91c2</code>
+</div>
+<button class="shrink-0 p-1.5 rounded bg-white border border-[#d9e0da] hover:border-[#0a8f4a] text-[#5b6b63] hover:text-[#0a8f4a] transition-colors" onclick="copyText('btih-hash', this)" title="Copy v1 infohash">
+<span class="material-symbols-outlined text-[15px]" data-icon="content_copy">content_copy</span>
+</button>
+</div>
+<div class="bg-[#f6f7f4] border border-[#d9e0da] rounded p-3 flex items-center justify-between gap-2">
+<div class="min-w-0">
+<div class="font-label-sm text-label-sm text-[#5b6b63] uppercase tracking-wider">V2 INFOHASH (BTMH)</div>
+<code class="font-body-sm text-body-sm text-[#0b7fa6] font-medium block truncate mt-0.5" id="btmh-hash">btmh:1220e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855</code>
+</div>
+<button class="shrink-0 p-1.5 rounded bg-white border border-[#d9e0da] hover:border-[#0a8f4a] text-[#5b6b63] hover:text-[#0a8f4a] transition-colors" onclick="copyText('btmh-hash', this)" title="Copy v2 infohash">
+<span class="material-symbols-outlined text-[15px]" data-icon="content_copy">content_copy</span>
+</button>
+</div>
+</div>
+<!-- Trackers List -->
+<div class="space-y-1.5">
+<div class="font-label-sm text-label-sm text-[#5b6b63] uppercase tracking-wider">ANNOUNCE TRACKERS (3)</div>
+<div class="bg-[#f6f7f4] border border-[#d9e0da] rounded p-2.5 font-body-sm text-body-sm text-[#5b6b63] space-y-1">
+<div class="truncate">wss://tracker.openweights.org/announce</div>
+<div class="truncate">udp://tracker.opentrackr.org:1337/announce</div>
+<div class="truncate">https://tracker.tamersunion.org:443/announce</div>
+</div>
+</div>
+<!-- Web Seeds Comparison -->
+<div class="space-y-1.5">
+<div class="font-label-sm text-label-sm text-[#5b6b63] uppercase tracking-wider">WEB SEEDS (BEP-19 VS FLAT HF)</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+<div class="bg-[#f6f7f4] border border-[#d9e0da] rounded p-2.5">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-[#0a8f4a] font-semibold">BEP-19 HTTP SEED</span>
+<span class="font-label-sm text-label-sm text-[#0a8f4a] font-semibold">READY</span>
+</div>
+<p class="font-body-sm text-body-sm text-[#5b6b63] mt-1 truncate">https://cdn.openweights.org/bep19/...</p>
+</div>
+<div class="bg-[#f6f7f4] border border-[#d9e0da] rounded p-2.5">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-[#0b7fa6] font-semibold">FLAT HF MIRROR</span>
+<span class="font-label-sm text-label-sm text-[#5b6b63]">FALLBACK</span>
+</div>
+<p class="font-body-sm text-body-sm text-[#5b6b63] mt-1 truncate">https://huggingface.co/meta-llama/...</p>
+</div>
+</div>
+</div>
+</div>
+</section>
+<!-- 4. Tabs & Content -->
+<section class="bg-white border border-[#d9e0da] rounded overflow-hidden">
+<!-- Tab Bar -->
+<div class="flex items-center gap-6 px-5 border-b border-[#d9e0da] bg-[#f6f7f4] overflow-x-auto">
+<button class="tab-btn py-3.5 font-label-lg text-label-lg uppercase tracking-wider text-[#0a8f4a] border-b-2 border-[#0a8f4a] whitespace-nowrap" onclick="switchTab('files', this)">Files (5)</button>
+<button class="tab-btn py-3.5 font-label-lg text-label-lg uppercase tracking-wider text-[#5b6b63] hover:text-[#0a8f4a] border-b-2 border-transparent whitespace-nowrap" onclick="switchTab('comments', this)">Comments (2)</button>
+<button class="tab-btn py-3.5 font-label-lg text-label-lg uppercase tracking-wider text-[#5b6b63] hover:text-[#0a8f4a] border-b-2 border-transparent whitespace-nowrap" onclick="switchTab('seeding', this)">Seeding</button>
+<button class="tab-btn py-3.5 font-label-lg text-label-lg uppercase tracking-wider text-[#5b6b63] hover:text-[#0a8f4a] border-b-2 border-transparent whitespace-nowrap" onclick="switchTab('reports', this)">Reports (0)</button>
+</div>
+<!-- Tab: Files -->
+<div class="tab-panel p-5 space-y-6" id="tab-files">
+<!-- Files Table -->
+<div class="overflow-x-auto border border-[#d9e0da] rounded">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-[#f6f7f4] border-b border-[#d9e0da] font-label-sm text-label-sm text-[#5b6b63] uppercase tracking-wider">
+<th class="py-2.5 px-4">PATH</th>
+<th class="py-2.5 px-4">SIZE</th>
+<th class="py-2.5 px-4">SHA-256</th>
+<th class="py-2.5 px-4 text-right">STATUS</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-[#d9e0da] font-body-sm text-body-sm">
+<tr class="hover:bg-[#f6f7f4] transition-colors border-l-2 border-l-transparent hover:border-l-[#0a8f4a]">
+<td class="py-3 px-4 text-[#0d1512] font-medium">Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf</td>
+<td class="py-3 px-4 text-[#5b6b63]">4.92 GB</td>
+<td class="py-3 px-4">
+<div class="inline-flex items-center gap-2">
+<code class="text-[#5b6b63]" id="sha-1">7a9e4c1b...8f2d90a1</code>
+<button class="text-[#5b6b63] hover:text-[#0a8f4a]" onclick="copyText('sha-1', this)"><span class="material-symbols-outlined text-[14px]" data-icon="content_copy">content_copy</span></button>
+</div>
+</td>
+<td class="py-3 px-4 text-right">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0a8f4a]/10 border border-[#0a8f4a]/40 font-label-sm text-label-sm text-[#0a8f4a]">Verified</span>
+</td>
+</tr>
+<tr class="hover:bg-[#f6f7f4] transition-colors border-l-2 border-l-transparent hover:border-l-[#0a8f4a]">
+<td class="py-3 px-4 text-[#0d1512]">tokenizer.json</td>
+<td class="py-3 px-4 text-[#5b6b63]">9.09 MB</td>
+<td class="py-3 px-4">
+<div class="inline-flex items-center gap-2">
+<code class="text-[#5b6b63]" id="sha-2">3c8b2a4f...1e7d6c5a</code>
+<button class="text-[#5b6b63] hover:text-[#0a8f4a]" onclick="copyText('sha-2', this)"><span class="material-symbols-outlined text-[14px]" data-icon="content_copy">content_copy</span></button>
+</div>
+</td>
+<td class="py-3 px-4 text-right">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0a8f4a]/10 border border-[#0a8f4a]/40 font-label-sm text-label-sm text-[#0a8f4a]">Verified</span>
+</td>
+</tr>
+<tr class="hover:bg-[#f6f7f4] transition-colors border-l-2 border-l-transparent hover:border-l-[#0a8f4a]">
+<td class="py-3 px-4 text-[#0d1512]">config.json</td>
+<td class="py-3 px-4 text-[#5b6b63]">1.2 KB</td>
+<td class="py-3 px-4">
+<div class="inline-flex items-center gap-2">
+<code class="text-[#5b6b63]" id="sha-3">9d4e5f6a...2b3c4d5e</code>
+<button class="text-[#5b6b63] hover:text-[#0a8f4a]" onclick="copyText('sha-3', this)"><span class="material-symbols-outlined text-[14px]" data-icon="content_copy">content_copy</span></button>
+</div>
+</td>
+<td class="py-3 px-4 text-right">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0a8f4a]/10 border border-[#0a8f4a]/40 font-label-sm text-label-sm text-[#0a8f4a]">Verified</span>
+</td>
+</tr>
+<tr class="hover:bg-[#f6f7f4] transition-colors border-l-2 border-l-transparent hover:border-l-[#0a8f4a]">
+<td class="py-3 px-4 text-[#0d1512]">tokenizer_config.json</td>
+<td class="py-3 px-4 text-[#5b6b63]">50.9 KB</td>
+<td class="py-3 px-4">
+<div class="inline-flex items-center gap-2">
+<code class="text-[#5b6b63]" id="sha-4">1f2e3d4c...5b6a7980</code>
+<button class="text-[#5b6b63] hover:text-[#0a8f4a]" onclick="copyText('sha-4', this)"><span class="material-symbols-outlined text-[14px]" data-icon="content_copy">content_copy</span></button>
+</div>
+</td>
+<td class="py-3 px-4 text-right">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0a8f4a]/10 border border-[#0a8f4a]/40 font-label-sm text-label-sm text-[#0a8f4a]">Verified</span>
+</td>
+</tr>
+<tr class="hover:bg-[#f6f7f4] transition-colors border-l-2 border-l-transparent hover:border-l-[#0a8f4a]">
+<td class="py-3 px-4 text-[#0d1512]">LICENSE</td>
+<td class="py-3 px-4 text-[#5b6b63]">7.6 KB</td>
+<td class="py-3 px-4">
+<div class="inline-flex items-center gap-2">
+<code class="text-[#5b6b63]" id="sha-5">a1b2c3d4...e5f60718</code>
+<button class="text-[#5b6b63] hover:text-[#0a8f4a]" onclick="copyText('sha-5', this)"><span class="material-symbols-outlined text-[14px]" data-icon="content_copy">content_copy</span></button>
+</div>
+</td>
+<td class="py-3 px-4 text-right">
+<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#0a8f4a]/10 border border-[#0a8f4a]/40 font-label-sm text-label-sm text-[#0a8f4a]">Verified</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Description Markdown & Comments Split -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-2">
+<!-- Description Markdown (7 cols) -->
+<div class="lg:col-span-7 bg-[#f6f7f4] border border-[#d9e0da] rounded p-5 space-y-3">
+<div class="font-label-sm text-label-sm text-[#5b6b63] border-b border-[#d9e0da] pb-2 uppercase tracking-wider">README.MD</div>
+<h3 class="font-headline-sm text-headline-sm text-[#0d1512]">Llama 3.1 8B Instruct (Q4_K_M GGUF)</h3>
+<p class="font-body-md text-body-md text-[#5b6b63] leading-relaxed">
+              4-bit K-quantized GGUF weights for <code class="text-[#0d1512] bg-[#eef1ec] px-1 rounded">meta-llama/Llama-3.1-8B-Instruct</code>, optimized for local inference with <code class="text-[#0d1512] bg-[#eef1ec] px-1 rounded">llama.cpp</code>, Ollama, and vLLM. Balances perplexity retention (&lt;0.08 PPL delta vs FP16) with 4.92 GB VRAM footprint.
+            </p>
+<div class="space-y-1.5 pt-1">
+<div class="font-label-sm text-label-sm text-[#0a8f4a] uppercase tracking-wider font-semibold">SHA-256 VERIFICATION</div>
+<p class="font-body-sm text-body-sm text-[#5b6b63]">
+                Every chunk is cryptographically bound to the BEP-52 Merkle tree root (<code class="text-[#0d1512] bg-[#eef1ec] px-1 rounded">btmh:1220e3b0...</code>) and signed by the publisher's Nostr key in kind 2003 event metadata.
+              </p>
+</div>
+<div class="bg-[#eef1ec] border border-[#d9e0da] rounded p-3 font-body-sm text-body-sm text-[#0d1512]">
+<code>$ llama-cli -m Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf -cnv -p "You are a helpful assistant."</code>
+</div>
+</div>
+<!-- Comments Thread (5 cols) -->
+<div class="lg:col-span-5 bg-[#f6f7f4] border border-[#d9e0da] rounded p-5 space-y-4">
+<div class="flex items-center justify-between border-b border-[#d9e0da] pb-2">
+<span class="font-label-sm text-label-sm text-[#5b6b63] uppercase tracking-wider">NOSTR COMMENTS (2)</span>
+<span class="font-label-sm text-label-sm text-[#0a8f4a] font-semibold">KIND 1111</span>
+</div>
+<div class="space-y-3">
+<div class="bg-white border border-[#d9e0da] rounded p-3 space-y-1.5">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<code class="font-label-sm text-label-sm text-[#0a8f4a] font-semibold">npub1k9m...3x7q</code>
+<span class="material-symbols-outlined text-[#0a8f4a] text-[14px]" data-icon="verified">verified</span>
+</div>
+<span class="font-label-sm text-label-sm text-[#5b6b63]">12m ago</span>
+</div>
+<p class="font-body-sm text-body-sm text-[#0d1512]">
+                  Pulled at 94 MB/s over hybrid swarm + BEP-19 web seed. SHA-256 matches upstream HF revision 5206a32 bit-for-bit.
+                </p>
+</div>
+<div class="bg-white border border-[#d9e0da] rounded p-3 space-y-1.5">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-1.5">
+<code class="font-label-sm text-label-sm text-[#0b7fa6] font-semibold">npub1z4p...8w2n</code>
+<span class="material-symbols-outlined text-[#0a8f4a] text-[14px]" data-icon="verified">verified</span>
+</div>
+<span class="font-label-sm text-label-sm text-[#5b6b63]">1h ago</span>
+</div>
+<p class="font-body-sm text-body-sm text-[#0d1512]">
+                  Pinning this on our 10Gbps EU seedbox for the next 90 days. Immortal status well deserved.
+                </p>
+</div>
+</div>
+</div>
+</div>
+</div>
+<!-- Tab: Comments -->
+<div class="tab-panel hidden p-5" id="tab-comments">
+<p class="font-body-md text-body-md text-[#5b6b63]">Showing all 2 Nostr-native comments for this model revision.</p>
+</div>
+<!-- Tab: Seeding -->
+<div class="tab-panel hidden p-5" id="tab-seeding">
+<p class="font-body-md text-body-md text-[#5b6b63]">142 active seeders connected across 3 relays and DHT.</p>
+</div>
+<!-- Tab: Reports -->
+<div class="tab-panel hidden p-5" id="tab-reports">
+<p class="font-body-md text-body-md text-[#5b6b63]">0 integrity or moderation reports filed against this Nostr event.</p>
+</div>
+</section>
+</main>
+<script>
+    function copyText(elementId, btn) {
+      const text = document.getElementById(elementId).innerText;
+      navigator.clipboard.writeText(text).then(() => {
+        const originalHTML = btn.innerHTML;
+        btn.classList.add('text-[#0a8f4a]', 'border-[#0a8f4a]');
+        if (btn.innerText.includes('COPY')) {
+          btn.innerHTML = '<span class="material-symbols-outlined text-[14px]">check</span><span>COPIED</span>';
+        }
+        setTimeout(() => {
+          btn.innerHTML = originalHTML;
+          btn.classList.remove('text-[#0a8f4a]', 'border-[#0a8f4a]');
+        }, 1200);
+      });
+    }
+
+    function switchTab(tabName, btn) {
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+      document.getElementById('tab-' + tabName).classList.remove('hidden');
+      document.querySelectorAll('.tab-btn').forEach(b => {
+        b.classList.remove('text-[#0a8f4a]', 'border-[#0a8f4a]');
+        b.classList.add('text-[#5b6b63]', 'border-transparent');
+      });
+      btn.classList.remove('text-[#5b6b63]', 'border-transparent');
+      btn.classList.add('text-[#0a8f4a]', 'border-[#0a8f4a]');
+    }
+  </script>
+</body></html>

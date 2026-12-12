@@ -1,0 +1,750 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>OpenWeights — Search Results: llama q4</title>
+<link href="https://fonts.googleapis.com" rel="preconnect"/>
+<link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "tertiary-container": "#d7e0ed",
+            "on-surface": "#e2e2e5",
+            "secondary-fixed-dim": "#ffba43",
+            "on-primary": "#003918",
+            "background": "#111416",
+            "on-error-container": "#ffdad6",
+            "surface": "#111416",
+            "surface-container": "#1e2022",
+            "on-secondary": "#432c00",
+            "surface-bright": "#37393c",
+            "on-tertiary-fixed-variant": "#3f4852",
+            "surface-tint": "#00e473",
+            "on-error": "#690005",
+            "inverse-on-surface": "#2e3133",
+            "error-container": "#93000a",
+            "outline-variant": "#3b4a3d",
+            "on-tertiary-container": "#5a636e",
+            "primary": "#f5fff2",
+            "primary-fixed-dim": "#00e473",
+            "secondary-container": "#fdaf00",
+            "on-primary-fixed-variant": "#005225",
+            "on-secondary-fixed-variant": "#614000",
+            "primary-fixed": "#63ff95",
+            "on-secondary-container": "#694600",
+            "surface-variant": "#333537",
+            "outline": "#849584",
+            "on-secondary-fixed": "#281800",
+            "secondary": "#ffd393",
+            "surface-container-high": "#282a2c",
+            "on-tertiary-fixed": "#131c25",
+            "inverse-primary": "#006d34",
+            "surface-container-lowest": "#0c0e10",
+            "surface-dim": "#111416",
+            "on-primary-fixed": "#00210b",
+            "on-surface-variant": "#bacbb9",
+            "on-background": "#e2e2e5",
+            "tertiary-fixed-dim": "#bec7d3",
+            "surface-container-low": "#1a1c1e",
+            "tertiary-fixed": "#dae3f0",
+            "surface-container-highest": "#333537",
+            "on-tertiary": "#28313b",
+            "on-primary-container": "#007236",
+            "secondary-fixed": "#ffddaf",
+            "primary-container": "#39ff88",
+            "inverse-surface": "#e2e2e5",
+            "error": "#ffb4ab",
+            "tertiary": "#fbfbff"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.125rem",
+            "lg": "0.25rem",
+            "xl": "0.5rem",
+            "full": "0.75rem"
+          },
+          "spacing": {
+            "space-xs": "0.25rem",
+            "space-sm": "0.5rem",
+            "space-lg": "1rem",
+            "margin": "1rem",
+            "space-xl": "1.5rem",
+            "gutter": "0.75rem",
+            "space-md": "0.75rem"
+          },
+          "fontFamily": {
+            "label-sm": ["JetBrains Mono"],
+            "headline-lg": ["Space Grotesk"],
+            "label-lg": ["JetBrains Mono"],
+            "headline-sm": ["Space Grotesk"],
+            "headline-lg-mobile": ["Space Grotesk"],
+            "body-lg": ["JetBrains Mono"],
+            "body-sm": ["JetBrains Mono"],
+            "headline-md": ["Space Grotesk"],
+            "body-md": ["JetBrains Mono"]
+          },
+          "fontSize": {
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.08em", "fontWeight": "500" }],
+            "headline-lg": ["36px", { "lineHeight": "44px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "label-lg": ["12px", { "lineHeight": "16px", "letterSpacing": "0.06em", "fontWeight": "600" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "headline-lg-mobile": ["26px", { "lineHeight": "32px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-lg": ["14px", { "lineHeight": "22px", "fontWeight": "400" }],
+            "body-sm": ["12px", { "lineHeight": "18px", "fontWeight": "400" }],
+            "headline-md": ["24px", { "lineHeight": "30px", "letterSpacing": "-0.01em", "fontWeight": "600" }],
+            "body-md": ["13px", { "lineHeight": "20px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+<style>
+    .terminal-grid-bg {
+      background-image:
+        linear-gradient(to right, rgba(59, 74, 61, 0.14) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(59, 74, 61, 0.14) 1px, transparent 1px);
+      background-size: 24px 24px;
+    }
+    .phosphor-glow {
+      box-shadow: 0 0 8px rgba(57, 255, 136, 0.2);
+    }
+    .amber-glow {
+      box-shadow: 0 0 8px rgba(253, 175, 0, 0.2);
+    }
+    .row-hover-accent:hover {
+      border-left: 2px solid #39ff88;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #0c0e10;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #3b4a3d;
+      border-radius: 2px;
+    }
+  </style>
+</head>
+<body class="bg-surface-container-lowest text-on-surface font-body-md text-body-md min-h-screen terminal-grid-bg antialiased selection:bg-primary-container selection:text-on-primary">
+<!-- TopNavBar -->
+<header class="sticky top-0 z-40 w-full bg-surface-container-lowest dark:bg-surface-container-lowest border-b border-outline-variant dark:border-outline-variant">
+<div class="flex justify-between items-center w-full px-margin max-w-7xl mx-auto h-14">
+<!-- Brand + Nav -->
+<div class="flex items-center gap-8">
+<a class="flex items-center gap-2.5 group" href="#">
+<span class="w-5 h-5 rounded bg-primary-container phosphor-glow flex items-center justify-center text-on-primary font-label-sm text-label-sm font-bold">OW</span>
+<span class="font-headline-sm text-headline-sm text-primary dark:text-primary tracking-tight">OpenWeights</span>
+</a>
+<nav class="hidden md:flex items-center gap-6">
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150 pb-1 border-b-2 border-transparent" href="#">Discover</a>
+<a class="text-primary-container dark:text-primary-container border-b-2 border-primary-container dark:border-primary-container pb-1 font-label-lg text-label-lg transition-colors duration-150" href="#">Search</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150 pb-1 border-b-2 border-transparent" href="#">Swarm</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150 pb-1 border-b-2 border-transparent" href="#">Publish</a>
+<a class="text-on-surface-variant dark:text-on-surface-variant font-label-lg text-label-lg hover:text-primary-container dark:hover:text-primary-container hover:border-primary-container dark:hover:border-primary-container transition-colors duration-150 pb-1 border-b-2 border-transparent" href="#">Settings</a>
+</nav>
+</div>
+<!-- Trailing Status & Profile -->
+<div class="flex items-center gap-3">
+<div class="flex items-center gap-2 px-2.5 py-1 rounded bg-surface-container-low border border-outline-variant">
+<span class="w-2 h-2 rounded-full bg-primary-container phosphor-glow"></span>
+<span class="font-label-sm text-label-sm text-primary-container">3/3 relays</span>
+</div>
+<button class="flex items-center gap-2 px-2 py-1 rounded bg-surface-container-low border border-outline-variant hover:border-primary-container transition-colors duration-150">
+<img alt="npub avatar" class="w-5 h-5 rounded object-cover border border-outline-variant" data-alt="A dark cyberpunk terminal avatar featuring a glowing neon green geometric cryptographic key glyph on a near-black background with subtle CRT scanlines, matching the OpenWeights high-contrast hacker aesthetic." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBHulp3nyJHnxcnj7u6ziF0sZfk3kEy4LnHkQp_3FC4pJCoEN0y7Agd07K7GJpg_pN3ZCP-gosaXn3TRiwtEDxDTaAvbHwzvdCPUkFLJj7EpuOyDfwRzd_E0gnPrS69lTupkFPz-deqihO8hg09Cfid2iYiBmwVh-85PZcZrx7jUDqNutZt-dkOuSalqVK4UhtAyqQBJS-HbNcseGdJIzrpsOvBR1wJ3gziD_UJU5xx-Wx4jJZp0Ws324evkWIeqw"/>
+<span class="font-label-sm text-label-sm text-on-surface-variant">npub1q8x...9f2k</span>
+</button>
+</div>
+</div>
+</header>
+<!-- Main Workspace -->
+<div class="max-w-7xl mx-auto px-margin py-space-lg">
+<div class="grid grid-cols-12 gap-gutter items-start">
+<!-- Left Sidebar: Facets -->
+<aside class="col-span-12 lg:col-span-3 bg-surface-container-low border border-outline-variant rounded p-space-md">
+<div class="flex items-center justify-between pb-space-sm mb-space-md border-b border-outline-variant">
+<div class="flex items-center gap-1.5">
+<span class="material-symbols-outlined text-primary-container text-[16px]" data-icon="tune">tune</span>
+<span class="font-label-lg text-label-lg text-primary">FILTERS</span>
+</div>
+<button class="font-label-sm text-label-sm text-on-surface-variant hover:text-primary-container transition-colors" id="clear-filters-btn">Clear all</button>
+</div>
+<div class="space-y-4">
+<!-- Type -->
+<div>
+<div class="font-label-sm text-label-sm text-outline mb-1.5">TYPE</div>
+<div class="space-y-1.5">
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input checked="" class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface group-hover:text-primary-container">Model</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">41</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">Dataset</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">6</span>
+</label>
+</div>
+</div>
+<!-- Format -->
+<div class="pt-3 border-t border-outline-variant/60">
+<div class="font-label-sm text-label-sm text-outline mb-1.5">FORMAT</div>
+<div class="space-y-1.5">
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">safetensors</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">14</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">gguf</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">27</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">parquet</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">4</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">multimodal</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">2</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">other</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">0</span>
+</label>
+</div>
+</div>
+<!-- Size -->
+<div class="pt-3 border-t border-outline-variant/60">
+<div class="font-label-sm text-label-sm text-outline mb-1.5">SIZE</div>
+<div class="space-y-1.5">
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">&lt;10 GB</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">18</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">10–50 GB</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">19</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">50–250 GB</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">8</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">250+ GB</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">2</span>
+</label>
+</div>
+</div>
+<!-- License -->
+<div class="pt-3 border-t border-outline-variant/60">
+<div class="font-label-sm text-label-sm text-outline mb-1.5">LICENSE</div>
+<div class="space-y-1.5">
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">apache-2.0</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">19</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">llama3.1</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">16</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">mit</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">8</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">cc-by-sa-4.0</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">4</span>
+</label>
+</div>
+</div>
+<!-- Health -->
+<div class="pt-3 border-t border-outline-variant/60">
+<div class="font-label-sm text-label-sm text-outline mb-1.5">HEALTH</div>
+<div class="space-y-1.5">
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-primary-container">immortal</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">24</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-secondary-container">vulnerable</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">15</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-error">endangered</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">6</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant">unknown</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">2</span>
+</label>
+</div>
+</div>
+<!-- Architecture -->
+<div class="pt-3 border-t border-outline-variant/60">
+<div class="font-label-sm text-label-sm text-outline mb-1.5">ARCHITECTURE</div>
+<div class="space-y-1.5">
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">llama</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">31</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">qwen</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">9</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">mistral</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">5</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">deepseek</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">2</span>
+</label>
+</div>
+</div>
+<!-- Quantization -->
+<div class="pt-3 border-t border-outline-variant/60">
+<div class="font-label-sm text-label-sm text-outline mb-1.5">QUANTIZATION</div>
+<div class="space-y-1.5">
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input checked="" class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface group-hover:text-primary-container">Q4_K_M</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">21</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">Q5_K_M</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">11</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">Q8_0</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">9</span>
+</label>
+<label class="flex items-center justify-between cursor-pointer group">
+<span class="flex items-center gap-2">
+<input class="w-3.5 h-3.5 rounded-sm bg-surface-container-lowest border-outline-variant text-primary-container focus:ring-0 focus:ring-offset-0" type="checkbox"/>
+<span class="font-body-sm text-body-sm text-on-surface-variant group-hover:text-primary-container">FP16</span>
+</span>
+<span class="font-label-sm text-label-sm text-outline">6</span>
+</label>
+</div>
+</div>
+</div>
+</aside>
+<!-- Main Area -->
+<main class="col-span-12 lg:col-span-9 space-y-space-md">
+<!-- Top Bar: Terminal Search + Active Chips + Controls -->
+<section class="bg-surface-container-low border border-outline-variant rounded p-space-md space-y-space-sm">
+<!-- Terminal Search Input -->
+<div class="flex items-center bg-surface-container-lowest border border-outline-variant focus-within:border-primary-container focus-within:phosphor-glow rounded px-3 py-2 transition-all">
+<span class="font-label-lg text-label-lg text-primary-container mr-2.5 select-none">&gt;</span>
+<input aria-label="Search OpenWeights" class="w-full bg-transparent border-0 p-0 font-body-lg text-body-lg text-primary focus:ring-0 placeholder:text-outline" type="text" value="llama q4"/>
+<span class="font-label-sm text-label-sm text-outline hidden sm:inline-block ml-2">KIND:2003</span>
+</div>
+<!-- Active Filter Chips + Result Count + Sort + View Toggle -->
+<div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+<div class="flex flex-wrap items-center gap-2" id="active-chips">
+<button class="filter-chip inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-primary-container/10 border border-primary-container/50 text-primary-container font-label-sm text-label-sm hover:bg-primary-container/20 transition-colors">
+<span>Model</span>
+<span class="material-symbols-outlined text-[13px]" data-icon="close">close</span>
+</button>
+<button class="filter-chip inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-primary-container/10 border border-primary-container/50 text-primary-container font-label-sm text-label-sm hover:bg-primary-container/20 transition-colors">
+<span>Q4_K_M</span>
+<span class="material-symbols-outlined text-[13px]" data-icon="close">close</span>
+</button>
+<span class="font-label-sm text-label-sm text-on-surface-variant ml-1">47 results</span>
+</div>
+<div class="flex items-center gap-3">
+<!-- Sort Dropdown -->
+<div class="flex items-center gap-2">
+<span class="font-label-sm text-label-sm text-outline">SORT:</span>
+<select aria-label="Sort results" class="bg-surface-container-lowest border border-outline-variant rounded px-2.5 py-1 font-label-sm text-label-sm text-on-surface focus:border-primary-container focus:ring-0">
+<option selected="">Relevance</option>
+<option>Newest</option>
+<option>Largest</option>
+<option>Smallest</option>
+<option>Most seeded</option>
+<option>Name A–Z</option>
+</select>
+</div>
+<!-- View Toggle -->
+<div class="flex items-center bg-surface-container-lowest border border-outline-variant rounded overflow-hidden">
+<button class="px-2.5 py-1 font-label-sm text-label-sm text-on-surface-variant hover:text-primary-container transition-colors flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]" data-icon="grid_view">grid_view</span>
+<span>Cards</span>
+</button>
+<button class="px-2.5 py-1 font-label-sm text-label-sm bg-primary-container text-on-primary font-semibold flex items-center gap-1">
+<span class="material-symbols-outlined text-[14px]" data-icon="table_rows">table_rows</span>
+<span>Table</span>
+</button>
+</div>
+</div>
+</div>
+</section>
+<!-- Dense Sortable Results Table -->
+<section class="bg-surface-container-low border border-outline-variant rounded overflow-hidden">
+<div class="overflow-x-auto custom-scrollbar">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-surface-container-lowest border-b border-outline-variant font-label-sm text-label-sm text-outline">
+<th class="py-2.5 px-3 cursor-pointer hover:text-primary-container">NAME + ORG</th>
+<th class="py-2.5 px-2.5 cursor-pointer hover:text-primary-container">TYPE</th>
+<th class="py-2.5 px-2.5 cursor-pointer hover:text-primary-container">FORMAT</th>
+<th class="py-2.5 px-2.5 cursor-pointer hover:text-primary-container">SIZE</th>
+<th class="py-2.5 px-2.5 cursor-pointer hover:text-primary-container">LICENSE</th>
+<th class="py-2.5 px-2.5 cursor-pointer hover:text-primary-container">TRUST</th>
+<th class="py-2.5 px-2.5 cursor-pointer hover:text-primary-container">HEALTH</th>
+<th class="py-2.5 px-2.5 cursor-pointer hover:text-primary-container">S/L</th>
+<th class="py-2.5 px-2.5">INFOHASH</th>
+<th class="py-2.5 px-3 text-right">ACTIONS</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-outline-variant/60 font-body-sm text-body-sm">
+<!-- Row 1 -->
+<tr class="row-hover-accent hover:bg-surface-container transition-colors">
+<td class="py-2.5 px-3">
+<div class="font-semibold text-primary">Llama-3.1-8B-Instruct</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant">meta-llama</div>
+</td>
+<td class="py-2.5 px-2.5 text-on-surface-variant">Model</td>
+<td class="py-2.5 px-2.5"><span class="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-on-surface">GGUF</span></td>
+<td class="py-2.5 px-2.5 text-on-surface whitespace-nowrap">4.9 GB</td>
+<td class="py-2.5 px-2.5 text-on-surface-variant">llama3.1</td>
+<td class="py-2.5 px-2.5">
+<span class="inline-flex items-center gap-1 text-primary-container font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]" data-icon="verified">verified</span>
+<span>Verified</span>
+</span>
+</td>
+<td class="py-2.5 px-2.5">
+<span class="px-1.5 py-0.5 rounded bg-primary-container/10 border border-primary-container/40 text-primary-container font-label-sm text-label-sm">IMMORTAL</span>
+</td>
+<td class="py-2.5 px-2.5 whitespace-nowrap">
+<span class="text-primary-container">142</span> <span class="text-outline">/</span> <span class="text-on-surface-variant">18</span>
+</td>
+<td class="py-2.5 px-2.5 font-label-sm text-label-sm text-on-surface-variant whitespace-nowrap">btih:8f4a9c2e...91c2</td>
+<td class="py-2.5 px-3 text-right whitespace-nowrap">
+<div class="inline-flex items-center gap-1.5">
+<button class="p-1 rounded bg-surface-container-lowest border border-outline-variant text-on-surface-variant hover:border-primary-container hover:text-primary-container transition-colors" title="Magnet URI">
+<span class="material-symbols-outlined text-[15px]" data-icon="link">link</span>
+</button>
+<button class="copy-cli-btn px-2 py-1 rounded bg-primary-container text-on-primary font-label-sm text-label-sm font-semibold hover:phosphor-glow transition-all" data-copy="ow download btih:8f4a9c2e91c2">
+                        ow download
+                      </button>
+</div>
+</td>
+</tr>
+<!-- Row 2 -->
+<tr class="row-hover-accent hover:bg-surface-container transition-colors">
+<td class="py-2.5 px-3">
+<div class="font-semibold text-primary">Meta-Llama-3.1-70B-Instruct-GGUF</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant">bartowski</div>
+</td>
+<td class="py-2.5 px-2.5 text-on-surface-variant">Model</td>
+<td class="py-2.5 px-2.5"><span class="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-on-surface">GGUF</span></td>
+<td class="py-2.5 px-2.5 text-on-surface whitespace-nowrap">42.5 GB</td>
+<td class="py-2.5 px-2.5 text-on-surface-variant">llama3.1</td>
+<td class="py-2.5 px-2.5">
+<span class="inline-flex items-center gap-1 text-tertiary-container font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]" data-icon="hub">hub</span>
+<span>WoT 94%</span>
+</span>
+</td>
+<td class="py-2.5 px-2.5">
+<span class="px-1.5 py-0.5 rounded bg-primary-container/10 border border-primary-container/40 text-primary-container font-label-sm text-label-sm">IMMORTAL</span>
+</td>
+<td class="py-2.5 px-2.5 whitespace-nowrap">
+<span class="text-primary-container">89</span> <span class="text-outline">/</span> <span class="text-on-surface-variant">14</span>
+</td>
+<td class="py-2.5 px-2.5 font-label-sm text-label-sm text-on-surface-variant whitespace-nowrap">btih:3c1d7a04...e8b1</td>
+<td class="py-2.5 px-3 text-right whitespace-nowrap">
+<div class="inline-flex items-center gap-1.5">
+<button class="p-1 rounded bg-surface-container-lowest border border-outline-variant text-on-surface-variant hover:border-primary-container hover:text-primary-container transition-colors" title="Magnet URI">
+<span class="material-symbols-outlined text-[15px]" data-icon="link">link</span>
+</button>
+<button class="copy-cli-btn px-2 py-1 rounded bg-primary-container text-on-primary font-label-sm text-label-sm font-semibold hover:phosphor-glow transition-all" data-copy="ow download btih:3c1d7a04e8b1">
+                        ow download
+                      </button>
+</div>
+</td>
+</tr>
+<!-- Row 3 -->
+<tr class="row-hover-accent hover:bg-surface-container transition-colors">
+<td class="py-2.5 px-3">
+<div class="font-semibold text-primary">Hermes-3-Llama-3.1-8B</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant">NousResearch</div>
+</td>
+<td class="py-2.5 px-2.5 text-on-surface-variant">Model</td>
+<td class="py-2.5 px-2.5"><span class="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-on-surface">safetensors</span></td>
+<td class="py-2.5 px-2.5 text-on-surface whitespace-nowrap">16.1 GB</td>
+<td class="py-2.5 px-2.5 text-on-surface-variant">llama3.1</td>
+<td class="py-2.5 px-2.5">
+<span class="inline-flex items-center gap-1 text-primary-container font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]" data-icon="verified">verified</span>
+<span>Verified</span>
+</span>
+</td>
+<td class="py-2.5 px-2.5">
+<span class="px-1.5 py-0.5 rounded bg-secondary-container/15 border border-secondary-container/50 text-secondary-container font-label-sm text-label-sm">VULNERABLE</span>
+</td>
+<td class="py-2.5 px-2.5 whitespace-nowrap">
+<span class="text-secondary-container">11</span> <span class="text-outline">/</span> <span class="text-on-surface-variant">4</span>
+</td>
+<td class="py-2.5 px-2.5 font-label-sm text-label-sm text-on-surface-variant whitespace-nowrap">btih:9e2b4f10...44a9</td>
+<td class="py-2.5 px-3 text-right whitespace-nowrap">
+<div class="inline-flex items-center gap-1.5">
+<button class="p-1 rounded bg-surface-container-lowest border border-outline-variant text-on-surface-variant hover:border-primary-container hover:text-primary-container transition-colors" title="Magnet URI">
+<span class="material-symbols-outlined text-[15px]" data-icon="link">link</span>
+</button>
+<button class="copy-cli-btn px-2 py-1 rounded bg-primary-container text-on-primary font-label-sm text-label-sm font-semibold hover:phosphor-glow transition-all" data-copy="ow download btih:9e2b4f1044a9">
+                        ow download
+                      </button>
+</div>
+</td>
+</tr>
+<!-- Row 4 -->
+<tr class="row-hover-accent hover:bg-surface-container transition-colors">
+<td class="py-2.5 px-3">
+<div class="font-semibold text-primary">Llama-3.2-3B-Instruct-Q4_K_M</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant">lmstudio-community</div>
+</td>
+<td class="py-2.5 px-2.5 text-on-surface-variant">Model</td>
+<td class="py-2.5 px-2.5"><span class="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-on-surface">GGUF</span></td>
+<td class="py-2.5 px-2.5 text-on-surface whitespace-nowrap">2.0 GB</td>
+<td class="py-2.5 px-2.5 text-on-surface-variant">llama3.1</td>
+<td class="py-2.5 px-2.5">
+<span class="inline-flex items-center gap-1 text-tertiary-container font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]" data-icon="hub">hub</span>
+<span>WoT 88%</span>
+</span>
+</td>
+<td class="py-2.5 px-2.5">
+<span class="px-1.5 py-0.5 rounded bg-primary-container/10 border border-primary-container/40 text-primary-container font-label-sm text-label-sm">IMMORTAL</span>
+</td>
+<td class="py-2.5 px-2.5 whitespace-nowrap">
+<span class="text-primary-container">214</span> <span class="text-outline">/</span> <span class="text-on-surface-variant">31</span>
+</td>
+<td class="py-2.5 px-2.5 font-label-sm text-label-sm text-on-surface-variant whitespace-nowrap">btih:7a11c8d3...02f7</td>
+<td class="py-2.5 px-3 text-right whitespace-nowrap">
+<div class="inline-flex items-center gap-1.5">
+<button class="p-1 rounded bg-surface-container-lowest border border-outline-variant text-on-surface-variant hover:border-primary-container hover:text-primary-container transition-colors" title="Magnet URI">
+<span class="material-symbols-outlined text-[15px]" data-icon="link">link</span>
+</button>
+<button class="copy-cli-btn px-2 py-1 rounded bg-primary-container text-on-primary font-label-sm text-label-sm font-semibold hover:phosphor-glow transition-all" data-copy="ow download btih:7a11c8d302f7">
+                        ow download
+                      </button>
+</div>
+</td>
+</tr>
+<!-- Row 5 -->
+<tr class="row-hover-accent hover:bg-surface-container transition-colors">
+<td class="py-2.5 px-3">
+<div class="font-semibold text-primary">Dolphin-2.9.4-Llama3.1-8B-Q4_K_M</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant">cognitivecomputations</div>
+</td>
+<td class="py-2.5 px-2.5 text-on-surface-variant">Model</td>
+<td class="py-2.5 px-2.5"><span class="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-on-surface">GGUF</span></td>
+<td class="py-2.5 px-2.5 text-on-surface whitespace-nowrap">4.9 GB</td>
+<td class="py-2.5 px-2.5 text-on-surface-variant">apache-2.0</td>
+<td class="py-2.5 px-2.5">
+<span class="inline-flex items-center gap-1 text-primary-container font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]" data-icon="verified">verified</span>
+<span>Verified</span>
+</span>
+</td>
+<td class="py-2.5 px-2.5">
+<span class="px-1.5 py-0.5 rounded bg-error-container/40 border border-error/50 text-error font-label-sm text-label-sm">ENDANGERED</span>
+</td>
+<td class="py-2.5 px-2.5 whitespace-nowrap">
+<span class="text-error">2</span> <span class="text-outline">/</span> <span class="text-on-surface-variant">5</span>
+</td>
+<td class="py-2.5 px-2.5 font-label-sm text-label-sm text-on-surface-variant whitespace-nowrap">btih:5d09e4b1...77c0</td>
+<td class="py-2.5 px-3 text-right whitespace-nowrap">
+<div class="inline-flex items-center gap-1.5">
+<button class="p-1 rounded bg-surface-container-lowest border border-outline-variant text-on-surface-variant hover:border-primary-container hover:text-primary-container transition-colors" title="Magnet URI">
+<span class="material-symbols-outlined text-[15px]" data-icon="link">link</span>
+</button>
+<button class="copy-cli-btn px-2 py-1 rounded bg-primary-container text-on-primary font-label-sm text-label-sm font-semibold hover:phosphor-glow transition-all" data-copy="ow download btih:5d09e4b177c0">
+                        ow download
+                      </button>
+</div>
+</td>
+</tr>
+<!-- Row 6 -->
+<tr class="row-hover-accent hover:bg-surface-container transition-colors">
+<td class="py-2.5 px-3">
+<div class="font-semibold text-primary">Llama-3.1-405B-Instruct-Q4_K_M</div>
+<div class="font-label-sm text-label-sm text-on-surface-variant">unsloth</div>
+</td>
+<td class="py-2.5 px-2.5 text-on-surface-variant">Model</td>
+<td class="py-2.5 px-2.5"><span class="px-1.5 py-0.5 rounded bg-surface-container-lowest border border-outline-variant font-label-sm text-label-sm text-on-surface">GGUF</span></td>
+<td class="py-2.5 px-2.5 text-on-surface whitespace-nowrap">234.8 GB</td>
+<td class="py-2.5 px-2.5 text-on-surface-variant">llama3.1</td>
+<td class="py-2.5 px-2.5">
+<span class="inline-flex items-center gap-1 text-primary-container font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px]" data-icon="verified">verified</span>
+<span>Verified</span>
+</span>
+</td>
+<td class="py-2.5 px-2.5">
+<span class="px-1.5 py-0.5 rounded bg-secondary-container/15 border border-secondary-container/50 text-secondary-container font-label-sm text-label-sm">VULNERABLE</span>
+</td>
+<td class="py-2.5 px-2.5 whitespace-nowrap">
+<span class="text-secondary-container">7</span> <span class="text-outline">/</span> <span class="text-on-surface-variant">9</span>
+</td>
+<td class="py-2.5 px-2.5 font-label-sm text-label-sm text-on-surface-variant whitespace-nowrap">btih:1f88a3c9...63d4</td>
+<td class="py-2.5 px-3 text-right whitespace-nowrap">
+<div class="inline-flex items-center gap-1.5">
+<button class="p-1 rounded bg-surface-container-lowest border border-outline-variant text-on-surface-variant hover:border-primary-container hover:text-primary-container transition-colors" title="Magnet URI">
+<span class="material-symbols-outlined text-[15px]" data-icon="link">link</span>
+</button>
+<button class="copy-cli-btn px-2 py-1 rounded bg-primary-container text-on-primary font-label-sm text-label-sm font-semibold hover:phosphor-glow transition-all" data-copy="ow download btih:1f88a3c963d4">
+                        ow download
+                      </button>
+</div>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+<!-- Pagination Footer -->
+<div class="flex flex-wrap items-center justify-between gap-4 px-3 py-2.5 bg-surface-container-lowest border-t border-outline-variant">
+<!-- Per Page -->
+<div class="flex items-center gap-2 font-label-sm text-label-sm text-on-surface-variant">
+<span>PER PAGE:</span>
+<button class="px-2 py-0.5 rounded bg-primary-container text-on-primary font-semibold">25</button>
+<button class="px-2 py-0.5 rounded hover:text-primary-container transition-colors">50</button>
+<button class="px-2 py-0.5 rounded hover:text-primary-container transition-colors">100</button>
+</div>
+<!-- Page Numbers -->
+<div class="flex items-center gap-1.5 font-label-sm text-label-sm">
+<button class="w-7 h-7 rounded bg-primary-container text-on-primary font-semibold flex items-center justify-center">1</button>
+<button class="w-7 h-7 rounded border border-outline-variant text-on-surface-variant hover:border-primary-container hover:text-primary-container transition-colors flex items-center justify-center">2</button>
+</div>
+<!-- Load Older from Relays -->
+<button class="px-3 py-1 rounded border border-outline-variant font-label-sm text-label-sm text-on-surface hover:border-primary-container hover:text-primary-container transition-colors flex items-center gap-1.5">
+<span class="material-symbols-outlined text-[14px]" data-icon="sync">sync</span>
+<span>Load older from relays</span>
+</button>
+</div>
+</section>
+</main>
+</div>
+</div>
+<script>
+    // Copy CLI button feedback
+    document.querySelectorAll('.copy-cli-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const cmd = btn.getAttribute('data-copy');
+        if (navigator.clipboard && cmd) {
+          navigator.clipboard.writeText(cmd).catch(() => {});
+        }
+        const original = btn.textContent.trim();
+        btn.textContent = 'COPIED';
+        btn.classList.add('phosphor-glow');
+        setTimeout(() => {
+          btn.textContent = original;
+          btn.classList.remove('phosphor-glow');
+        }, 1200);
+      });
+    });
+
+    // Removable filter chips
+    document.querySelectorAll('.filter-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        chip.remove();
+      });
+    });
+
+    // Clear all filters
+    const clearBtn = document.getElementById('clear-filters-btn');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        document.querySelectorAll('aside input[type="checkbox"]').forEach(cb => {
+          cb.checked = false;
+        });
+        document.querySelectorAll('.filter-chip').forEach(chip => chip.remove());
+      });
+    }
+  </script>
+</body></html>
