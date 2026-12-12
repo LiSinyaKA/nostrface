@@ -1,29 +1,52 @@
 /**
- * NIP-35 (kind 2003) model-publish events for OpenWeights.
+ * NIP-35 (kind 2003) model/dataset publish events for OpenWeights.
  *
- * Tag layout (PRD §5.1):
- *   ["t", title]                    human title
- *   ["d", modelId]                  org/model identifier (HuggingFace-style)
- *   ["x", infoHashHex]              BitTorrent v1 infohash
- *   ["license", license]            e.g. apache-2.0, mit
- *   ["architecture", arch]          e.g. x86_64, arm64, cuda
+ * Tag layout (PRD §5.1 + P2P slice extensions; all additive):
+ *   ["title", title]                 human title (NIP-35)
+ *   ["t", title]                     legacy title, emitted alongside `title`
+ *                                    for one release; parsers prefer `title`
+ *   ["d", modelId]                   org/name identifier (HuggingFace-style)
+ *   ["x", infoHashHex]               BitTorrent v1 infohash
+ *   ["i", "btmh:1220<v2hex>"]        BitTorrent v2 infohash (multihash)
+ *   ["tracker", url]                 repeatable, NIP-35 trackers
+ *   ["type", "model" | "dataset"]    missing ⇒ model
+ *   ["revision", commitSha]          upstream pin (e.g. HF commit)
+ *   ["upstream", url]                e.g. https://huggingface.co/<id>
+ *   ["format", fmt]                  repeatable: gguf, safetensors, parquet…
+ *   ["size", totalBytes]             total payload size
+ *   ["license", license]             e.g. apache-2.0, mit
+ *   ["architecture", arch]           e.g. llama
  *   ["quantization", quant]          e.g. Q4_K_M, fp16
  *   ["params", paramCount]           e.g. 70B
- *   ["file", name, size]             repeatable, one per file
+ *   ["file", name, size, piecesRoot?] repeatable; 4th = v2 pieces root hex
  *   ["sha256", name, hex]            repeatable, official SHA-256 per file
- *   ["webseed", url]                 repeatable, BEP-19 web seeds
- *   ["category", cat]               repeatable
+ *   ["webseed", url, "flat"?]        repeatable web seeds; "flat" ⇒ file URL
+ *                                    is base + path (HF resolve layout)
+ *                                    instead of BEP-19 base + name/path
+ *   ["category", cat]                repeatable
+ *   ["seeders", n] ["leechers", n]   optional self-reported swarm stats
  */
 
 import { finalizeEvent, verifyEvent, type Event, type EventTemplate } from "nostr-tools";
 
 export const MODEL_EVENT_KIND = 2003;
 
+export type ModelType = "model" | "dataset";
+export const MODEL_TYPES: readonly ModelType[] = ["model", "dataset"];
+
 export interface ModelFile {
   name: string;
   size: number;
   /** official SHA-256 (hex), when published */
   sha256?: string;
+  /** BEP-52 v2 pieces root (hex), when the torrent is v2/hybrid */
+  piecesRoot?: string;
+}
+
+export interface WebSeed {
+  url: string;
+  /** true ⇒ `base + path` (HF resolve layout); false ⇒ BEP-19 semantics */
+  flat: boolean;
 }
 
 export interface ModelPublishInput {
@@ -31,13 +54,29 @@ export interface ModelPublishInput {
   /** org/model, e.g. "meta-llama/Llama-3-70B" */
   modelId: string;
   infoHashHex: string;
+  /** v2 infohash (64 hex) for hybrid/v2 torrents */
+  infoHashV2Hex?: string;
+  /** default "model"; always emitted explicitly */
+  type?: ModelType;
+  /** upstream commit (e.g. HF `sha`) the bytes are pinned to */
+  revision?: string;
+  /** upstream page, e.g. https://huggingface.co/<id> */
+  upstream?: string;
+  /** file formats (see detectFormats) */
+  formats?: string[];
+  /** total payload bytes */
+  totalSize?: number;
+  trackers?: string[];
   license?: string;
   architecture?: string;
   quantization?: string;
   /** parameter count label, e.g. "70B" */
   params?: string;
   files: ModelFile[];
+  /** BEP-19 web seeds (`["webseed", url]`) */
   webSeeds?: string[];
+  /** flat web seeds (`["webseed", url, "flat"]`), e.g. HF resolve bases */
+  flatWebSeeds?: string[];
   categories?: string[];
   description?: string;
   /** reported swarm stats (PRD §5.2), optional */
@@ -47,25 +86,56 @@ export interface ModelPublishInput {
   createdAt?: number;
 }
 
+const HEX64 = /^[0-9a-f]{64}$/;
+
 export function buildModelTags(input: ModelPublishInput): string[][] {
   const infoHashHex = input.infoHashHex.toLowerCase();
   if (!/^[0-9a-f]{40,64}$/.test(infoHashHex)) {
     throw new Error(`buildModelTags: invalid infohash "${input.infoHashHex}"`);
   }
+  if (input.type !== undefined && !MODEL_TYPES.includes(input.type)) {
+    throw new Error(`buildModelTags: invalid type "${input.type}" (model|dataset)`);
+  }
   const tags: string[][] = [
-    ["t", input.title],
+    ["title", input.title],
+    ["t", input.title], // legacy title (one release), see header
     ["d", input.modelId],
     ["x", infoHashHex],
   ];
+  if (input.infoHashV2Hex) {
+    const v2 = input.infoHashV2Hex.toLowerCase();
+    if (!HEX64.test(v2)) {
+      throw new Error(`buildModelTags: invalid v2 infohash "${input.infoHashV2Hex}"`);
+    }
+    tags.push(["i", `btmh:1220${v2}`]);
+  }
+  tags.push(["type", input.type ?? "model"]);
+  if (input.revision) tags.push(["revision", input.revision]);
+  if (input.upstream) tags.push(["upstream", input.upstream]);
+  for (const f of input.formats ?? []) tags.push(["format", f]);
+  if (input.totalSize !== undefined) {
+    if (!Number.isSafeInteger(input.totalSize) || input.totalSize < 0) {
+      throw new Error("buildModelTags: totalSize must be a non-negative integer");
+    }
+    tags.push(["size", String(input.totalSize)]);
+  }
+  for (const tr of input.trackers ?? []) tags.push(["tracker", tr]);
   if (input.license) tags.push(["license", input.license]);
   if (input.architecture) tags.push(["architecture", input.architecture]);
   if (input.quantization) tags.push(["quantization", input.quantization]);
   if (input.params) tags.push(["params", input.params]);
   for (const f of input.files) {
-    tags.push(["file", f.name, String(f.size)]);
+    const ft = ["file", f.name, String(f.size)];
+    if (f.piecesRoot) {
+      const pr = f.piecesRoot.toLowerCase();
+      if (!HEX64.test(pr)) throw new Error(`buildModelTags: invalid pieces root for "${f.name}"`);
+      ft.push(pr);
+    }
+    tags.push(ft);
     if (f.sha256) tags.push(["sha256", f.name, f.sha256.toLowerCase()]);
   }
   for (const ws of input.webSeeds ?? []) tags.push(["webseed", ws]);
+  for (const ws of input.flatWebSeeds ?? []) tags.push(["webseed", ws, "flat"]);
   for (const c of input.categories ?? []) tags.push(["category", c]);
   if (Number.isInteger(input.seeders)) tags.push(["seeders", String(input.seeders)]);
   if (Number.isInteger(input.leechers)) tags.push(["leechers", String(input.leechers)]);
@@ -86,17 +156,38 @@ export function createModelEvent(
   return finalizeEvent(template, secretKey);
 }
 
+export interface ParsedModelFile {
+  name: string;
+  size: number;
+  sha256?: string;
+  piecesRoot?: string;
+}
+
 export interface ParsedModelEvent {
   event: Event;
   title: string;
   modelId: string;
   infoHashHex: string;
+  /** v2 infohash (64 hex) from `["i", "btmh:1220…"]` */
+  infoHashV2?: string;
+  /** "model" unless the event says `["type", "dataset"]` */
+  type: ModelType;
+  revision?: string;
+  upstream?: string;
+  /** de-duplicated, lowercase */
+  formats: string[];
+  /** `size` tag when valid, else the sum of file sizes */
+  totalSize: number;
+  trackers: string[];
   license?: string;
   architecture?: string;
   quantization?: string;
   params?: string;
-  files: { name: string; size: number; sha256?: string }[];
+  files: ParsedModelFile[];
+  /** every web seed URL (flat and BEP-19), in tag order */
   webSeeds: string[];
+  /** web seeds with their URL semantics */
+  webSeedEntries: WebSeed[];
   categories: string[];
   description: string;
 }
@@ -111,10 +202,12 @@ export function parseModelEvent(event: Event): ParsedModelEvent | null {
 
   const byTag = (name: string): string[][] =>
     event.tags.filter((t) => t[0] === name);
+  const first = (name: string): string | undefined => byTag(name)[0]?.[1] || undefined;
 
-  const title = byTag("t")[0]?.[1];
-  const modelId = byTag("d")[0]?.[1];
-  const infoHashHex = byTag("x")[0]?.[1];
+  // NIP-35 `title` wins; legacy events carry the title in `t`
+  const title = first("title") ?? first("t");
+  const modelId = first("d");
+  const infoHashHex = first("x");
   if (!title || !modelId || !infoHashHex) return null;
 
   const sha256ByName = new Map<string, string>();
@@ -124,22 +217,125 @@ export function parseModelEvent(event: Event): ParsedModelEvent | null {
   const files = byTag("file").map((t) => {
     const name = t[1] ?? "";
     const size = Number(t[2] ?? "0");
+    const f: ParsedModelFile = { name, size };
     const sha256 = sha256ByName.get(name);
-    return sha256 ? { name, size, sha256 } : { name, size };
+    if (sha256) f.sha256 = sha256;
+    const pr = t[3]?.toLowerCase();
+    if (pr && HEX64.test(pr)) f.piecesRoot = pr;
+    return f;
   });
 
-  return {
+  let infoHashV2: string | undefined;
+  for (const t of byTag("i")) {
+    const v = t[1]?.toLowerCase();
+    if (v?.startsWith("btmh:1220") && HEX64.test(v.slice(9))) {
+      infoHashV2 = v.slice(9);
+      break;
+    }
+  }
+
+  const type: ModelType = first("type") === "dataset" ? "dataset" : "model";
+
+  const sizeTag = first("size");
+  const totalSize =
+    sizeTag !== undefined && /^\d+$/.test(sizeTag)
+      ? Number(sizeTag)
+      : files.reduce((s, f) => s + (Number.isFinite(f.size) ? f.size : 0), 0);
+
+  const webSeedEntries: WebSeed[] = byTag("webseed")
+    .filter((t) => Boolean(t[1]))
+    .map((t) => ({ url: t[1], flat: t[2] === "flat" }));
+
+  const out: ParsedModelEvent = {
     event,
     title,
     modelId,
     infoHashHex: infoHashHex.toLowerCase(),
-    license: byTag("license")[0]?.[1],
-    architecture: byTag("architecture")[0]?.[1],
-    quantization: byTag("quantization")[0]?.[1],
-    params: byTag("params")[0]?.[1],
+    type,
+    formats: [
+      ...new Set(
+        byTag("format")
+          .map((t) => t[1]?.toLowerCase())
+          .filter((s): s is string => Boolean(s)),
+      ),
+    ],
+    totalSize,
+    trackers: [...new Set(byTag("tracker").map((t) => t[1]).filter(Boolean))],
+    license: first("license"),
+    architecture: first("architecture"),
+    quantization: first("quantization"),
+    params: first("params"),
     files,
-    webSeeds: byTag("webseed").map((t) => t[1]).filter(Boolean),
+    webSeeds: webSeedEntries.map((w) => w.url),
+    webSeedEntries,
     categories: byTag("category").map((t) => t[1]).filter(Boolean),
     description: event.content,
   };
+  if (infoHashV2) out.infoHashV2 = infoHashV2;
+  const revision = first("revision");
+  if (revision) out.revision = revision;
+  const upstream = first("upstream");
+  if (upstream) out.upstream = upstream;
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Format detection (file extensions → `format` tags / search facets)
+// ---------------------------------------------------------------------------
+
+const FORMAT_BY_EXT: Record<string, string> = {
+  gguf: "gguf",
+  ggml: "ggml",
+  safetensors: "safetensors",
+  bin: "bin",
+  pt: "pytorch",
+  pth: "pytorch",
+  ckpt: "ckpt",
+  onnx: "onnx",
+  h5: "h5",
+  keras: "keras",
+  tflite: "tflite",
+  msgpack: "msgpack",
+  mlmodel: "coreml",
+  npz: "numpy",
+  npy: "numpy",
+  parquet: "parquet",
+  arrow: "arrow",
+  jsonl: "jsonl",
+  ndjson: "jsonl",
+  csv: "csv",
+  tsv: "tsv",
+  tar: "tar",
+  zip: "zip",
+  zst: "zstd",
+  txt: "text",
+  json: "json",
+};
+
+/** Formats that only count as payload in datasets (configs/docs in models). */
+const DATASET_ONLY = new Set(["json", "text", "tar", "zip", "zstd", "csv", "tsv", "jsonl"]);
+const COMPRESSION = new Set(["gz", "bz2", "xz", "zst", "lz4"]);
+
+/**
+ * Derive format tags from file names (lowercase, de-duplicated, sorted).
+ * For models, metadata-ish formats (json/txt/archives/tables) are ignored so
+ * a `config.json` doesn't make a GGUF repo look like a JSON dataset.
+ */
+export function detectFormats(fileNames: string[], type: ModelType = "model"): string[] {
+  const out = new Set<string>();
+  for (const full of fileNames) {
+    const base = (full.split("/").pop() ?? "").toLowerCase();
+    if (base.startsWith(".") || base === "readme.md") continue;
+    const parts = base.split(".");
+    if (parts.length < 2) continue;
+    let ext = parts[parts.length - 1];
+    if (COMPRESSION.has(ext) && parts.length >= 3 && FORMAT_BY_EXT[parts[parts.length - 2]]) {
+      ext = parts[parts.length - 2];
+    }
+    const fmt = FORMAT_BY_EXT[ext];
+    if (!fmt) continue;
+    if (type === "model" && DATASET_ONLY.has(fmt)) continue;
+    out.add(fmt);
+  }
+  return [...out].sort();
 }

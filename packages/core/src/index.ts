@@ -15,3 +15,4 @@ export * from "./browser/relay.js";
 export * from "./browser/keys.js";
 export * from "./nip35.js";
 export * from "./social.js";
+export * from "./health.js";
