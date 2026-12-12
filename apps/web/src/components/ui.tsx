@@ -303,17 +303,42 @@ export function SurvivalBar({
   );
 }
 
-/** Terminal-style `[██████░░]` health bar derived from real seeder count vs immortal threshold (10). */
+/** Map real seeder count to 0–10 discrete pixel blocks (log-tiered so healthy swarms still show scale). */
+function seederBlocks(seeders: number): number {
+  if (seeders <= 0) return 0;
+  if (seeders === 1) return 1;
+  if (seeders === 2) return 2;
+  if (seeders <= 4) return 3;
+  if (seeders <= 7) return 4;
+  if (seeders <= 9) return 5;
+  if (seeders <= 24) return 6;
+  if (seeders <= 49) return 7;
+  if (seeders <= 99) return 8;
+  if (seeders <= 249) return 9;
+  return 10;
+}
+
+/** Retro pixelated `[██████░░░░]` block-and-dither swarm health bar. */
 export function AsciiHealthBar({
   seeders,
   health,
   unknown = false,
+  mode = "pct",
+  blocks = 10,
 }: {
   seeders: number;
   health: HealthClass | null;
   unknown?: boolean;
+  /** "pct" shows right-aligned %, "seeders" shows "118 seeders", "none" hides trailing text. */
+  mode?: "pct" | "seeders" | "none";
+  blocks?: number;
 }) {
-  const pct = unknown || !health ? 0 : Math.min(100, Math.round((seeders / 10) * 100));
+  const active = !unknown && Boolean(health);
+  const filled = active
+    ? Math.round((seederBlocks(seeders) / 10) * blocks)
+    : 0;
+  const pct = active ? Math.round((filled / blocks) * 100) : 0;
+
   const fillColor =
     health === "immortal"
       ? "bg-ok"
@@ -332,15 +357,36 @@ export function AsciiHealthBar({
           : "text-ink-faint";
 
   return (
-    <div className="flex items-center gap-2 font-mono text-[11px]">
-      <span className="text-ink-faint select-none">[</span>
-      <div className="flex-1 h-2 bg-panel-elevated rounded-[1px] overflow-hidden border border-edge">
-        {pct > 0 && <div className={`h-full ${fillColor}`} style={{ width: `${pct}%` }} />}
+    <div className="inline-flex items-center gap-2 font-mono text-xs leading-none">
+      <div className={`inline-flex items-center gap-[2px] ${textColor}`} aria-hidden="true">
+        <span className="select-none font-semibold text-sm leading-none">[</span>
+        <div className="inline-flex items-center gap-[1.5px] py-[1px]">
+          {Array.from({ length: blocks }).map((_, i) =>
+            i < filled ? (
+              <span
+                key={i}
+                className={`inline-block w-[7px] h-[13px] ${fillColor}`}
+              />
+            ) : (
+              <span
+                key={i}
+                className="inline-block w-[7px] h-[13px] ow-pixel-dither"
+              />
+            ),
+          )}
+        </div>
+        <span className="select-none font-semibold text-sm leading-none">]</span>
       </div>
-      <span className="text-ink-faint select-none">]</span>
-      <span className={`w-9 text-right font-semibold ${textColor}`}>
-        {unknown || !health ? "—" : `${pct}%`}
-      </span>
+      {mode === "pct" && (
+        <span className={`font-semibold tabular-nums text-[11px] ${textColor}`}>
+          {!active ? "—" : `${pct}%`}
+        </span>
+      )}
+      {mode === "seeders" && (
+        <span className={`font-medium tabular-nums text-xs whitespace-nowrap ${textColor}`}>
+          {!active ? "unscraped" : `${seeders.toLocaleString()} seeder${seeders === 1 ? "" : "s"}`}
+        </span>
+      )}
     </div>
   );
 }

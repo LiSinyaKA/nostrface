@@ -163,6 +163,13 @@ body {
   box-shadow: var(--ow-glow);
 }
 
+/* Retro pixelated dither matrix for empty AsciiHealthBar cells */
+.ow-pixel-dither {
+  background-image: radial-gradient(currentColor 0.85px, transparent 0.85px);
+  background-size: 3px 3px;
+  opacity: 0.45;
+}
+
 /* Keyboard-scrollable responsive data table container */
 .table-wrapper {
   overflow-x: auto;

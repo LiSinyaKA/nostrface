@@ -1,48 +1,69 @@
 /**
- * Home (`/`) — NostrFace high-impact landing page.
- * Hero terminal query bar + quick browse chips, live KPI strip from relay data,
- * Featured Swarms (top 6 healthiest), Endangered Needs Seeders strip,
- * and 3-card "Get Started in Seconds" onboarding for `nf` CLI & `nf-relay`.
- * Full catalog feed lives at `/discover`.
+ * Home (`/`) — Minimal Manifesto & Comparison (Concept E) + Featured Models.
+ * Low-density, high-whitespace landing page highlighting NostrFace's key differentiator
+ * (signed Nostr kind:2003 catalog + BitTorrent v1+v2 + SHA-256) with the signature
+ * pixelated `[██████░░░░]` swarm health bar. Full catalog lives at `/discover`.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import {
-  AlertTriangle,
-  ArrowDownToLine,
-  ArrowRight,
-  Check,
-  Copy,
-  Search as SearchIcon,
-  Server,
-  Terminal,
-} from "lucide-react";
+import { ArrowRight, Check, Copy, Search as SearchIcon, ShieldCheck } from "lucide-react";
 import type { ParsedModelEvent } from "@nostrface/core";
 import { useModelFeed, useSwarmHealth } from "../lib/feed";
 import { healthBucket, resolveHealth } from "../lib/health";
-import { loadFollows, loadMutes } from "../lib/store";
-import { downloadCommandFor, humanSize } from "../lib/format";
+import { loadMutes, loadRelays } from "../lib/store";
+import { downloadCommandFor, humanSize, toNpub, truncHex } from "../lib/format";
 import {
+  AsciiHealthBar,
+  Badge,
   Button,
-  CopyCommand,
+  Chip,
   LoadingLine,
   Panel,
   StatusDot,
-  SurvivalBar,
 } from "../components/ui";
-import ModelCard from "../components/ModelCard";
+
+type HeroTab = "search" | "install";
+
+const INSTALL_CMD = "curl -fsSL https://nostrface.co/install.sh | sh";
+
+const COMPARISON_ROWS = [
+  {
+    feature: "Index owner",
+    hub: "Company",
+    mirror: "Single server",
+    nostrface: "Nostr relays",
+  },
+  {
+    feature: "Takedown proof",
+    hub: "No",
+    mirror: "Partial",
+    nostrface: "Yes",
+  },
+  {
+    feature: "Verification",
+    hub: "Trust host",
+    mirror: "Manifest",
+    nostrface: "Schnorr + SHA-256",
+  },
+  {
+    feature: "Accounts",
+    hub: "Required",
+    mirror: "Optional",
+    nostrface: "None",
+  },
+];
 
 export default function Home() {
-  const { models, status, connectedRelays, error } = useModelFeed();
+  const { models, status, error } = useModelFeed();
   const { index } = useSwarmHealth();
   const navigate = useNavigate();
   const searchRef = useRef<HTMLInputElement>(null);
 
+  const [heroTab, setHeroTab] = useState<HeroTab>("search");
   const [queryText, setQueryText] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [follows] = useState<string[]>(() => loadFollows());
   const [mutes] = useState<string[]>(() => loadMutes());
-  const followSet = useMemo(() => new Set(follows), [follows]);
+  const [primaryRelay] = useState<string>(() => loadRelays()[0] ?? "wss://relay.nostrface.co");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -50,7 +71,8 @@ export default function Home() {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       e.preventDefault();
-      searchRef.current?.focus();
+      setHeroTab("search");
+      requestAnimationFrame(() => searchRef.current?.focus());
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -72,68 +94,55 @@ export default function Home() {
   }, [models, index, mutes]);
 
   const kpi = useMemo(() => {
-    const modelItems: ParsedModelEvent[] = [];
-    const datasetItems: ParsedModelEvent[] = [];
     let bytes = 0;
-    let verifiedCount = 0;
     let seeders = 0;
-    let leechers = 0;
-    let trustedHealth = 0;
-    const survival = { immortal: 0, vulnerable: 0, endangered: 0, unknown: 0 };
-
+    let endangered = 0;
     for (const r of catalog) {
-      if (r.m.type === "dataset") datasetItems.push(r.m);
-      else modelItems.push(r.m);
       bytes += r.m.totalSize;
-      if (r.m.files.length > 0 && r.m.files.every((f) => Boolean(f.sha256))) verifiedCount += 1;
       seeders += r.health.seeders;
-      leechers += r.health.leechers;
-      if (r.health.source === "trusted") trustedHealth += 1;
-      survival[healthBucket(r.health)] += 1;
+      if (healthBucket(r.health) === "endangered") endangered += 1;
     }
-
-    const total = catalog.length;
-    const pct = (n: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
-
-    return {
-      total,
-      modelsCount: modelItems.length,
-      datasetsCount: datasetItems.length,
-      bytes,
-      verifiedCount,
-      seeders,
-      leechers,
-      trustedHealth,
-      survival,
-      immPct: pct(survival.immortal),
-      vulPct: pct(survival.vulnerable),
-      endPct: pct(survival.endangered),
-    };
+    return { total: catalog.length, bytes, seeders, endangered };
   }, [catalog]);
 
-  // Featured: healthiest / most seeded items (trusted first, then seeders desc)
-  const featured = useMemo(
-    () =>
-      [...catalog]
-        .sort(
-          (a, b) =>
-            b.health.seeders - a.health.seeders ||
-            Number(b.health.source === "trusted") - Number(a.health.source === "trusted") ||
-            b.m.event.created_at - a.m.event.created_at,
-        )
-        .slice(0, 6),
-    [catalog],
-  );
+  // Featured Models: top 3 healthiest models (prefer SHA-256 verified + highest seeders)
+  const featuredModels = useMemo(() => {
+    const onlyModels = catalog.filter((r) => r.m.type === "model");
+    const pool = onlyModels.length >= 3 ? onlyModels : catalog;
+    return [...pool]
+      .sort((a, b) => {
+        const aHash = a.m.files.length > 0 && a.m.files.every((f) => Boolean(f.sha256)) ? 1 : 0;
+        const bHash = b.m.files.length > 0 && b.m.files.every((f) => Boolean(f.sha256)) ? 1 : 0;
+        return (
+          b.health.seeders - a.health.seeders ||
+          bHash - aHash ||
+          b.m.event.created_at - a.m.event.created_at
+        );
+      })
+      .slice(0, 3);
+  }, [catalog]);
 
-  // Endangered: fewest seeders (<3) and largest payload at risk
-  const endangered = useMemo(
-    () =>
-      catalog
-        .filter((r) => healthBucket(r.health) === "endangered")
-        .sort((a, b) => a.health.seeders - b.health.seeders || b.m.totalSize - a.m.totalSize)
-        .slice(0, 4),
-    [catalog],
-  );
+  // Signed kind:2003 showcase event (prefer hybrid v1+v2 with active seeders)
+  const sampleEvent = useMemo(() => {
+    if (catalog.length === 0) return null;
+    const withV2 = catalog.filter((r) => Boolean(r.m.infoHashV2));
+    const pool = withV2.length > 0 ? withV2 : catalog;
+    return [...pool].sort(
+      (a, b) =>
+        b.health.seeders - a.health.seeders || b.m.event.created_at - a.m.event.created_at,
+    )[0];
+  }, [catalog]);
+
+  // Swarming Now: 4 active swarms (include datasets too, avoid repeating all 3 featured when possible)
+  const swarmingRows = useMemo(() => {
+    const featuredIds = new Set(featuredModels.map((r) => r.m.infoHashHex.toLowerCase()));
+    const sorted = [...catalog].sort(
+      (a, b) =>
+        b.health.seeders - a.health.seeders || b.m.event.created_at - a.m.event.created_at,
+    );
+    const others = sorted.filter((r) => !featuredIds.has(r.m.infoHashHex.toLowerCase()));
+    return (others.length >= 4 ? others : sorted).slice(0, 4);
+  }, [catalog, featuredModels]);
 
   const submitSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -141,15 +150,18 @@ export default function Home() {
     navigate(q ? `/search?q=${encodeURIComponent(q)}` : "/search");
   };
 
-  const copySeedCmd = async (id: string, m: ParsedModelEvent) => {
+  const copyText = async (id: string, value: string) => {
     try {
-      await navigator.clipboard.writeText(downloadCommandFor(m, true));
+      await navigator.clipboard.writeText(value);
       setCopiedId(id);
       setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1500);
     } catch {
-      /* denied */
+      /* clipboard denied */
     }
   };
+
+  const copyPull = (m: ParsedModelEvent) =>
+    copyText(m.infoHashHex, downloadCommandFor(m, true));
 
   const dot =
     status === "open"
@@ -160,183 +172,131 @@ export default function Home() {
           ? "offline"
           : "connecting";
 
-  const ratioLabel =
-    kpi.leechers > 0 ? `${(kpi.seeders / kpi.leechers).toFixed(1)}:1` : kpi.seeders > 0 ? "∞" : "—";
-
   return (
-    <main className="mx-auto max-w-[1280px] px-4 sm:px-6 pb-8 space-y-10">
-      {/* Centered Hero — open editorial typography over subtle terminal grid */}
-      <section className="pt-8 sm:pt-12 pb-2 text-center space-y-6">
-        <div className="inline-flex items-center gap-2 rounded-full border border-edge bg-panel px-3 py-1 font-mono text-[11px] text-ink-dim">
-          <StatusDot state={dot} />
-          <span>
-            {status === "open"
-              ? `${connectedRelays} Nostr relay${connectedRelays === 1 ? "" : "s"} live`
-              : status === "connecting"
-                ? "connecting to Nostr relays…"
-                : status === "degraded"
-                  ? "cached relay snapshot"
-                  : "offline"}
-          </span>
-          <span className="text-ink-faint">·</span>
-          <Link to="/cli" className="text-primary font-semibold hover:underline">
-            Install nf CLI →
-          </Link>
-        </div>
-
-        <div className="space-y-3 max-w-3xl mx-auto">
-          <h1 className="font-display text-4xl sm:text-5xl md:text-[56px] font-bold tracking-tight text-ink leading-[1.06]">
-            The uncensorable archive for{" "}
-            <span className="text-primary">open-weight AI.</span>
+    <main className="mx-auto max-w-[1080px] px-4 sm:px-6 pb-16 space-y-16 sm:space-y-20">
+      {/* Section 1 — Minimal Hero + Single Tabbed Terminal Widget */}
+      <section className="pt-12 sm:pt-20 space-y-8 text-center">
+        <div className="space-y-4 max-w-2xl mx-auto">
+          <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-ink leading-[1.08]">
+            Uncensorable AI weights,{" "}
+            <span className="text-primary">verified by math.</span>
           </h1>
-          <p className="font-sans text-sm sm:text-base text-ink-dim leading-relaxed max-w-2xl mx-auto">
-            Open models and datasets preserved across BitTorrent v1+v2 swarms, HTTP WebSeeds, and decentralized{" "}
-            <code className="font-mono text-xs sm:text-sm rounded border border-edge bg-panel px-1.5 py-0.5 text-ink">
-              Nostr
-            </code>{" "}
-            relays.
-          </p>
-          <p className="font-mono text-[11px] text-ink-faint">
-            MIT-licensed · SHA-256 verified · zero central storage · zero accounts · anyone can mirror it.
+          <p className="text-sm sm:text-base text-ink-dim leading-relaxed max-w-xl mx-auto">
+            An open-weight model and dataset archive indexed on decentralized Nostr relays and distributed over BitTorrent v1+v2.
           </p>
         </div>
 
-        {/* Centered Search bar */}
-        <form
-          onSubmit={submitSearch}
-          className="max-w-2xl mx-auto flex items-stretch gap-2"
-          role="search"
-        >
-          <div className="flex-1 flex items-center gap-2.5 rounded border border-edge-strong bg-panel px-3.5 focus-within:border-primary transition-colors min-w-0">
-            <span className="font-mono text-sm font-bold text-primary select-none">&gt;</span>
-            <input
-              ref={searchRef}
-              value={queryText}
-              onChange={(e) => setQueryText(e.target.value)}
-              placeholder="Search models & datasets (e.g. Qwen, DeepSeek, GGUF)..."
-              aria-label="Search open-weight models and datasets"
-              className="flex-1 min-w-0 bg-transparent py-3 font-mono text-xs sm:text-sm text-ink placeholder:text-ink-faint focus:outline-none"
-            />
-            <kbd className="hidden sm:inline-flex items-center justify-center rounded border border-edge-strong bg-panel-subtle px-1.5 py-0.5 font-mono text-[10px] text-ink-faint">
-              /
-            </kbd>
-          </div>
-          <Button type="submit" variant="primary" className="px-5">
-            <SearchIcon className="w-3.5 h-3.5" aria-hidden="true" />
-            Search
-          </Button>
-        </form>
-
-        {/* Browse shortcuts */}
-        <div className="flex items-center justify-center gap-2 flex-wrap font-mono text-[11px]">
-          <span className="text-ink-faint uppercase tracking-wider text-[10px]">Browse:</span>
-          <Link
-            to="/discover"
-            className="rounded border border-edge-strong bg-panel px-2.5 py-1 text-ink hover:border-primary hover:text-primary transition-colors"
-          >
-            Models
-          </Link>
-          <Link
-            to="/discover?type=dataset"
-            className="rounded border border-edge-strong bg-panel px-2.5 py-1 text-ink-dim hover:border-info hover:text-info transition-colors"
-          >
-            Datasets
-          </Link>
-          <Link
-            to="/search?format=gguf"
-            className="rounded border border-edge-strong bg-panel px-2.5 py-1 text-ink-dim hover:border-primary hover:text-primary transition-colors"
-          >
-            GGUF Quants
-          </Link>
-          <Link
-            to="/search?format=safetensors"
-            className="rounded border border-edge-strong bg-panel px-2.5 py-1 text-ink-dim hover:border-primary hover:text-primary transition-colors"
-          >
-            Safetensors
-          </Link>
-          <Link
-            to="/search?health=endangered"
-            className="rounded border border-danger/50 bg-danger-tint px-2.5 py-1 text-danger hover:bg-danger hover:text-on-primary transition-colors"
-          >
-            Endangered
-          </Link>
-        </div>
-      </section>
-
-      {/* Unified 4-Column Network Summary Panel */}
-      <section aria-label="Network statistics">
-        <Panel className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-edge overflow-hidden">
-          <div className="p-5 space-y-1.5">
-            <div className="font-mono text-[11px] text-ink-faint">Verified Archives</div>
-            <div className="font-display text-3xl font-bold text-primary tabular-nums">
-              {kpi.verifiedCount.toLocaleString()}
+        {/* Single centered terminal widget: Search Catalog | Install nf CLI */}
+        <Panel className="max-w-[660px] mx-auto text-left overflow-hidden">
+          <div className="flex items-center justify-between gap-2 px-4 border-b border-edge bg-panel-subtle/60">
+            <div role="tablist" aria-label="Quickstart mode" className="flex items-center gap-4">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={heroTab === "search"}
+                onClick={() => setHeroTab("search")}
+                className={`ow-tab py-2.5 font-mono text-xs font-semibold transition-colors cursor-pointer ${
+                  heroTab === "search" ? "text-primary" : "text-ink-dim hover:text-ink"
+                }`}
+              >
+                Search Catalog
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={heroTab === "install"}
+                onClick={() => setHeroTab("install")}
+                className={`ow-tab py-2.5 font-mono text-xs font-semibold transition-colors cursor-pointer ${
+                  heroTab === "install" ? "text-primary" : "text-ink-dim hover:text-ink"
+                }`}
+              >
+                Install nf CLI
+              </button>
             </div>
-            <div className="font-mono text-[11px] text-ink-dim tabular-nums">
-              {humanSize(kpi.bytes)} indexed · {kpi.total > 0 ? Math.round((kpi.verifiedCount / kpi.total) * 100) : 0}% SHA-256
-            </div>
+            <span className="font-mono text-[11px] text-ink-faint">kind:2003</span>
           </div>
 
-          <div className="p-5 space-y-1.5">
-            <div className="font-mono text-[11px] text-ink-faint">Catalog</div>
-            <div className="font-display text-3xl font-bold text-ink tabular-nums">
-              {kpi.total.toLocaleString()}
-            </div>
-            <div className="font-mono text-[11px] text-ink-dim tabular-nums">
-              {kpi.modelsCount} models · {kpi.datasetsCount} datasets
-            </div>
-          </div>
-
-          <div className="p-5 space-y-1.5">
-            <div className="font-mono text-[11px] text-ink-faint">Live Swarm</div>
-            <div className="font-display text-3xl font-bold text-ok tabular-nums">
-              {kpi.seeders.toLocaleString()}
-            </div>
-            <div className="font-mono text-[11px] text-ink-dim tabular-nums">
-              seeders · {kpi.leechers.toLocaleString()} leechers · S:L {ratioLabel}
-            </div>
-          </div>
-
-          <div className="p-5 flex flex-col justify-between gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-mono text-[11px] text-ink-faint">Swarm Survival</span>
-              <Link to="/swarm" className="font-mono text-[11px] text-primary hover:underline">
-                Telemetry →
-              </Link>
-            </div>
-            <div className="font-display text-3xl font-bold text-ok tabular-nums leading-none">
-              {kpi.immPct}%
-            </div>
-            <div className="space-y-1.5">
-              <SurvivalBar
-                immortal={kpi.survival.immortal}
-                vulnerable={kpi.survival.vulnerable}
-                endangered={kpi.survival.endangered}
-                unknown={kpi.survival.unknown}
-                heightClass="h-2"
-              />
-              <div className="flex items-center justify-between font-mono text-[10px] tabular-nums">
-                <span className="text-ok">{kpi.immPct}% immortal</span>
-                <span className="text-warn">{kpi.vulPct}% vulnerable</span>
-                <span className="text-danger">{kpi.endPct}% endangered</span>
+          <div className="p-4">
+            {heroTab === "search" ? (
+              <form onSubmit={submitSearch} className="flex items-stretch gap-2" role="search">
+                <div className="flex-1 flex items-center gap-2.5 rounded border border-edge-strong bg-panel-subtle px-3 focus-within:border-primary transition-colors min-w-0">
+                  <span className="font-mono text-sm font-bold text-primary select-none">&gt;</span>
+                  <input
+                    ref={searchRef}
+                    value={queryText}
+                    onChange={(e) => setQueryText(e.target.value)}
+                    placeholder="search models, datasets, infohashes..."
+                    aria-label="Search open-weight models and datasets"
+                    className="flex-1 min-w-0 bg-transparent py-2.5 font-mono text-xs sm:text-sm text-ink placeholder:text-ink-faint focus:outline-none"
+                  />
+                  <kbd className="hidden sm:inline-flex items-center justify-center rounded border border-edge-strong bg-panel px-1.5 py-0.5 font-mono text-[10px] text-ink-faint">
+                    /
+                  </kbd>
+                </div>
+                <Button type="submit" variant="primary" className="px-4">
+                  <SearchIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                  Search
+                </Button>
+              </form>
+            ) : (
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-2 rounded border border-edge-strong bg-panel-subtle px-3 py-2.5 font-mono text-xs sm:text-sm">
+                  <span className="text-primary select-none shrink-0">$</span>
+                  <code className="flex-1 min-w-0 overflow-x-auto whitespace-nowrap text-ink">
+                    {INSTALL_CMD}
+                  </code>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => copyText("install", INSTALL_CMD)}
+                    aria-label="Copy install command"
+                  >
+                    {copiedId === "install" ? (
+                      <Check className="w-3.5 h-3.5 text-ok" aria-hidden="true" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
+                    {copiedId === "install" ? "Copied" : "Copy"}
+                  </Button>
+                </div>
+                <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-ink-faint">
+                  <span>macOS &amp; Linux · Node.js 22+ · Zero accounts</span>
+                  <Link to="/cli" className="text-primary hover:underline">
+                    CLI &amp; Relay Docs →
+                  </Link>
+                </div>
               </div>
-            </div>
+            )}
+          </div>
+
+          <div className="px-4 py-2.5 border-t border-edge bg-panel-subtle/40 flex items-center justify-between gap-3 flex-wrap font-mono text-[11px] text-ink-faint tabular-nums">
+            <span className="inline-flex items-center gap-2">
+              <StatusDot state={dot} />
+              <span>
+                {kpi.total.toLocaleString()} archives · {humanSize(kpi.bytes)} ·{" "}
+                {kpi.seeders.toLocaleString()} seeders
+              </span>
+            </span>
+            <span className="truncate">{primaryRelay}</span>
           </div>
         </Panel>
+
+        {error && (
+          <p className="font-mono text-xs text-danger max-w-xl mx-auto">{error}</p>
+        )}
       </section>
 
-      {error && (
-        <Panel className="p-4 border-danger/50 bg-danger-tint font-mono text-xs text-danger break-all">
-          {error}
-        </Panel>
-      )}
+      <hr className="border-edge" />
 
-      {/* Featured Archives */}
-      <section aria-label="Featured archives" className="space-y-4">
-        <div className="flex items-end justify-between gap-3 flex-wrap">
-          <div>
-            <h2 className="font-display text-xl font-bold text-ink">Featured Archives</h2>
-            <p className="font-mono text-xs text-ink-dim mt-0.5">
-              Verified open weights and datasets actively swarming across BitTorrent and Nostr.
+      {/* Section 2 — Featured Models (calm 3-card showcase) */}
+      <section aria-label="Featured models" className="space-y-6">
+        <div className="flex items-end justify-between gap-4 flex-wrap">
+          <div className="space-y-1">
+            <h2 className="font-display text-2xl font-bold tracking-tight text-ink">
+              Featured Models
+            </h2>
+            <p className="text-sm text-ink-dim">
+              Open weights actively swarming across BitTorrent peers and HTTP WebSeeds.
             </p>
           </div>
           <Link
@@ -348,154 +308,285 @@ export default function Home() {
           </Link>
         </div>
 
-        {status === "connecting" && featured.length === 0 ? (
+        {status === "connecting" && featuredModels.length === 0 ? (
           <Panel className="p-6">
             <LoadingLine text="querying configured Nostr relays…" />
           </Panel>
-        ) : featured.length === 0 ? (
+        ) : featuredModels.length === 0 ? (
           <Panel className="p-8 text-center font-mono text-xs text-ink-dim">
-            No artifacts indexed yet. Check relay settings or publish the first archive.
+            No models indexed yet — configure relays in Settings or publish a kind-2003 event.
           </Panel>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {featured.map(({ m, health }) => (
-              <ModelCard
-                key={m.event.id}
-                m={m}
-                health={health}
-                followed={followSet.has(m.event.pubkey)}
-              />
-            ))}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            {featuredModels.map(({ m, health }) => {
+              const primaryFmt = m.formats[0] ?? (m.type === "dataset" ? "dataset" : "weights");
+              const isCopied = copiedId === m.infoHashHex;
+              return (
+                <Panel
+                  key={m.event.id}
+                  className="p-5 flex flex-col justify-between gap-5 hover:border-edge-strong transition-colors"
+                >
+                  <div className="space-y-2.5 min-w-0">
+                    <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+                      <Chip>{primaryFmt}</Chip>
+                      <span className="text-ink-faint tabular-nums">
+                        {m.totalSize > 0 ? humanSize(m.totalSize) : "—"}
+                      </span>
+                    </div>
+                    <div className="min-w-0">
+                      <Link
+                        to={`/model/${m.infoHashHex}`}
+                        className="font-display text-base font-bold text-ink hover:text-primary block truncate transition-colors"
+                        title={m.title}
+                      >
+                        {m.title}
+                      </Link>
+                      <div className="font-mono text-[11px] text-ink-faint truncate mt-0.5">
+                        {m.modelId}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-4">
+                    <AsciiHealthBar
+                      seeders={health.seeders}
+                      health={health.health}
+                      unknown={health.source === "none"}
+                      mode="seeders"
+                    />
+                    <div className="flex items-center justify-between gap-2 pt-3 border-t border-edge/80">
+                      <span className="font-mono text-[11px] text-ink-faint truncate">
+                        {m.license ?? (m.infoHashV2 ? "BEP-52 v1+v2" : "BitTorrent")}
+                      </span>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => copyPull(m)}
+                        title={`Copy: ${downloadCommandFor(m, true)}`}
+                      >
+                        {isCopied ? (
+                          <Check className="w-3 h-3 text-ok" aria-hidden="true" />
+                        ) : (
+                          <Copy className="w-3 h-3" aria-hidden="true" />
+                        )}
+                        {isCopied ? "Copied" : "Copy nf pull"}
+                      </Button>
+                    </div>
+                  </div>
+                </Panel>
+              );
+            })}
           </div>
         )}
       </section>
 
-      {/* Endangered Rescue Strip */}
-      {endangered.length > 0 && (
-        <section aria-label="Endangered archives" className="space-y-4">
-          <div className="flex items-end justify-between gap-3 flex-wrap">
-            <div>
-              <div className="flex items-center gap-2">
-                <AlertTriangle className="w-4 h-4 text-danger" aria-hidden="true" />
-                <h2 className="font-display text-xl font-bold text-ink">Endangered Archives</h2>
-              </div>
-              <p className="font-mono text-xs text-ink-dim mt-0.5">
-                Large open weights with fewer than 3 active seeders — pledge spare disk to keep them alive.
-              </p>
-            </div>
-            <Link
-              to="/swarm"
-              className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-danger hover:underline"
-            >
-              Open Pledge Simulator ({kpi.survival.endangered} endangered)
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </Link>
-          </div>
+      <hr className="border-edge" />
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3.5">
-            {endangered.map(({ m, health }) => (
-              <Panel key={m.infoHashHex} className="p-4 border-danger/35 flex flex-col justify-between gap-3">
-                <div className="space-y-1 min-w-0">
-                  <Link
-                    to={`/model/${m.infoHashHex}`}
-                    className="font-display text-sm font-bold text-ink hover:text-primary block truncate"
-                    title={m.title}
-                  >
-                    {m.title}
-                  </Link>
-                  <div className="font-mono text-[10px] text-ink-faint truncate">{m.modelId}</div>
-                </div>
-                <div className="flex items-center justify-between gap-2 font-mono text-xs">
-                  <span className="text-danger font-semibold tabular-nums">
-                    {health.seeders} seeder{health.seeders === 1 ? "" : "s"}
-                  </span>
-                  <span className="text-ink-dim tabular-nums">{humanSize(m.totalSize)}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => copySeedCmd(m.infoHashHex, m)}
-                  className="w-full inline-flex items-center justify-center gap-1.5 rounded border border-danger/50 bg-danger-tint py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-danger hover:bg-danger hover:text-on-primary transition-colors cursor-pointer"
-                  title={`Copy: ${downloadCommandFor(m, true)}`}
-                >
-                  {copiedId === m.infoHashHex ? (
-                    <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                  )}
-                  {copiedId === m.infoHashHex ? "Copied seed cmd" : "Copy Seed Command"}
-                </button>
-              </Panel>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Get Started in Seconds — 3-card CLI / Node onboarding */}
-      <section aria-label="Get started with NostrFace" className="space-y-4">
-        <div className="flex items-end justify-between gap-3 flex-wrap">
-          <div>
-            <h2 className="font-display text-xl font-bold text-ink">Get Started in Seconds</h2>
-            <p className="font-mono text-xs text-ink-dim mt-0.5">
-              Use NostrFace as a verified pull client, volunteer seeder, or independent Nostr relay.
+      {/* Section 3 — The Key Difference + Live Signed kind:2003 Event */}
+      <section aria-label="The key difference" className="grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
+        <div className="space-y-6">
+          <div className="space-y-2">
+            <h2 className="font-display text-2xl font-bold tracking-tight text-ink">
+              The Key Difference
+            </h2>
+            <p className="text-sm text-ink-dim leading-relaxed max-w-md">
+              No single point of takedown. Every model and dataset release is cryptographically signed by its publisher and mirrored across open Nostr relays.
             </p>
           </div>
-          <Link
-            to="/cli"
-            className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-primary hover:underline"
-          >
-            CLI &amp; Node Docs
-            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-          </Link>
+
+          <div className="table-wrapper">
+            <table className="w-full text-left border-collapse font-mono text-xs">
+              <thead>
+                <tr className="border-b border-edge text-[11px] text-ink-faint">
+                  <th scope="col" className="py-2.5 pr-3 font-normal" />
+                  <th scope="col" className="py-2.5 px-3 font-medium">
+                    Centralized Hub
+                  </th>
+                  <th scope="col" className="py-2.5 px-3 font-medium">
+                    Single Mirror
+                  </th>
+                  <th scope="col" className="py-2.5 pl-3 font-semibold text-primary">
+                    NostrFace
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-edge/70">
+                {COMPARISON_ROWS.map((row) => (
+                  <tr key={row.feature}>
+                    <th scope="row" className="py-3.5 pr-3 font-normal text-ink-dim">
+                      {row.feature}
+                    </th>
+                    <td className="py-3.5 px-3 text-ink-faint">{row.hub}</td>
+                    <td className="py-3.5 px-3 text-ink-faint">{row.mirror}</td>
+                    <td className="py-3.5 pl-3 font-semibold text-primary">{row.nostrface}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Panel className="p-5 flex flex-col justify-between gap-4">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 font-display text-base font-bold text-ink">
-                <Terminal className="w-4 h-4 text-primary" aria-hidden="true" />
-                Install the <code className="font-mono text-primary">nf</code> CLI
-              </div>
-              <p className="font-mono text-xs text-ink-dim leading-relaxed">
-                Pre-built bundle for macOS &amp; Linux (Node.js 22+). Zero accounts, MIT-licensed.
-              </p>
-            </div>
-            <CopyCommand command="curl -fsSL https://nostrface.co/install.sh | sh" compact />
-            <Link to="/cli" className="font-mono text-xs text-primary hover:underline">
-              Install guide &amp; .tar.gz →
-            </Link>
-          </Panel>
+        {/* Live Signed kind:2003 Event anatomy card */}
+        <Panel className="p-6 space-y-5">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-edge">
+            <span className="font-mono text-xs text-ink-faint">Signed kind:2003 Event</span>
+            <Badge tone="verified">
+              <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+              SIG VALID
+            </Badge>
+          </div>
 
-          <Panel className="p-5 flex flex-col justify-between gap-4">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 font-display text-base font-bold text-ink">
-                <ArrowDownToLine className="w-4 h-4 text-ok" aria-hidden="true" />
-                Pull &amp; Verify Weights
+          {sampleEvent ? (
+            <>
+              <div className="space-y-1 min-w-0">
+                <Link
+                  to={`/model/${sampleEvent.m.infoHashHex}`}
+                  className="font-display text-lg font-bold text-ink hover:text-primary block truncate transition-colors"
+                >
+                  {sampleEvent.m.title}
+                </Link>
+                <div className="font-mono text-[11px] text-ink-faint truncate" title={toNpub(sampleEvent.m.event.pubkey)}>
+                  {toNpub(sampleEvent.m.event.pubkey)}
+                </div>
               </div>
-              <p className="font-mono text-xs text-ink-dim leading-relaxed">
-                SHA-256 verified multi-source downloads via BitTorrent peers + HTTP WebSeeds.
-              </p>
-            </div>
-            <CopyCommand command="nf pull Qwen/Qwen4-35B-A3B --seed" compact />
-            <Link to="/discover" className="font-mono text-xs text-primary hover:underline">
-              Browse all models &amp; datasets →
-            </Link>
-          </Panel>
 
-          <Panel className="p-5 flex flex-col justify-between gap-4">
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-2 font-display text-base font-bold text-ink">
-                <Server className="w-4 h-4 text-info" aria-hidden="true" />
-                Run an Independent Relay
+              <div className="rounded border border-edge bg-panel-subtle p-3.5 font-mono text-xs space-y-2">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-ink-faint shrink-0">btih</span>
+                  <span className="text-ink truncate">{sampleEvent.m.infoHashHex}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-ink-faint shrink-0">
+                    {sampleEvent.m.infoHashV2 ? "btmh" : "event"}
+                  </span>
+                  <span className="text-ink-dim truncate">
+                    {sampleEvent.m.infoHashV2
+                      ? `1220${sampleEvent.m.infoHashV2}`
+                      : truncHex(sampleEvent.m.event.id, 18, 12)}
+                  </span>
+                </div>
               </div>
-              <p className="font-mono text-xs text-ink-dim leading-relaxed">
-                Zero central weight storage (~60 MB RAM). Mirror the Nostr index on any VPS or Tor .onion.
-              </p>
-            </div>
-            <CopyCommand command="nf-relay --port=7777 --data=./events.json" compact />
-            <Link to="/cli" className="font-mono text-xs text-primary hover:underline">
-              Relay &amp; Tor setup →
+
+              <div className="flex items-center justify-between gap-3 flex-wrap pt-1">
+                <AsciiHealthBar
+                  seeders={sampleEvent.health.seeders}
+                  health={sampleEvent.health.health}
+                  unknown={sampleEvent.health.source === "none"}
+                  mode="seeders"
+                />
+                <Link
+                  to={`/model/${sampleEvent.m.infoHashHex}`}
+                  className="font-mono text-xs text-primary hover:underline"
+                >
+                  Inspect event →
+                </Link>
+              </div>
+            </>
+          ) : (
+            <LoadingLine text="awaiting signed kind-2003 event from relays…" />
+          )}
+        </Panel>
+      </section>
+
+      <hr className="border-edge" />
+
+      {/* Section 4 — Swarming Now (spacious 4-row minimalist table) */}
+      <section aria-label="Swarming now" className="space-y-6">
+        <div className="flex items-baseline justify-between gap-3 flex-wrap">
+          <h2 className="font-display text-2xl font-bold tracking-tight text-ink">
+            Swarming Now
+          </h2>
+          <span className="font-mono text-xs text-ink-faint">Live BitTorrent v1+v2</span>
+        </div>
+
+        {swarmingRows.length > 0 ? (
+          <div tabIndex={0} role="region" aria-label="Active swarms" className="table-wrapper">
+            <table className="w-full text-left border-collapse min-w-[640px]">
+              <thead>
+                <tr className="border-b border-edge font-mono text-[11px] text-ink-faint">
+                  <th scope="col" className="py-3 pr-4 font-normal">
+                    Archive
+                  </th>
+                  <th scope="col" className="py-3 px-4 font-normal whitespace-nowrap">
+                    Size
+                  </th>
+                  <th scope="col" className="py-3 px-4 font-normal">
+                    Swarm
+                  </th>
+                  <th scope="col" className="py-3 pl-4 font-normal text-right">
+                    Pull
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-edge/70 font-mono text-xs">
+                {swarmingRows.map(({ m, health }) => {
+                  const isCopied = copiedId === m.infoHashHex;
+                  return (
+                    <tr
+                      key={m.event.id}
+                      className="hover:bg-panel/60 transition-colors"
+                    >
+                      <th scope="row" className="py-4 pr-4 font-medium text-ink">
+                        <Link
+                          to={`/model/${m.infoHashHex}`}
+                          className="hover:text-primary transition-colors block truncate max-w-[340px]"
+                          title={m.title}
+                        >
+                          {m.title}
+                        </Link>
+                      </th>
+                      <td className="py-4 px-4 text-ink-dim whitespace-nowrap tabular-nums">
+                        {m.totalSize > 0 ? humanSize(m.totalSize) : "—"}
+                      </td>
+                      <td className="py-4 px-4 whitespace-nowrap">
+                        <AsciiHealthBar
+                          seeders={health.seeders}
+                          health={health.health}
+                          unknown={health.source === "none"}
+                          mode="seeders"
+                        />
+                      </td>
+                      <td className="py-4 pl-4 text-right whitespace-nowrap">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => copyPull(m)}
+                          title={`Copy: ${downloadCommandFor(m, true)}`}
+                        >
+                          {isCopied ? (
+                            <Check className="w-3 h-3 text-ok" aria-hidden="true" />
+                          ) : (
+                            <Copy className="w-3 h-3" aria-hidden="true" />
+                          )}
+                          {isCopied ? "Copied" : "Copy nf pull"}
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <LoadingLine text="loading active swarms…" />
+        )}
+
+        <div className="flex items-center justify-between gap-4 flex-wrap pt-2 font-mono text-xs">
+          <Link
+            to="/discover"
+            className="inline-flex items-center gap-1.5 font-semibold text-primary hover:underline"
+          >
+            Open full catalog
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </Link>
+          {kpi.endangered > 0 && (
+            <Link
+              to="/swarm"
+              className="inline-flex items-center gap-1.5 text-danger hover:underline"
+            >
+              {kpi.endangered} endangered archives need seeders →
             </Link>
-          </Panel>
+          )}
         </div>
       </section>
     </main>
