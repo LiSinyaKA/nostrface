@@ -5,12 +5,13 @@
  */
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { Menu, Moon, Sun, Terminal, User, X } from "lucide-react";
+import { Menu, Moon, Sun, User, X } from "lucide-react";
 import { isNip07Available, loadOrCreateLocalKey } from "@nostrface/core";
 import { loadRelays, probeRelay, RELAYS_CHANGED_EVENT } from "../lib/store";
 import { truncPubkey } from "../lib/format";
 import { useTheme } from "../lib/theme";
 import { StatusDot } from "./ui";
+import NostrFaceLogo from "./NostrFaceLogo";
 
 const NAV_ITEMS = [
   { to: "/", label: "Discover", end: true },
@@ -109,10 +110,8 @@ export default function TopNavBar() {
     <header className="sticky top-0 z-30 border-b border-edge bg-panel/95 backdrop-blur">
       <div className="mx-auto max-w-[1440px] px-4 sm:px-6 h-14 flex items-center gap-4">
         {/* Brand */}
-        <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
-          <span className="flex items-center justify-center w-7 h-7 rounded bg-primary text-on-primary font-mono text-xs font-bold ow-glow">
-            <Terminal className="w-4 h-4" aria-hidden="true" />
-          </span>
+        <Link to="/" className="nf-brand flex items-center gap-2.5 shrink-0 group">
+          <NostrFaceLogo size={28} className="ow-glow rounded" />
           <span className="font-display text-base font-bold tracking-tight text-ink">
             NostrFace
           </span>

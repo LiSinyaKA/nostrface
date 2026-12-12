@@ -207,3 +207,47 @@ body {
     animation: none;
   }
 }
+
+/* NostrFace logo: drop-down "deal with it" pixel shades + smirk on hover/focus */
+.nf-logo .nf-shades {
+  transform: translateY(-12px);
+  opacity: 0;
+  transition:
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 140ms ease;
+}
+
+.nf-logo .nf-eyes {
+  opacity: 1;
+  transition: opacity 140ms ease;
+}
+
+.nf-logo .nf-smirk {
+  opacity: 0;
+  transition: opacity 120ms ease 140ms;
+}
+
+.nf-brand:hover .nf-logo .nf-shades,
+.nf-brand:focus-visible .nf-logo .nf-shades {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+.nf-brand:hover .nf-logo .nf-eyes,
+.nf-brand:focus-visible .nf-logo .nf-eyes {
+  opacity: 0;
+}
+
+.nf-brand:hover .nf-logo .nf-smirk,
+.nf-brand:focus-visible .nf-logo .nf-smirk {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nf-logo .nf-shades,
+  .nf-logo .nf-eyes,
+  .nf-logo .nf-smirk {
+    transition-duration: 0ms;
+    transition-delay: 0ms;
+  }
+}
