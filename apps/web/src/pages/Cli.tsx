@@ -80,12 +80,12 @@ export default function Cli() {
           </span>
           <span>·</span>
           <a
-            href="https://github.com/xbtoshi/nostrface"
+            href="https://github.com/nostrface/nostrface"
             target="_blank"
             rel="noopener noreferrer"
             className="text-primary hover:underline"
           >
-            github.com/xbtoshi/nostrface →
+            github.com/nostrface/nostrface →
           </a>
         </div>
       </Panel>

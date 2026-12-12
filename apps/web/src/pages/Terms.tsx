@@ -77,12 +77,12 @@ export default function Terms() {
             The NostrFace web app, <code className="font-mono text-xs text-ink">nf</code> CLI, and{" "}
             <code className="font-mono text-xs text-ink">nf-relay</code> software are released under the MIT License (
             <a
-              href="https://github.com/xbtoshi/nostrface"
+              href="https://github.com/nostrface/nostrface"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 font-mono text-xs text-primary hover:underline"
             >
-              github.com/xbtoshi/nostrface
+              github.com/nostrface/nostrface
               <ExternalLink className="w-3 h-3" aria-hidden="true" />
             </a>
             ) and provided &ldquo;AS IS&rdquo;, without warranty of any kind, express or implied. In no event shall the authors or relay operators be liable for any claim, damages, or other liability arising from use of the software or third-party archives.
