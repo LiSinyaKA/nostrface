@@ -18,6 +18,11 @@
  *                  and rewritten (atomically) after every accepted event, so
  *                  the relay survives restarts. All event kinds persist.
  *
+ *   --scrape-interval=15m  periodically scrape the trackers of every stored
+ *                  kind-2003 model (newest per id) and publish signed kind-2005
+ *                  `tracker-scrape` health events to this relay itself.
+ *                  Requires --scrape-nsec=nsec1... (or OW_SCRAPE_NSEC env).
+ *
  * Exposed both as a library (startRelay) for e2e tests and as the `ow-relay`
  * bin.
  */
@@ -27,6 +32,17 @@ import { verifyEvent, type Event } from "nostr-tools";
 import { fileURLToPath } from "node:url";
 import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
+
+import { nip19 } from "nostr-tools";
+import { DEFAULT_TRACKERS, parseModelEvent, type ParsedModelEvent } from "@openweights/core/node";
+
+import {
+  healthEventsFromReports,
+  latestPerModel,
+  parseDuration,
+  scrapeModels,
+  type ModelScrapeReport,
+} from "./scrape.js";
 
 const MAX_STORED = 10_000;
 /** Reject oversized frames (ws default is ~100 MB). */
@@ -72,15 +88,43 @@ function applyDeletion(store: Event[], del: Event): Event[] {
   });
 }
 
+export interface RelayScrapeOptions {
+  /** run a scrape cycle every N ms (0/undefined = only via scrapeNow()) */
+  intervalMs?: number;
+  /** signing key for the kind-2005 health events */
+  secretKey: Uint8Array;
+  /** extra trackers scraped for every model */
+  trackers?: string[];
+  /** trackers used for models that publish none (default: core DEFAULT_TRACKERS) */
+  fallbackTrackers?: readonly string[];
+  /** per-tracker timeout */
+  timeoutMs?: number;
+  /** delay before the first scheduled cycle (default 5000 ms) */
+  initialDelayMs?: number;
+  /** called after every cycle (logging) */
+  onCycle?: (r: ScrapeCycleResult) => void;
+}
+
+export interface ScrapeCycleResult {
+  models: number;
+  published: number;
+  reports: ModelScrapeReport[];
+  error?: string;
+}
+
 export interface RelayOptions {
   /** JSON file for durable storage of all accepted events */
   dataPath?: string;
+  /** in-process tracker scraper publishing kind-2005 events to this relay */
+  scrape?: RelayScrapeOptions;
 }
 
 export interface RelayHandle {
   port: number;
   url: string;
   eventCount(): number;
+  /** run one scrape cycle now (requires options.scrape) */
+  scrapeNow(): Promise<ScrapeCycleResult>;
   close(): Promise<void>;
 }
 
@@ -133,6 +177,74 @@ export async function startRelay(
     }
   };
 
+  /** Verify, store, persist and fan out one event. */
+  const ingest = (event: Event): boolean => {
+    if (!verifyEvent(event)) return false;
+    if (event.kind === DELETION_KIND) {
+      stored = applyDeletion(stored, event);
+    }
+    // deletion events are kept too so other relays can learn about them
+    // (NIP-09), bounded like everything else
+    stored.push(event);
+    if (stored.length > MAX_STORED) stored.splice(0, stored.length - MAX_STORED);
+    persist();
+    sendToSubscribers(event);
+    return true;
+  };
+
+  // ---- in-process tracker scraper (--scrape-interval) ----
+  let scrapeRunning: Promise<ScrapeCycleResult> | null = null;
+  const runScrape = async (): Promise<ScrapeCycleResult> => {
+    const sc = options.scrape;
+    if (!sc) throw new Error("relay: scraping not configured");
+    const models = latestPerModel(
+      stored
+        .filter((e) => e.kind === 2003)
+        .map((e) => parseModelEvent(e))
+        .filter((p): p is ParsedModelEvent => p !== null),
+    );
+    try {
+      const reports = await scrapeModels(models, {
+        extraTrackers: sc.trackers,
+        fallbackTrackers: sc.fallbackTrackers ?? DEFAULT_TRACKERS,
+        timeoutMs: sc.timeoutMs,
+      });
+      let published = 0;
+      for (const ev of healthEventsFromReports(reports, sc.secretKey)) {
+        if (ingest(ev)) published++;
+      }
+      return { models: models.length, published, reports };
+    } catch (err) {
+      return {
+        models: models.length,
+        published: 0,
+        reports: [],
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  };
+  const scrapeNow = (): Promise<ScrapeCycleResult> => {
+    // never overlap cycles: callers share the in-flight one
+    if (!scrapeRunning) {
+      scrapeRunning = runScrape().finally(() => {
+        scrapeRunning = null;
+      });
+    }
+    return scrapeRunning;
+  };
+  const scrapeTimers: NodeJS.Timeout[] = [];
+  if (options.scrape?.intervalMs && options.scrape.intervalMs > 0) {
+    const sc = options.scrape;
+    const cycle = (): void => {
+      void scrapeNow().then((r) => sc.onCycle?.(r));
+    };
+    const first = setTimeout(cycle, sc.initialDelayMs ?? 5000);
+    const every = setInterval(cycle, sc.intervalMs);
+    first.unref();
+    every.unref();
+    scrapeTimers.push(first, every);
+  }
+
   wss.on("connection", (ws) => {
     subs.set(ws, new Map());
     ws.on("message", (data) => {
@@ -147,19 +259,8 @@ export async function startRelay(
 
       if (type === "EVENT" && rest[0] && typeof rest[0] === "object") {
         const event = rest[0] as Event;
-        if (verifyEvent(event)) {
-          if (event.kind === DELETION_KIND) {
-            stored = applyDeletion(stored, event);
-            // keep the deletion event itself in storage so other relays can
-            // learn about it (NIP-09), but bounded like everything else
-            stored.push(event);
-          } else {
-            stored.push(event);
-          }
-          if (stored.length > MAX_STORED) stored.splice(0, stored.length - MAX_STORED);
-          persist();
+        if (ingest(event)) {
           ws.send(JSON.stringify(["OK", event.id, true, ""]));
-          sendToSubscribers(event);
         } else {
           ws.send(JSON.stringify(["OK", event.id ?? "", false, "invalid: bad signature"]));
         }
@@ -197,8 +298,10 @@ export async function startRelay(
     port: actualPort,
     url: `ws://${host}:${actualPort}`,
     eventCount: () => stored.length,
+    scrapeNow,
     close: () =>
       new Promise<void>((resolve) => {
+        for (const t of scrapeTimers) clearTimeout(t);
         for (const ws of subs.keys()) {
           try {
             ws.close();
@@ -215,12 +318,19 @@ const USAGE = [
   "OpenWeights relay — minimal self-hostable Nostr relay (NIP-01 + NIP-09 deletion)",
   "",
   "usage: ow-relay [--port=N] [--host=ADDR] [--data=EVENTS.json]",
+  "                [--scrape-interval=15m --scrape-nsec=nsec1... [--scrape-tracker=URL]...]",
   "",
   "  --port=N         TCP port to listen on (default 7284)",
   "  --host=ADDR       bind address (default 0.0.0.0)",
   "  --data=EVENTS.json  persist all accepted event kinds to this JSON file;",
   "                    the file is loaded at startup and rewritten atomically",
   "                    after each accepted event (survives restarts)",
+  "  --scrape-interval=D  scrape the trackers of every stored kind-2003 model",
+  "                    (newest per id) every D (e.g. 15m, 1h) and publish signed",
+  "                    kind-2005 tracker-scrape health events to this relay",
+  "  --scrape-nsec=KEY  signing key for health events (or OW_SCRAPE_NSEC env)",
+  "  --scrape-tracker=URL  extra tracker scraped for every model (repeatable)",
+  "  --scrape-timeout=D  per-tracker timeout (default 8s)",
   "",
   "Strict signature verification: events with invalid signatures are",
   "rejected with OK false. Filters support ids/kinds/#e/#x/#d/#p/author/",
@@ -241,10 +351,52 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     const hit = argv.find((a) => a.startsWith(`--${name}=`));
     return hit ? hit.slice(name.length + 3) : undefined;
   };
+  const getAll = (name: string): string[] =>
+    argv.filter((a) => a.startsWith(`--${name}=`)).map((a) => a.slice(name.length + 3));
   const port = Number(get("port") ?? 7284);
   const host = get("host") ?? "0.0.0.0";
   const dataPath = get("data");
-  startRelay(port, host, { dataPath }).then((h) => {
-    console.log(`ow-relay listening on ws://${host}:${h.port}${dataPath ? ` (persisting to ${dataPath})` : ""}`);
+  let scrape: RelayScrapeOptions | undefined;
+  try {
+    const interval = get("scrape-interval");
+    if (interval) {
+      const intervalMs = parseDuration(interval);
+      if (intervalMs < 60_000) throw new Error("--scrape-interval must be >= 1m (be polite to trackers)");
+      const nsec = get("scrape-nsec") ?? process.env.OW_SCRAPE_NSEC;
+      if (!nsec) throw new Error("--scrape-interval requires --scrape-nsec=nsec1... or OW_SCRAPE_NSEC");
+      const timeout = get("scrape-timeout");
+      scrape = {
+        intervalMs,
+        secretKey: decodeKey(nsec),
+        trackers: getAll("scrape-tracker"),
+        timeoutMs: timeout ? parseDuration(timeout) : undefined,
+        onCycle: (r) =>
+          console.log(
+            `ow-relay scrape: ${r.models} models, ${r.published} health events published` +
+              (r.error ? ` (error: ${r.error})` : ""),
+          ),
+      };
+    }
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
+  }
+  startRelay(port, host, { dataPath, scrape }).then((h) => {
+    console.log(
+      `ow-relay listening on ws://${host}:${h.port}` +
+        (dataPath ? ` (persisting to ${dataPath})` : "") +
+        (scrape ? ` (scraping every ${get("scrape-interval")})` : ""),
+    );
   });
+}
+
+function decodeKey(s: string): Uint8Array {
+  const v = s.trim();
+  if (v.startsWith("nsec1")) {
+    const d = nip19.decode(v);
+    if (d.type !== "nsec") throw new Error("--scrape-nsec: not an nsec");
+    return d.data as Uint8Array;
+  }
+  if (/^[0-9a-f]{64}$/i.test(v)) return Uint8Array.from(Buffer.from(v, "hex"));
+  throw new Error("--scrape-nsec: expected nsec1... or 64-hex");
 }

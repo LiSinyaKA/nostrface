@@ -20,6 +20,8 @@
  *   ow seed <dir> --id <org/name> [--torrent f.torrent] [--name N] [--piece-length N]
  *        [--revision sha] [--author npub]... [--tracker url]... [--no-dht]
  *        [--seed-ratio N] [--seed-time 1h] [--relay ...]
+ *   ow scrape <org/name> | --all [--tracker url]... [--no-default-trackers]
+ *        [--timeout 8s] [--publish --nsec nsec1...] [--relay ...]
  *   ow hf-import <org/name> [--dataset] [--revision rev] [--out dir]
  *   ow publish ... [--from-hf <org/name> [--dataset] [--no-hf-webseed]]
  *   ow comment <modelId> --content ... [--relay ws://a | --relays a,b]
@@ -43,6 +45,7 @@ import { resolveTrackers, type ModelType } from "@openweights/core/node";
 import { runComment, runReport, runSeedStatus } from "./social.js";
 import { runTorznabServer } from "./torznab.js";
 import { runSeed } from "./seed.js";
+import { runScrape } from "./scrape.js";
 import type { SeedPolicy } from "./download.js";
 import type { EngineOptions } from "./engine/types.js";
 import { parseDuration } from "@openweights/relay/scrape";
@@ -59,6 +62,7 @@ const USAGE = [
   "  ow download <org/name> --dir ./models [--revision sha] [--author npub]... [--relay ws://a | --relays a,b]",
   "       [--no-p2p] [--no-dht] [--tracker url]... [--peer-timeout 15s] [--seed [--seed-ratio N] [--seed-time 1h]]",
   "  ow seed <dir> --id <org/name> [--torrent f.torrent] [--name N] [--piece-length N] [--seed-ratio N] [--seed-time 1h]",
+  "  ow scrape <org/name> | --all [--tracker url]... [--no-default-trackers] [--timeout 8s] [--publish --nsec nsec1...]",
   "  ow hf-import <org/name> [--dataset] [--revision rev] [--out dir]",
   "  ow publish <dir> --from-hf <org/name> [--dataset] [meta flags]   (HF prefill + revision pin + flat webseed)",
   "  ow comment <modelId> --content ... [--relay ws://a | --relays a,b]",
@@ -285,6 +289,30 @@ export async function main(argv: string[]): Promise<number> {
           policy: seedPolicy(args, true)!,
           engineOptions: engineOptions(args),
           log: (s) => process.stderr.write(s),
+        },
+        (s) => process.stdout.write(s),
+      );
+    }
+    case "scrape": {
+      const all = hasFlag(args, "all");
+      const modelId = args.positional[0];
+      if (!all && !modelId) throw new Error("scrape: usage: ow scrape <org/name> | --all");
+      const publish = hasFlag(args, "publish");
+      const nsec = flag(args, "nsec") ?? process.env.OW_NSEC;
+      if (publish && !nsec) throw new Error("scrape: --publish requires --nsec nsec1... or OW_NSEC env");
+      const relays = relayList(args);
+      return await runScrape(
+        {
+          modelId: all ? undefined : modelId,
+          all,
+          relays: relays.length > 0 ? relays : envRelays(),
+          revision: flag(args, "revision"),
+          authors: trustedAuthors(args),
+          trackers: flagAll(args, "tracker"),
+          noDefaultTrackers: hasFlag(args, "no-default-trackers"),
+          timeoutMs: durationFlag(args, "timeout"),
+          publish,
+          nsec,
         },
         (s) => process.stdout.write(s),
       );
