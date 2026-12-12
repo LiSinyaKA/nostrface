@@ -1,26 +1,46 @@
 /**
- * ow publish: stream per-file SHA-256 over a model directory, build BEP-3
- * metainfo + v1 infohash + magnet, write <name>.torrent, sign a NIP-35
- * kind-2003 event and publish to the relay pool. Files are never loaded
- * whole into memory: sizes come from stat() and SHA-256 is streamed.
+ * ow publish: build a BEP-52 hybrid (v1+v2) torrent over a model/dataset
+ * directory in one streamed pass (v1 pieces + v2 merkle + per-file SHA-256),
+ * write <name>.torrent, sign a NIP-35 kind-2003 event and publish it to the
+ * relay pool. Files are never loaded whole into memory.
+ *
+ * Upstream pinning (`--from-hf`): when upstream per-file hashes are known
+ * (HF LFS sha256 / git blob oid), local bytes must match them, otherwise
+ * the pinned flat web seed would serve different bytes than the event
+ * describes — publishing fails instead.
  */
 
+import { createReadStream } from "node:fs";
 import { readdir, stat, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import path from "node:path";
 
 import {
   RelayPool,
-  buildTorrent,
+  createHybridTorrent,
   createModelEvent,
-  sha256File,
+  detectFormats,
+  resolveTrackers,
+  suggestPieceLength,
+  type ModelType,
 } from "@openweights/core/node";
 
 import { decodeSecretKey } from "./nsec.js";
+
+export interface UpstreamFileHash {
+  /** LFS SHA-256 (hex) */
+  sha256?: string;
+  /** git blob oid (sha1 hex) for non-LFS files */
+  gitOid?: string;
+  size?: number | null;
+}
 
 export interface PublishInput {
   dir: string;
   modelId: string;
   title?: string;
+  /** "model" (default) or "dataset" */
+  type?: ModelType;
   license?: string;
   architecture?: string;
   quantization?: string;
@@ -28,8 +48,19 @@ export interface PublishInput {
   description?: string;
   relays: string[];
   nsec: string;
+  /** BEP-19 web seeds (go into the torrent url-list + magnet) */
   webSeeds: string[];
-  pieceLength: number;
+  /** flat web seeds (base + path), e.g. HF resolve bases; event-only */
+  flatWebSeeds?: string[];
+  /** power of two >= 16384; default derived from total size */
+  pieceLength?: number;
+  /** announce trackers; default DEFAULT_TRACKERS */
+  trackers?: string[];
+  /** upstream commit the bytes are pinned to */
+  revision?: string;
+  upstream?: string;
+  /** upstream per-file hashes keyed by relative path (from hf-import) */
+  upstreamFiles?: Map<string, UpstreamFileHash>;
   seeders?: number;
   leechers?: number;
   outDir?: string;
@@ -39,16 +70,27 @@ export interface PublishFileResult {
   name: string;
   size: number;
   sha256: string;
+  piecesRoot?: string;
 }
 
 export interface PublishResult {
   ok: true;
   modelId: string;
+  type: ModelType;
   name: string;
+  /** v1 infohash (kept as `infoHash` for compatibility) */
   infoHash: string;
+  infoHashV2: string;
   magnet: string;
   torrentPath: string;
+  pieceLength: number;
+  trackers: string[];
+  revision?: string;
+  upstream?: string;
+  formats: string[];
+  totalSize: number;
   files: PublishFileResult[];
+  warnings: string[];
   event: unknown;
   publish:
     | { skipped: true }
@@ -60,6 +102,9 @@ interface DirEntry {
   size: number;
 }
 
+/** Directories never published (VCS + huggingface-cli `--local-dir` cache). */
+const SKIP_DIRS = new Set([".git", ".cache/huggingface"]);
+
 export async function walkFiles(root: string): Promise<DirEntry[]> {
   const out: DirEntry[] = [];
   const rootName = path.basename(root);
@@ -69,12 +114,14 @@ export async function walkFiles(root: string): Promise<DirEntry[]> {
       const childRel = rel ? rel + "/" + ent.name : ent.name;
       const childAbs = path.join(abs, ent.name);
       if (ent.isDirectory()) {
+        if (SKIP_DIRS.has(childRel)) continue;
         await walk(childAbs, childRel);
         continue;
       }
       if (!ent.isFile()) continue;
       if (childRel === rootName + ".torrent") continue;
       if (childRel.endsWith(".torrent.part")) continue;
+      if (childRel.endsWith(".part")) continue;
       const st = await stat(childAbs);
       out.push({ rel: childRel, size: st.size });
     }
@@ -82,6 +129,18 @@ export async function walkFiles(root: string): Promise<DirEntry[]> {
   await walk(root, "");
   out.sort((a, b) => a.rel.localeCompare(b.rel));
   return out;
+}
+
+/** git blob oid: sha1("blob <size>\0" + content), streamed. */
+export async function gitBlobOid(absPath: string, size: number): Promise<string> {
+  const h = createHash("sha1");
+  h.update(`blob ${size}\0`);
+  for await (const chunk of createReadStream(absPath)) h.update(chunk as Buffer);
+  return h.digest("hex");
+}
+
+function isPowerOfTwo(n: number): boolean {
+  return Number.isInteger(n) && n > 0 && (n & (n - 1)) === 0;
 }
 
 export async function runPublish(
@@ -93,46 +152,106 @@ export async function runPublish(
   if (!st.isDirectory()) {
     throw new Error("publish: not a directory: " + input.dir);
   }
+  if (!input.modelId) throw new Error("publish: --id org/name is required");
+  const type: ModelType = input.type ?? "model";
+  if (type !== "model" && type !== "dataset") {
+    throw new Error(`publish: --type must be model or dataset (got "${String(type)}")`);
+  }
 
   const entries = await walkFiles(root);
   if (entries.length === 0) {
     throw new Error("publish: no files in " + input.dir);
   }
+  const totalSize = entries.reduce((s, e) => s + e.size, 0);
+  const pieceLength = input.pieceLength ?? suggestPieceLength(totalSize);
+  if (!isPowerOfTwo(pieceLength) || pieceLength < 16384) {
+    throw new Error("publish: --piece-length must be a power of two >= 16384 (BEP-52)");
+  }
 
-  const files: PublishFileResult[] = [];
-  for (const e of entries) {
-    const abs = path.join(root, e.rel);
-    const sha256 = await sha256File(abs);
-    files.push({ name: e.rel, size: e.size, sha256 });
+  const warnings: string[] = [];
+  const upstream = input.upstreamFiles;
+  if (upstream) {
+    // cheap checks first: membership + sizes
+    for (const e of entries) {
+      const u = upstream.get(e.rel);
+      if (!u) {
+        warnings.push(`${e.rel}: not in upstream revision (flat web seed cannot serve it)`);
+      } else if (typeof u.size === "number" && u.size !== e.size) {
+        throw new Error(
+          `publish: ${e.rel} is ${e.size} bytes but upstream revision has ${u.size} — local files don't match the pinned revision`,
+        );
+      }
+    }
+    const local = new Set(entries.map((e) => e.rel));
+    for (const name of upstream.keys()) {
+      if (!local.has(name)) warnings.push(`${name}: in upstream revision but missing locally`);
+    }
   }
 
   const name = path.basename(root);
-  const torrent = buildTorrent({
+  const trackers = input.trackers ?? resolveTrackers();
+  const torrent = await createHybridTorrent({
     name,
-    files: files.map((f) => ({ path: f.name, length: f.size })),
-    pieceLength: input.pieceLength,
+    pieceLength,
+    files: entries.map((e) => ({ path: e.rel, source: path.join(root, e.rel), length: e.size })),
+    trackers,
     urlList: input.webSeeds,
     comment: "OpenWeights publish " + input.modelId,
-    "created by": "ow-cli/0.2.0",
+    createdBy: "ow-cli/0.2.0",
+    sha256: true,
   });
+
+  const files: PublishFileResult[] = torrent.files.map((f) => {
+    const r: PublishFileResult = { name: f.path, size: f.length, sha256: f.sha256! };
+    if (f.piecesRoot) r.piecesRoot = f.piecesRoot;
+    return r;
+  });
+
+  if (upstream) {
+    const mismatched: string[] = [];
+    for (const f of files) {
+      const u = upstream.get(f.name);
+      if (!u) continue;
+      if (u.sha256) {
+        if (u.sha256.toLowerCase() !== f.sha256) mismatched.push(f.name);
+      } else if (u.gitOid) {
+        const oid = await gitBlobOid(path.join(root, f.name), f.size);
+        if (oid !== u.gitOid.toLowerCase()) mismatched.push(f.name);
+      }
+    }
+    if (mismatched.length > 0) {
+      throw new Error(
+        `publish: local bytes differ from upstream revision${input.revision ? " " + input.revision : ""} for: ${mismatched.join(", ")}`,
+      );
+    }
+  }
 
   const outDir = input.outDir ? path.resolve(input.outDir) : root;
   const torrentPath = path.join(outDir, name + ".torrent");
-  await writeFile(torrentPath, torrent.metainfo);
+  await writeFile(torrentPath, torrent.torrent);
 
+  const formats = detectFormats(files.map((f) => f.name), type);
   const secret = decodeSecretKey(input.nsec);
   const event = createModelEvent(
     {
       title: input.title ?? name,
       modelId: input.modelId,
-      infoHashHex: torrent.infoHashHex,
+      infoHashHex: torrent.infoHashV1,
+      infoHashV2Hex: torrent.infoHashV2,
+      type,
+      revision: input.revision,
+      upstream: input.upstream,
+      formats,
+      totalSize: torrent.totalLength,
+      trackers,
       license: input.license,
       architecture: input.architecture,
       quantization: input.quantization,
       params: input.params,
       description: input.description,
-      files: files.map((f) => ({ name: f.name, size: f.size, sha256: f.sha256 })),
+      files: files.map((f) => ({ name: f.name, size: f.size, sha256: f.sha256, piecesRoot: f.piecesRoot })),
       webSeeds: input.webSeeds,
+      flatWebSeeds: input.flatWebSeeds,
       seeders: input.seeders,
       leechers: input.leechers,
     },
@@ -153,14 +272,23 @@ export async function runPublish(
   const result: PublishResult = {
     ok: true,
     modelId: input.modelId,
+    type,
     name,
-    infoHash: torrent.infoHashHex,
+    infoHash: torrent.infoHashV1,
+    infoHashV2: torrent.infoHashV2,
     magnet: torrent.magnet,
     torrentPath,
+    pieceLength,
+    trackers,
+    formats,
+    totalSize: torrent.totalLength,
     files,
+    warnings,
     event,
     publish,
   };
+  if (input.revision) result.revision = input.revision;
+  if (input.upstream) result.upstream = input.upstream;
   write(JSON.stringify(result, null, 2) + "\n");
   return 0;
 }

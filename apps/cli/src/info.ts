@@ -3,7 +3,8 @@
  * from the relay pool, print the parsed event + magnet.
  */
 
-import { RelayPool, createMagnet, parseModelEvent } from "@openweights/core/node";
+import { RelayPool, parseModelEvent } from "@openweights/core/node";
+import { magnetForEvent } from "./magnet.js";
 
 import type { ParsedModelEvent } from "@openweights/core/node";
 
@@ -40,13 +41,7 @@ export async function runInfo(
     return 1;
   }
 
-  const totalLength = latest.files.reduce((s, f) => s + f.size, 0);
-  const magnet = createMagnet({
-    infoHashHex: latest.infoHashHex,
-    name: modelId,
-    webSeeds: latest.webSeeds,
-    length: totalLength,
-  });
+  const magnet = magnetForEvent(latest);
 
   write(
     JSON.stringify(
@@ -58,9 +53,17 @@ export async function runInfo(
         architecture: latest.architecture,
         quantization: latest.quantization,
         params: latest.params,
+        type: latest.type,
+        revision: latest.revision,
+        upstream: latest.upstream,
+        formats: latest.formats,
+        totalSize: latest.totalSize,
         infoHash: latest.infoHashHex,
+        infoHashV2: latest.infoHashV2,
+        trackers: latest.trackers,
         files: latest.files,
         webSeeds: latest.webSeeds,
+        webSeedEntries: latest.webSeedEntries,
         categories: latest.categories,
         description: latest.description,
         pubkey: latest.event.pubkey,

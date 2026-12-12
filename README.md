@@ -70,14 +70,25 @@ ow publish ./model-dir \
   --nsec <nsec1...|64-hex> --relays ws://127.0.0.1:7284 \
   --webseed http://my-seed.example/files/ --out ./out
 
-# prefill from a Hugging Face repo (metadata; no download required)
+# publishes a BEP-52 hybrid (v1+v2) torrent; default public UDP trackers are
+# added (override: --tracker <url>... / --no-default-trackers)
+
+# prefill from a Hugging Face repo (metadata; no download required).
+# Records the commit sha as `revision`, upstream LFS sha256 per file, formats,
+# size, and a flat web seed https://huggingface.co/[datasets/]<id>/resolve/<sha>/
+# (HF_TOKEN env is passed through for gated/private repos)
 ow hf-import meta-llama/Llama-3-70B
+ow hf-import HuggingFaceFW/fineweb-edu --dataset
 ow publish ./model-dir --id meta-llama/Llama-3-70B --from-hf meta-llama/Llama-3-70B --nsec ...
+# local bytes must match the pinned upstream revision, or publish fails
+ow publish ./ds-dir --from-hf acme/corpus --dataset --nsec ...
+ow publish ./my-data --id me/my-data --type dataset --nsec ...   # formats auto-detected
 
 # search / info / download / verify
 ow search "qwen 72b" --relay ws://127.0.0.1:7284
 ow info openweights/demo-model --relay ws://127.0.0.1:7284
 ow download openweights/demo-model --dir ./models --relay ws://127.0.0.1:7284
+ow download meta-llama/Llama-3-70B --revision <sha> --author <npub> --dir ./models --relay ws://127.0.0.1:7284
 ow verify --event-file out/openweights-demo-model.event.json --dir ./models
 
 # social: comment (2004), seeding status (2005), report (1984 NIP-56)

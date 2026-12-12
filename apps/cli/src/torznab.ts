@@ -20,7 +20,8 @@
 import { createServer, type Server } from "node:http";
 import { AddressInfo } from "node:net";
 
-import { RelayPool, createMagnet, parseModelEvent } from "@openweights/core/node";
+import { RelayPool, parseModelEvent } from "@openweights/core/node";
+import { magnetForEvent } from "./magnet.js";
 import type { ParsedModelEvent } from "@openweights/core/node";
 
 /** Newznab category 2000 = models/AI (our mapping for PRD §5.5). */
@@ -48,13 +49,8 @@ function xmlEscape(s: string): string {
 
 /** Map a parsed kind-2003 event to a Torznab item. */
 export function eventToTorznabItem(parsed: ParsedModelEvent): TorznabItem {
-  const size = parsed.files.reduce((s, f) => s + f.size, 0);
-  const magnet = createMagnet({
-    infoHashHex: parsed.infoHashHex,
-    name: parsed.modelId,
-    webSeeds: parsed.webSeeds,
-    length: size,
-  });
+  const size = parsed.totalSize;
+  const magnet = magnetForEvent(parsed);
   return {
     title: parsed.title,
     modelId: parsed.modelId,

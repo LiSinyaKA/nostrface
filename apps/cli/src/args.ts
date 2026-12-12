@@ -11,7 +11,15 @@ export interface ParsedArgs {
 
 export function parseArgs(
   argv: string[],
-  booleanFlags: Set<string> = new Set(["json", "force", "private", "resume"]),
+  booleanFlags: Set<string> = new Set([
+    "json",
+    "force",
+    "private",
+    "resume",
+    "dataset",
+    "no-default-trackers",
+    "no-hf-webseed",
+  ]),
 ): ParsedArgs {
   const positional: string[] = [];
   const flags = new Map<string, string[]>();
@@ -72,4 +80,10 @@ export function relayList(args: ParsedArgs): string[] {
     }
   }
   return out;
+}
+
+/** Boolean flag present (`--name` or `--name=true`). */
+export function hasFlag(args: ParsedArgs, name: string): boolean {
+  const v = args.flags.get(name);
+  return v !== undefined && v[v.length - 1] !== "false";
 }

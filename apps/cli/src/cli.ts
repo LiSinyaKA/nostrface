@@ -4,22 +4,27 @@
  * Nostr-native open-weight model layer. Every command prints JSON.
  *
  * Usage:
- *   ow publish <dir> --id org/model [--title T] [--license L] [--arch A]
- *        [--quant Q] [--params P] [--relays ws://a,ws://b]
- *        [--nsec nsec1... | OW_NSEC env] [--webseed url]... [--piece-length N]
- *        [--out dir]
+ *   ow publish <dir> --id org/name [--type model|dataset | --dataset]
+ *        [--title T] [--license L] [--arch A] [--quant Q] [--params P]
+ *        [--relays ws://a,ws://b] [--nsec nsec1... | OW_NSEC env]
+ *        [--webseed url]... [--flat-webseed url]... [--piece-length N]
+ *        [--tracker url]... [--no-default-trackers] [--revision sha]
+ *        [--upstream url] [--out dir]
  *   ow search <query> [--relay ws://a | --relays a,b]
  *   ow info <org/model> [--relay ws://a | --relays a,b]
  *   ow verify --event-file ev.json --dir ./downloads
- *   ow download <org/model> --dir ./models [--relay ws://a | --relays a,b]
- *   ow hf-import <org/model> [--out dir]
- *   ow publish ... [--from-hf <org/model>]
+ *   ow download <org/name> --dir ./models [--revision sha] [--author npub]...
+ *        [--relay ws://a | --relays a,b]
+ *   ow hf-import <org/name> [--dataset] [--revision rev] [--out dir]
+ *   ow publish ... [--from-hf <org/name> [--dataset] [--no-hf-webseed]]
  *   ow comment <modelId> --content ... [--relay ws://a | --relays a,b]
  *   ow seed-status <modelId> [--seeding|--no-seeding] [--relay ...]
  *   ow report <modelId> --type spam|mislabeled|malware|scam|other [--relay ...]
  *   ow torznab --port 9117 --relay ws://a [--json]
  *
- * Env: OW_NSEC (nsec1... or hex), OW_RELAYS (comma-separated ws:// URLs).
+ * Env: OW_NSEC (nsec1... or hex), OW_RELAYS (comma-separated ws:// URLs),
+ *      HF_TOKEN (gated/private HF repos; API + huggingface.co web seeds),
+ *      OW_TRUSTED_AUTHORS (comma-separated npub/hex for ow download).
  */
 
 import { runPublish } from "./publish.js";
@@ -27,22 +32,23 @@ import { runSearch } from "./search.js";
 import { runInfo } from "./info.js";
 import { runVerify } from "./verify.js";
 import { runDownload } from "./download.js";
-import { fetchHfModel } from "./hf.js";
+import { fetchHfRepo, type HfImport } from "./hf.js";
+import { resolveTrackers, type ModelType } from "@openweights/core/node";
 import { runComment, runReport, runSeedStatus } from "./social.js";
 import { runTorznabServer } from "./torznab.js";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { parseArgs, flag, flagAll, relayList } from "./args.js";
+import { parseArgs, flag, flagAll, hasFlag, relayList } from "./args.js";
 
 const USAGE = [
   "usage:",
-  "  ow publish <dir> --id org/model [meta flags] [--relays ws://...] [--nsec nsec1...]",
+  "  ow publish <dir> --id org/name [--type model|dataset] [meta flags] [--tracker url]... [--no-default-trackers] [--relays ws://...] [--nsec nsec1...]",
   "  ow search <query> [--relay ws://a | --relays a,b]",
   "  ow info <org/model> [--relay ws://a | --relays a,b]",
   "  ow verify --event-file ev.json --dir ./downloads",
-  "  ow download <org/model> --dir ./models [--relay ws://a | --relays a,b]",
-  "  ow hf-import <org/model> [--out dir]",
-  "  ow publish <dir> --from-hf <org/model> [meta flags]   (HF metadata prefill)",
+  "  ow download <org/name> --dir ./models [--revision sha] [--author npub]... [--relay ws://a | --relays a,b]",
+  "  ow hf-import <org/name> [--dataset] [--revision rev] [--out dir]",
+  "  ow publish <dir> --from-hf <org/name> [--dataset] [meta flags]   (HF prefill + revision pin + flat webseed)",
   "  ow comment <modelId> --content ... [--relay ws://a | --relays a,b]",
   "  ow seed-status <modelId> [--seeding | --no-seeding] [--relay ws://a | --relays a,b]",
   "  ow report <modelId> --type spam|mislabeled|malware|scam|other [--relay ws://a | --relays a,b]",
@@ -68,34 +74,39 @@ export async function main(argv: string[]): Promise<number> {
       const modelId = flag(args, "id");
       const nsec = flag(args, "nsec") ?? process.env.OW_NSEC;
       if (dir && !nsec) throw new Error("publish: --nsec nsec1... or OW_NSEC env is required");
-      // HF prefill path: metadata from huggingface.co/api/models/<id>
-      let hfPrefill: {
-        modelId: string;
-        title?: string;
-        license?: string;
-        architecture?: string;
-        params?: string;
-      } | null = null;
+      const typeFlag = flag(args, "type") ?? (hasFlag(args, "dataset") ? "dataset" : undefined);
+      if (typeFlag !== undefined && typeFlag !== "model" && typeFlag !== "dataset") {
+        throw new Error("publish: --type must be model or dataset");
+      }
+      // HF prefill path: metadata from huggingface.co/api/{models|datasets}/<id>
+      let hf: HfImport | null = null;
       if (fromHf) {
-        const meta = await fetchHfModel(fromHf);
-        hfPrefill = {
-          modelId: fromHf,
-          title: meta.modelId,
-          license: meta.license,
-          architecture: meta.architecture,
-          params: meta.params,
-        };
+        hf = await fetchHfRepo(fromHf, {
+          type: typeFlag === "dataset" ? "dataset" : "model",
+          revision: flag(args, "revision"),
+        });
         if (!dir) {
           // no local dir yet: emit the prefill as machine-readable output
           const out = {
             ok: true,
             mode: "hf-prefill",
-            prefill: hfPrefill,
-            files: meta.files,
-            totalSize: meta.totalSize,
+            prefill: {
+              modelId: fromHf,
+              title: hf.title,
+              type: hf.type,
+              revision: hf.revision,
+              upstream: hf.upstream,
+              webSeed: hf.webSeed,
+              license: hf.license,
+              architecture: hf.architecture,
+              params: hf.params,
+              formats: hf.formats,
+            },
+            files: hf.files,
+            totalSize: hf.totalSize,
             next:
-              "download the repo files into a directory, then re-run: " +
-              `ow publish <dir> --id ${fromHf} --from-hf ${fromHf} [meta flags] --nsec ...`,
+              "download the repo files (at revision " + (hf.revision ?? "main") + ") into a directory, then re-run: " +
+              `ow publish <dir> --id ${fromHf} --from-hf ${fromHf}${hf.type === "dataset" ? " --dataset" : ""} [meta flags] --nsec ...`,
           };
           if (flag(args, "out")) {
             await writeFile(path.join(path.resolve(flag(args, "out")!), "hf-prefill.json"), JSON.stringify(out, null, 2));
@@ -104,9 +115,13 @@ export async function main(argv: string[]): Promise<number> {
           return 0;
         }
       }
-      const pieceLength = Number(flag(args, "piece-length") ?? 262144);
-      if (!Number.isInteger(pieceLength) || pieceLength < 512) {
-        throw new Error("publish: --piece-length must be an integer >= 512");
+      const pieceLengthFlag = flag(args, "piece-length");
+      const pieceLength = pieceLengthFlag !== undefined ? Number(pieceLengthFlag) : undefined;
+      if (
+        pieceLength !== undefined &&
+        (!Number.isInteger(pieceLength) || pieceLength < 16384 || (pieceLength & (pieceLength - 1)) !== 0)
+      ) {
+        throw new Error("publish: --piece-length must be a power of two >= 16384 (BEP-52)");
       }
       const seeders = flag(args, "seeders");
       const leechers = flag(args, "leechers");
@@ -117,20 +132,34 @@ export async function main(argv: string[]): Promise<number> {
         throw new Error("publish: --leechers must be a non-negative integer");
       }
       const relays = relayList(args);
+      const flatWebSeeds = flagAll(args, "flat-webseed");
+      if (hf?.webSeed && !hasFlag(args, "no-hf-webseed")) flatWebSeeds.push(hf.webSeed);
+      const upstreamFiles = hf
+        ? new Map(hf.files.map((f) => [f.name, { sha256: f.sha256, gitOid: f.gitOid, size: f.size }]))
+        : undefined;
       return await runPublish(
         {
           dir,
-          modelId: modelId ?? hfPrefill?.modelId ?? "",
-          title: flag(args, "title") ?? hfPrefill?.title,
-          license: flag(args, "license") ?? hfPrefill?.license,
-          architecture: flag(args, "arch") ?? hfPrefill?.architecture,
+          modelId: modelId ?? fromHf ?? "",
+          title: flag(args, "title") ?? hf?.title,
+          type: (typeFlag as ModelType | undefined) ?? hf?.type,
+          license: flag(args, "license") ?? hf?.license,
+          architecture: flag(args, "arch") ?? hf?.architecture,
           quantization: flag(args, "quant"),
-          params: flag(args, "params") ?? hfPrefill?.params,
+          params: flag(args, "params") ?? hf?.params,
           description: flag(args, "description"),
           relays: relays.length > 0 ? relays : envRelays(),
           nsec: nsec ?? "",
           webSeeds: flagAll(args, "webseed"),
+          flatWebSeeds,
           pieceLength,
+          trackers: resolveTrackers({
+            trackers: flagAll(args, "tracker"),
+            noDefaultTrackers: hasFlag(args, "no-default-trackers"),
+          }),
+          revision: flag(args, "revision") ?? hf?.revision,
+          upstream: flag(args, "upstream") ?? hf?.upstream,
+          upstreamFiles,
           seeders: seeders !== undefined && seeders !== "true" ? Number(seeders) : undefined,
           leechers: leechers !== undefined && leechers !== "true" ? Number(leechers) : undefined,
           outDir: flag(args, "out"),
@@ -169,15 +198,28 @@ export async function main(argv: string[]): Promise<number> {
       if (!modelId) throw new Error(USAGE);
       const dir = flag(args, "dir") ?? ".";
       const relays = relayList(args);
+      const authors = [
+        ...flagAll(args, "author"),
+        ...(process.env.OW_TRUSTED_AUTHORS ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+      ];
       return await runDownload(
-        { modelId, dir, relays: relays.length > 0 ? relays : envRelays() },
+        {
+          modelId,
+          dir,
+          relays: relays.length > 0 ? relays : envRelays(),
+          revision: flag(args, "revision"),
+          authors,
+        },
         (s) => process.stdout.write(s),
       );
     }
     case "hf-import": {
       const modelId = args.positional[0];
       if (!modelId) throw new Error(USAGE);
-      const meta = await fetchHfModel(modelId);
+      const meta = await fetchHfRepo(modelId, {
+        type: hasFlag(args, "dataset") ? "dataset" : "model",
+        revision: flag(args, "revision"),
+      });
       const out = { ok: true, ...meta };
       if (flag(args, "out")) {
         await writeFile(

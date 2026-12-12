@@ -1,0 +1,27 @@
+[
+  { "type": "file", "oid": "a6344aac8c09253b3b630fb776ae94478aa0275b", "size": 1519, "path": ".gitattributes" },
+  { "type": "file", "oid": "0b5e1d8f6a3e2c4b9d7f1a2c3e4b5d6f7a8b9c0d", "size": 2210, "path": "README.md" },
+  { "type": "file", "oid": "9c8b7a6f5e4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b", "size": 591, "path": "config.json" },
+  {
+    "type": "file",
+    "oid": "1111111111111111111111111111111111111111",
+    "size": 668788096,
+    "lfs": {
+      "oid": "2e9e0b7c3c0b1e8f5a4d6c7b8a9f0e1d2c3b4a5f6e7d8c9b0a1f2e3d4c5b6a79",
+      "size": 668788096,
+      "pointerSize": 135
+    },
+    "path": "tiny-llama.Q4_K_M.gguf"
+  },
+  {
+    "type": "file",
+    "oid": "2222222222222222222222222222222222222222",
+    "size": 1170781568,
+    "lfs": {
+      "oid": "7d1f2e3c4b5a69788796a5b4c3d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4",
+      "size": 1170781568,
+      "pointerSize": 136
+    },
+    "path": "tiny-llama.Q8_0.gguf"
+  }
+]

@@ -1,0 +1,25 @@
+{
+  "_id": "65f0c0ffee0000000000abcd",
+  "id": "acme/tiny-llama-gguf",
+  "modelId": "acme/tiny-llama-gguf",
+  "author": "acme",
+  "sha": "3f1c2a9e8b7d6c5f4e3d2c1b0a9f8e7d6c5b4a39",
+  "lastModified": "2026-11-02T10:11:12.000Z",
+  "private": false,
+  "gated": false,
+  "disabled": false,
+  "downloads": 1234,
+  "likes": 56,
+  "library_name": "gguf",
+  "tags": ["gguf", "llama", "text-generation", "license:apache-2.0", "region:us"],
+  "pipeline_tag": "text-generation",
+  "config": { "model_type": "llama" },
+  "cardData": { "license": "apache-2.0", "base_model": "acme/tiny-llama" },
+  "siblings": [
+    { "rfilename": ".gitattributes" },
+    { "rfilename": "README.md" },
+    { "rfilename": "config.json" },
+    { "rfilename": "tiny-llama.Q4_K_M.gguf" },
+    { "rfilename": "tiny-llama.Q8_0.gguf" }
+  ]
+}

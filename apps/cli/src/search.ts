@@ -12,7 +12,12 @@ export interface SearchHit {
   architecture?: string;
   quantization?: string;
   params?: string;
+  type: "model" | "dataset";
+  revision?: string;
+  formats: string[];
+  totalSize: number;
   infoHash: string;
+  infoHashV2?: string;
   files: { name: string; size: number; sha256?: string }[];
   webSeeds: string[];
   pubkey: string;
@@ -50,7 +55,12 @@ export async function runSearch(
       architecture: parsed.architecture,
       quantization: parsed.quantization,
       params: parsed.params,
+      type: parsed.type,
+      revision: parsed.revision,
+      formats: parsed.formats,
+      totalSize: parsed.totalSize,
       infoHash: parsed.infoHashHex,
+      infoHashV2: parsed.infoHashV2,
       files: parsed.files,
       webSeeds: parsed.webSeeds,
       pubkey: parsed.event.pubkey,

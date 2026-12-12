@@ -1,0 +1,16 @@
+[
+  {
+    "type": "file",
+    "oid": "6666666666666666666666666666666666666666",
+    "size": 99614720,
+    "lfs": { "oid": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "size": 99614720, "pointerSize": 133 },
+    "path": "data/train-00001-of-00002.parquet"
+  },
+  {
+    "type": "file",
+    "oid": "7777777777777777777777777777777777777777",
+    "size": 5242880,
+    "lfs": { "oid": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "size": 5242880, "pointerSize": 132 },
+    "path": "data/validation.jsonl.gz"
+  }
+]

@@ -1,0 +1,12 @@
+[
+  { "type": "file", "oid": "a6344aac8c09253b3b630fb776ae94478aa0275b", "size": 2307, "path": ".gitattributes" },
+  { "type": "file", "oid": "3333333333333333333333333333333333333333", "size": 812, "path": "README.md" },
+  { "type": "directory", "oid": "4444444444444444444444444444444444444444", "size": 0, "path": "data" },
+  {
+    "type": "file",
+    "oid": "5555555555555555555555555555555555555555",
+    "size": 104857600,
+    "lfs": { "oid": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "size": 104857600, "pointerSize": 134 },
+    "path": "data/train-00000-of-00002.parquet"
+  }
+]

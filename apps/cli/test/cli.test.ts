@@ -67,7 +67,7 @@ async function publishFixture(opts?: { webSeeds?: string[]; relay?: TestRelay })
       relays: opts?.relay ? [opts.relay.url] : [],
       nsec,
       webSeeds: opts?.webSeeds ?? [],
-      pieceLength: 4096,
+      pieceLength: 16384,
     },
     box.write,
   );
@@ -93,12 +93,13 @@ describe("ow publish", () => {
       info: {
         name: string;
         "piece length": number;
-        files: { path: string[]; length: number }[];
+        files: { path: string[]; length: number; attr?: string }[];
       };
     };
     expect(torrent.info.name).toBe(path.basename(dir));
-    expect(torrent.info["piece length"]).toBe(4096);
-    expect(torrent.info.files.length).toBe(names.length);
+    expect(torrent.info["piece length"]).toBe(16384);
+    // hybrid (BEP-52) torrents add BEP-47 pad files (attr "p") between files
+    expect(torrent.info.files.filter((f) => f.attr !== "p").length).toBe(names.length);
 
     // magnet round-trip: infohash + total length
     const magnet = parseMagnet(result.magnet);
@@ -245,7 +246,7 @@ describe("ow download", () => {
         relays: [relay.url],
         nsec: nip19.nsecEncode(secret),
         webSeeds: [server.url],
-        pieceLength: 4096,
+        pieceLength: 16384,
       },
       pub.write,
     );
@@ -292,7 +293,7 @@ describe("ow download", () => {
         relays: [relay.url],
         nsec: nip19.nsecEncode(secret),
         webSeeds: [server.url],
-        pieceLength: 4096,
+        pieceLength: 16384,
       },
       pub.write,
     );

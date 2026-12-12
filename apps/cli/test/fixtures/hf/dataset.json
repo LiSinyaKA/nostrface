@@ -1,0 +1,21 @@
+{
+  "_id": "6600d00d0000000000001234",
+  "id": "acme/tiny-corpus",
+  "author": "acme",
+  "sha": "c0ffee00c0ffee00c0ffee00c0ffee00c0ffee00",
+  "lastModified": "2026-10-01T00:00:00.000Z",
+  "private": false,
+  "gated": false,
+  "disabled": false,
+  "downloads": 99,
+  "likes": 3,
+  "tags": ["task_categories:text-generation", "size_categories:1K<n<10K", "format:parquet", "modality:text", "license:cc-by-4.0"],
+  "cardData": { "license": "cc-by-4.0", "pretty_name": "Tiny Corpus" },
+  "siblings": [
+    { "rfilename": ".gitattributes" },
+    { "rfilename": "README.md" },
+    { "rfilename": "data/train-00000-of-00002.parquet" },
+    { "rfilename": "data/train-00001-of-00002.parquet" },
+    { "rfilename": "data/validation.jsonl.gz" }
+  ]
+}
