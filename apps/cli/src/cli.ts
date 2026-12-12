@@ -51,6 +51,7 @@ import type { SeedPolicy } from "./download.js";
 import type { EngineOptions } from "./engine/types.js";
 import { parseDuration } from "@nostrface/relay/scrape";
 import { writeFile } from "node:fs/promises";
+import { realpathSync } from "node:fs";
 import path from "node:path";
 import { parseArgs, flag, flagAll, hasFlag, relayList, type ParsedArgs } from "./args.js";
 
@@ -109,8 +110,12 @@ function engineOptions(args: ParsedArgs): EngineOptions {
   return { dht: !hasFlag(args, "no-dht") };
 }
 
+export const DEFAULT_CLI_RELAYS = ["wss://relay.nostrface.co"];
+
 function envRelays(): string[] {
-  return (process.env.NF_RELAYS ?? process.env.OW_RELAYS ?? "")
+  const raw = process.env.NF_RELAYS ?? process.env.OW_RELAYS;
+  if (raw === undefined) return [...DEFAULT_CLI_RELAYS];
+  return raw
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
@@ -437,12 +442,13 @@ export async function main(argv: string[]): Promise<number> {
         throw new Error("torznab: --port must be an integer 1-65535");
       }
       const relays = relayList(args);
-      if (relays.length === 0) throw new Error("torznab: --relay ws://a or --relays a,b is required");
+      const effectiveRelays = relays.length > 0 ? relays : envRelays();
+      if (effectiveRelays.length === 0) throw new Error("torznab: --relay ws://a or --relays a,b is required");
       const json = args.flags.get("json") !== undefined;
       const host = flag(args, "host") ?? "127.0.0.1";
-      const handle = await runTorznabServer({ port, host, relays, json });
+      const handle = await runTorznabServer({ port, host, relays: effectiveRelays, json });
       process.stdout.write(
-        JSON.stringify({ ok: true, torznab: handle.url, relays, json, note: "Ctrl-C to stop" }) + "\n",
+        JSON.stringify({ ok: true, torznab: handle.url, relays: effectiveRelays, json, note: "Ctrl-C to stop" }) + "\n",
       );
       // keep the process alive; the http server holds the event loop
       return new Promise<number>(() => {});
@@ -453,11 +459,22 @@ export async function main(argv: string[]): Promise<number> {
   }
 }
 
-const isDirectRun =
-  process.argv[1] !== undefined &&
-  import.meta.url === new URL("file://" + process.argv[1]).href;
+function resolveArgvUrl(arg: string | undefined): string | null {
+  if (!arg) return null;
+  try {
+    return new URL("file://" + realpathSync(arg)).href;
+  } catch {
+    return new URL("file://" + arg).href;
+  }
+}
+
+const isDirectRun = import.meta.url === resolveArgvUrl(process.argv[1]);
 
 if (isDirectRun) {
+  process.stdout.on("error", (err: NodeJS.ErrnoException) => {
+    if (err.code === "EPIPE") process.exit(0);
+    throw err;
+  });
   main(process.argv.slice(2))
     .then((code) => {
       process.exitCode = code;

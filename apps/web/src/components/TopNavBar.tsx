@@ -18,6 +18,7 @@ const NAV_ITEMS = [
   { to: "/search", label: "Search", end: false },
   { to: "/swarm", label: "Swarm", end: false },
   { to: "/publish", label: "Publish", end: false },
+  { to: "/cli", label: "CLI / Node", end: false },
   { to: "/settings", label: "Settings", end: false },
 ];
 

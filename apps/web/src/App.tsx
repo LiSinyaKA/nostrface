@@ -7,6 +7,7 @@ import ModelDetail from "./pages/ModelDetail";
 import Publish from "./pages/Publish";
 import Settings from "./pages/Settings";
 import Swarm from "./pages/Swarm";
+import Cli from "./pages/Cli";
 
 export default function App() {
   return (
@@ -19,6 +20,7 @@ export default function App() {
           <Route path="/model/:infohash" element={<ModelDetail />} />
           <Route path="/swarm" element={<Swarm />} />
           <Route path="/publish" element={<Publish />} />
+          <Route path="/cli" element={<Cli />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="*" element={<Discover />} />
         </Routes>

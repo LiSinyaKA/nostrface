@@ -1,0 +1,381 @@
+/**
+ * CLI & Run a Node — OpenWeights/NostrFace v2 Terminal Archive.
+ * One-line install for `nf` CLI + `nf-relay`, direct tarball download,
+ * tabbed usage guides (Install, Pull & Seed, Publish & Import, Run a Relay, Torznab/Agents),
+ * and full environment variable reference.
+ */
+import { useState } from "react";
+import {
+  Download,
+  HardDrive,
+  Radio,
+  Server,
+  ShieldCheck,
+  Terminal,
+  Upload,
+  Wrench,
+} from "lucide-react";
+import { Badge, Chip, CopyCommand, Panel, Tabs } from "../components/ui";
+
+type CliTab = "install" | "pull" | "publish" | "relay" | "agents";
+
+const INSTALL_CMD = "curl -fsSL https://nostrface.co/install.sh | sh";
+
+export default function Cli() {
+  const [tab, setTab] = useState<CliTab>("install");
+
+  return (
+    <main className="mx-auto max-w-[1440px] px-4 sm:px-6 py-6 space-y-5">
+      {/* Hero install panel */}
+      <Panel className="p-5 sm:p-6 space-y-4">
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div className="space-y-1.5">
+            <div className="font-mono text-[11px] font-semibold uppercase tracking-widest text-primary">
+              NF CLI // SELF-HOSTABLE RELAY // ZERO-ACCOUNT P2P TOOLING
+            </div>
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink">
+              Install <code className="font-mono text-primary">nf</code> CLI &amp; Run a Node
+            </h1>
+            <p className="font-mono text-xs text-ink-dim max-w-2xl">
+              Pull SHA-256 verified open-weight models and datasets via hybrid BitTorrent v1+v2 + HTTP WebSeeds, seed endangered archives, publish signed kind-2003 events, or host your own Nostr relay.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <Chip tone="primary">Node.js &gt;= 22</Chip>
+            <Chip>macOS / Linux</Chip>
+            <Chip>v0.2.0 · MIT</Chip>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <CopyCommand command={INSTALL_CMD} className="flex-1 min-w-[280px]" />
+          <a
+            href="/releases/nostrface-cli.tar.gz"
+            download="nostrface-cli.tar.gz"
+            className="inline-flex items-center gap-1.5 rounded bg-primary px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover ow-glow transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" aria-hidden="true" />
+            Download .tar.gz
+          </a>
+          <a
+            href="/install.sh"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 rounded border border-edge-strong bg-panel-subtle px-3.5 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-ink hover:border-primary hover:text-primary transition-colors"
+          >
+            Inspect install.sh
+          </a>
+        </div>
+
+        <div className="flex items-center gap-4 flex-wrap font-mono text-[11px] text-ink-faint">
+          <span className="inline-flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-ok" aria-hidden="true" />
+            Installs <code className="text-ink-dim">nf</code> and{" "}
+            <code className="text-ink-dim">nf-relay</code> into{" "}
+            <code className="text-ink-dim">~/.local/bin</code>
+          </span>
+          <span>·</span>
+          <span>
+            Default relay: <code className="text-primary">wss://relay.nostrface.co</code>
+          </span>
+        </div>
+      </Panel>
+
+      {/* Focused tabbed guides */}
+      <Panel className="overflow-hidden">
+        <div className="px-4 sm:px-5 pt-2">
+          <Tabs<CliTab>
+            ariaLabel="CLI and node guides"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: "install", label: "Install CLI" },
+              { value: "pull", label: "Pull & Seed" },
+              { value: "publish", label: "Publish & Import" },
+              { value: "relay", label: "Run a Relay" },
+              { value: "agents", label: "Torznab & Agents" },
+            ]}
+          />
+        </div>
+
+        <div className="p-5 space-y-5">
+          {tab === "install" && (
+            <div role="tabpanel" className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <Terminal className="w-4 h-4 text-primary" aria-hidden="true" />
+                  <h2 className="font-display text-base font-bold text-ink">
+                    1. One-line install (macOS &amp; Linux)
+                  </h2>
+                </div>
+                <p className="font-mono text-xs text-ink-dim leading-relaxed">
+                  Downloads the pre-built release bundle from <code className="text-ink">nostrface.co</code> into{" "}
+                  <code className="text-ink">~/.local/share/nostrface</code>, installs runtime dependencies (including BitTorrent transports), and links{" "}
+                  <code className="text-ink">nf</code> + <code className="text-ink">nf-relay</code> into{" "}
+                  <code className="text-ink">~/.local/bin</code>.
+                </p>
+                <CopyCommand command={INSTALL_CMD} />
+                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-2">
+                  Verify install &amp; query the live relay
+                </div>
+                <CopyCommand command="nf --help" />
+                <CopyCommand command='nf search "qwen"' />
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <Wrench className="w-4 h-4 text-primary" aria-hidden="true" />
+                  <h2 className="font-display text-base font-bold text-ink">
+                    2. Requirements &amp; privacy controls
+                  </h2>
+                </div>
+                <ul className="space-y-2 font-mono text-xs text-ink-dim">
+                  <li className="rounded border border-edge bg-panel-subtle p-3">
+                    <div className="text-ink font-semibold">Node.js 22+ required</div>
+                    <div className="text-[11px] text-ink-faint mt-0.5">
+                      Required by <code className="text-ink-dim">webtorrent@3</code>. Check with{" "}
+                      <code className="text-ink-dim">node -v</code>.
+                    </div>
+                  </li>
+                  <li className="rounded border border-edge bg-panel-subtle p-3">
+                    <div className="text-ink font-semibold">Zero-P2P / WebSeed-only mode</div>
+                    <div className="text-[11px] text-ink-faint mt-0.5">
+                      Pass <code className="text-ink-dim">--no-p2p</code> or set{" "}
+                      <code className="text-ink-dim">NF_ENGINE=none</code> to download strictly over HTTPS WebSeeds without opening BitTorrent ports.
+                    </div>
+                  </li>
+                  <li className="rounded border border-edge bg-panel-subtle p-3">
+                    <div className="text-ink font-semibold">Override relays anytime</div>
+                    <div className="text-[11px] text-ink-faint mt-0.5">
+                      Set <code className="text-ink-dim">NF_RELAYS=wss://relay.nostrface.co,wss://your-relay</code> or pass{" "}
+                      <code className="text-ink-dim">--relay</code> per command.
+                    </div>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          )}
+
+          {tab === "pull" && (
+            <div role="tabpanel" className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <Download className="w-4 h-4 text-primary" aria-hidden="true" />
+                  <h2 className="font-display text-base font-bold text-ink">
+                    Pull &amp; verify weights
+                  </h2>
+                </div>
+                <p className="font-mono text-xs text-ink-dim">
+                  Fetches from BitTorrent peers first (TCP/uTP/DHT/trackers), falls back to BEP-19 and flat Hugging Face WebSeeds for any missing files, and verifies every byte against the publisher&apos;s SHA-256 digests.
+                </p>
+                <div className="space-y-2">
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                    Download &amp; keep seeding
+                  </div>
+                  <CopyCommand command="nf pull Qwen/Qwen4-35B-A3B --dir ./models --seed" />
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
+                    Pin exact revision &amp; trusted publisher
+                  </div>
+                  <CopyCommand command="nf pull meta-llama/Llama-3.1-8B-Instruct --revision 0946190d --author npub1... --dir ./models" />
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
+                    Seed until 2.0 ratio or 4 hours
+                  </div>
+                  <CopyCommand command="nf pull Qwen/Qwen3-0.6B-FP8 --dir ./models --seed --seed-ratio 2.0 --seed-time 4h" />
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <HardDrive className="w-4 h-4 text-primary" aria-hidden="true" />
+                  <h2 className="font-display text-base font-bold text-ink">
+                    Seed existing local files
+                  </h2>
+                </div>
+                <p className="font-mono text-xs text-ink-dim">
+                  Already downloaded a model? Rebuilds its hybrid torrent locally, verifies the infohash matches the Nostr event, and announces to the swarm — refusing tampered or partial files.
+                </p>
+                <div className="space-y-2">
+                  <CopyCommand command="nf seed ./models/Llama-3.1-8B-Instruct --id meta-llama/Llama-3.1-8B-Instruct" />
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
+                    Verify a downloaded directory offline
+                  </div>
+                  <CopyCommand command="nf verify --event-file ./model.event.json --dir ./models" />
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
+                    Inspect event metadata + hashes
+                  </div>
+                  <CopyCommand command="nf info Qwen/Qwen4-35B-A3B" />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === "publish" && (
+            <div role="tabpanel" className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <Upload className="w-4 h-4 text-primary" aria-hidden="true" />
+                  <h2 className="font-display text-base font-bold text-ink">
+                    Publish hybrid v1+v2 torrents
+                  </h2>
+                </div>
+                <p className="font-mono text-xs text-ink-dim">
+                  Streams files from disk, computes BEP-52 hybrid v1+v2 infohashes + per-file SHA-256 digests, signs a NIP-35 kind-2003 event, and broadcasts to your relays.
+                </p>
+                <div className="space-y-2">
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                    Publish with Hugging Face revision pin + auto flat WebSeed
+                  </div>
+                  <CopyCommand command="nf publish ./model-dir --id org/model --from-hf org/model --nsec $NF_NSEC" />
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
+                    Publish a dataset (auto-detects parquet/formats)
+                  </div>
+                  <CopyCommand command="nf publish ./dataset-dir --id org/my-dataset --dataset --license cc-by-4.0 --nsec $NF_NSEC" />
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
+                    Tracker-free / DHT-only publish
+                  </div>
+                  <CopyCommand command="nf publish ./model-dir --id org/model --no-default-trackers --nsec $NF_NSEC" />
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <Radio className="w-4 h-4 text-primary" aria-hidden="true" />
+                  <h2 className="font-display text-base font-bold text-ink">
+                    Import live swarms &amp; scrape health
+                  </h2>
+                </div>
+                <p className="font-mono text-xs text-ink-dim">
+                  Bridge verified OpenFace and PirateFace hybrid manifests into any Nostr relay, deduplicated by infohash, and publish live signed kind-2005 tracker scrapes.
+                </p>
+                <div className="space-y-2">
+                  <CopyCommand command="nf import openface --limit 50 --min-seeders 1 --with-health --scrape --nsec $NF_NSEC" />
+                  <CopyCommand command="nf import pirateface --limit 25 --with-health --nsec $NF_NSEC" />
+                  <CopyCommand command="nf scrape --all --publish --nsec $NF_NSEC" />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {tab === "relay" && (
+            <div role="tabpanel" className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <Server className="w-4 h-4 text-primary" aria-hidden="true" />
+                  <h2 className="font-display text-base font-bold text-ink">
+                    Run your own NostrFace relay
+                  </h2>
+                </div>
+                <p className="font-mono text-xs text-ink-dim">
+                  Zero central model storage — the relay only stores signed JSON metadata (~50–100 MB RAM on a 1 vCPU / 1 GB VPS). Includes NIP-01, NIP-09 deletion, 1 MB payload cap, signature verification on reload, and optional periodic BEP-15/48 tracker scraping.
+                </p>
+                <CopyCommand command="nf-relay --host=127.0.0.1 --port=7777 --data=/var/lib/nostrface/events.json --scrape-interval=15m" />
+                <div className="rounded border border-edge bg-panel-subtle p-3 font-mono text-[11px] text-ink-dim space-y-1">
+                  <div className="text-ink font-semibold">NostrFace primary relay &amp; scraper</div>
+                  <div>
+                    Relay: <code className="text-primary">wss://relay.nostrface.co</code>
+                  </div>
+                  <div className="break-all">
+                    Scraper npub:{" "}
+                    <code className="text-ok">
+                      npub14w4hlvvr3fa2v88dkyuczpm9r2azrxmeckp4avx8pdv2vak5vapq8fyd3c
+                    </code>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-primary" aria-hidden="true" />
+                  <h2 className="font-display text-base font-bold text-ink">
+                    Mirror &amp; Tor .onion notes
+                  </h2>
+                </div>
+                <ul className="space-y-2 font-mono text-xs text-ink-dim">
+                  <li className="rounded border border-edge bg-panel-subtle p-3">
+                    <div className="text-ink font-semibold">Reverse proxy WebSockets (Nginx / Caddy)</div>
+                    <div className="text-[11px] text-ink-faint mt-1">
+                      Forward <code className="text-ink-dim">Upgrade</code> &amp;{" "}
+                      <code className="text-ink-dim">Connection: upgrade</code> to{" "}
+                      <code className="text-ink-dim">127.0.0.1:7777</code> with{" "}
+                      <code className="text-ink-dim">proxy_read_timeout 3600s</code>.
+                    </div>
+                  </li>
+                  <li className="rounded border border-edge bg-panel-subtle p-3">
+                    <div className="text-ink font-semibold">Expose over Tor v3 (.onion)</div>
+                    <div className="text-[11px] text-ink-faint mt-1">
+                      Map <code className="text-ink-dim">HiddenServicePort 80 127.0.0.1:7777</code> in{" "}
+                      <code className="text-ink-dim">torrc</code> and add{" "}
+                      <code className="text-ink-dim">ws://your-address.onion</code> in Settings → Relays.
+                    </div>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          )}
+
+          {tab === "agents" && (
+            <div role="tabpanel" className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <Terminal className="w-4 h-4 text-primary" aria-hidden="true" />
+                  <h2 className="font-display text-base font-bold text-ink">
+                    JSON-first CLI &amp; Torznab API
+                  </h2>
+                </div>
+                <p className="font-mono text-xs text-ink-dim">
+                  Every <code className="text-ink">nf</code> command prints structured JSON to stdout so AI agents, scripts, and CI pipelines can search, download, verify, and publish programmatically.
+                </p>
+                <div className="space-y-2">
+                  <CopyCommand command="nf torznab --port 9117" />
+                  <CopyCommand command='curl "http://127.0.0.1:9117/api?t=search&q=llama"' />
+                  <CopyCommand command="nf torznab --port 9117 --json" />
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h2 className="font-display text-base font-bold text-ink">
+                    Environment variables
+                  </h2>
+                  <Badge tone="info">CLI &amp; Relay</Badge>
+                </div>
+                <div tabIndex={0} role="region" aria-label="Environment variables" className="table-wrapper rounded border border-edge">
+                  <table className="w-full text-left border-collapse font-mono text-[11px]">
+                    <thead>
+                      <tr className="border-b border-edge bg-panel-subtle text-[10px] uppercase tracking-widest text-ink-faint">
+                        <th scope="col" className="py-2 px-3">Variable</th>
+                        <th scope="col" className="py-2 px-3">Purpose</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-edge/70">
+                      <tr>
+                        <td className="py-2 px-3 text-primary">NF_RELAYS</td>
+                        <td className="py-2 px-3 text-ink-dim">Comma-separated relay URLs (default: wss://relay.nostrface.co)</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3 text-primary">NF_NSEC</td>
+                        <td className="py-2 px-3 text-ink-dim">Signing key (nsec1… or 64-hex) for publish / import / scrape</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3 text-primary">NF_TRUSTED_AUTHORS</td>
+                        <td className="py-2 px-3 text-ink-dim">Comma-separated trusted publisher npub/hex keys for pull/seed</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3 text-primary">NF_ENGINE</td>
+                        <td className="py-2 px-3 text-ink-dim">Set to <code>none</code> to disable BitTorrent and use WebSeeds only</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3 text-primary">HF_TOKEN</td>
+                        <td className="py-2 px-3 text-ink-dim">Optional Hugging Face token for gated repos &amp; flat WebSeeds</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </Panel>
+    </main>
+  );
+}

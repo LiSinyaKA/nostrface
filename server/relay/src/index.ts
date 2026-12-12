@@ -30,7 +30,7 @@
 import { WebSocketServer, type WebSocket } from "ws";
 import { verifyEvent, type Event } from "nostr-tools";
 import { fileURLToPath } from "node:url";
-import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync, existsSync } from "node:fs";
 import path from "node:path";
 
 import { nip19 } from "nostr-tools";
@@ -340,8 +340,16 @@ const USAGE = [
   "ws://your-host:PORT, and keep the --data file for durability.",
 ].join("\n");
 
-// bin entrypoint
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// bin entrypoint (resolve symlinks so ~/.local/bin/nf-relay works)
+let resolvedArgv1: string | null = null;
+if (process.argv[1]) {
+  try {
+    resolvedArgv1 = realpathSync(process.argv[1]);
+  } catch {
+    resolvedArgv1 = process.argv[1];
+  }
+}
+if (resolvedArgv1 && fileURLToPath(import.meta.url) === resolvedArgv1) {
   const argv = process.argv.slice(2);
   if (argv.includes("--help") || argv.includes("-h")) {
     console.log(USAGE);
