@@ -308,6 +308,16 @@ export default function Profile() {
                 Zap
               </a>
             )}
+            <a
+              href={`https://app.ros.rip/nostr/p/${npub}?chrome=0`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded border border-edge-strong bg-panel-subtle px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-ink hover:border-primary hover:text-primary transition-colors"
+              title="View kind:1 Nostr notes & replies on ROS"
+            >
+              Notes on ROS
+              <ExternalLink className="w-3 h-3" aria-hidden="true" />
+            </a>
             <Button variant={isMuted ? "danger" : "ghost"} size="sm" onClick={toggleMute}>
               <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
               {isMuted ? "Muted" : "Mute"}
