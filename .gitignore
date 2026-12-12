@@ -3,4 +3,5 @@ dist/
 .tmp/
 cmd-output/
 *.log
+.DS_Store
 apps/web/preview.log
