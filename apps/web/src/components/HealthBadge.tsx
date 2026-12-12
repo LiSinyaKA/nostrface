@@ -1,71 +1,123 @@
-/** Swarm-health + item-type badges (design-spec.md badge tokens). */
+/** Swarm-health, item-type, and trust badges — OpenWeights v2 Terminal Archive. */
+import { ShieldCheck, ShieldAlert, Network, HelpCircle } from "lucide-react";
 import type { ModelType } from "@openweights/core";
 import type { ModelHealth } from "../lib/health";
 
-const CLASS_TONE: Record<string, string> = {
-  immortal: "bg-secondary text-bg",
-  vulnerable: "bg-warn text-bg",
-  endangered: "bg-danger text-bg",
-};
-const CLASS_OUTLINE: Record<string, string> = {
-  immortal: "border-secondary/60 text-secondary",
-  vulnerable: "border-warn/60 text-warn",
-  endangered: "border-danger/60 text-danger",
-};
-const CLASS_ICON: Record<string, string> = {
-  immortal: "●",
-  vulnerable: "◐",
-  endangered: "○",
+const CLASS_STYLES: Record<string, { solid: string; outline: string; dot: string }> = {
+  immortal: {
+    solid: "border-ok/60 bg-ok-tint text-ok",
+    outline: "border-ok/40 bg-transparent text-ok",
+    dot: "bg-ok",
+  },
+  vulnerable: {
+    solid: "border-warn/60 bg-warn-tint text-warn",
+    outline: "border-warn/40 bg-transparent text-warn",
+    dot: "bg-warn",
+  },
+  endangered: {
+    solid: "border-danger/60 bg-danger-tint text-danger",
+    outline: "border-danger/40 bg-transparent text-danger",
+    dot: "bg-danger",
+  },
 };
 
-/**
- * Trusted scrape → solid badge in the class colour.
- * Claimed (untrusted reporter or publisher self-report) → outlined + "claimed".
- * None → neutral "no swarm data".
- */
 export function HealthBadge({ h, compact = false }: { h: ModelHealth; compact?: boolean }) {
   if (h.source === "none" || !h.health) {
     return (
       <span
-        className="inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold bg-edge text-ink-faint"
-        title="no tracker-scrape report seen on the relays"
+        className="inline-flex items-center gap-1 rounded border border-edge-strong bg-panel-elevated px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-faint whitespace-nowrap"
+        title="No tracker-scrape report seen on the configured relays"
       >
-        ? no swarm data
+        <HelpCircle className="w-3 h-3" aria-hidden="true" />
+        {compact ? "unknown" : "no swarm data"}
       </span>
     );
   }
-  const label = `${CLASS_ICON[h.health]} ${h.health}`;
+  const s = CLASS_STYLES[h.health];
   if (h.source === "trusted") {
     return (
       <span
-        className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold ${CLASS_TONE[h.health]}`}
-        title={`tracker scrape signed by a followed reporter: ${h.seeders} seeders / ${h.leechers} leechers`}
+        className={`inline-flex items-center gap-1.5 rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider whitespace-nowrap ${s.solid}`}
+        title={`Trusted tracker scrape (followed reporter): ${h.seeders} seeders / ${h.leechers} leechers`}
       >
-        {label}
-        {!compact && <span className="font-mono font-normal">· {h.seeders}</span>}
+        <span className={`h-1.5 w-1.5 rounded-full ${s.dot}`} aria-hidden="true" />
+        {h.health}
+        {!compact && <span className="opacity-80">· {h.seeders}</span>}
       </span>
     );
   }
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-xs font-semibold ${CLASS_OUTLINE[h.health]}`}
-      title="claimed: reported by a pubkey you don't follow (or self-reported by the publisher) — follow a scraper in Settings to trust its numbers"
+      className={`inline-flex items-center gap-1.5 rounded border border-dashed px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider whitespace-nowrap ${s.outline}`}
+      title="Claimed: reported by an unfollowed pubkey or self-reported by the publisher. Follow a scraper in Settings to mark reports as trusted."
     >
-      {label}
-      {!compact && <span className="font-mono font-normal">· {h.seeders}</span>}
-      <span className="font-normal text-ink-faint">claimed</span>
+      <span className={`h-1.5 w-1.5 rounded-full ${s.dot}`} aria-hidden="true" />
+      {h.health}
+      {!compact && <span className="opacity-80">· {h.seeders}</span>}
+      <span className="text-[9px] text-ink-faint">claimed</span>
     </span>
   );
 }
 
 export function TypeBadge({ type }: { type: ModelType }) {
   return type === "dataset" ? (
-    <span className="inline-flex items-center rounded border border-primary/50 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-primary">
+    <span className="inline-flex items-center rounded border border-info/50 bg-info-tint px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-info whitespace-nowrap">
       dataset
     </span>
   ) : (
-    <span className="inline-flex items-center rounded border border-edge px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-ink-dim">
+    <span className="inline-flex items-center rounded border border-edge-strong bg-panel-subtle px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-dim whitespace-nowrap">
       model
+    </span>
+  );
+}
+
+export function TrustBadge({
+  hashesPublished,
+  followed,
+}: {
+  hashesPublished: boolean;
+  followed: boolean;
+}) {
+  if (followed && hashesPublished) {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded border border-ok/50 bg-ok-tint px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-ok whitespace-nowrap"
+        title="Followed publisher + SHA-256 hashes published for every file"
+      >
+        <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+        verified
+      </span>
+    );
+  }
+  if (followed) {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded border border-info/50 bg-info-tint px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-info whitespace-nowrap"
+        title="Publisher is in your Web-of-Trust follow list"
+      >
+        <Network className="w-3 h-3" aria-hidden="true" />
+        web-of-trust
+      </span>
+    );
+  }
+  if (hashesPublished) {
+    return (
+      <span
+        className="inline-flex items-center gap-1 rounded border border-ok/40 bg-ok-tint px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-ok whitespace-nowrap"
+        title="SHA-256 hashes published for every file (publisher not yet followed)"
+      >
+        <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+        sha-256
+      </span>
+    );
+  }
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded border border-warn/50 bg-warn-tint px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-warn whitespace-nowrap"
+      title="Missing per-file SHA-256 hashes"
+    >
+      <ShieldAlert className="w-3 h-3" aria-hidden="true" />
+      unverified
     </span>
   );
 }

@@ -1,26 +1,39 @@
-/** Shared OpenWeights Dark UI primitives (design-spec.md component inventory). */
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+/**
+ * OpenWeights v2 UI primitives — Archive Dashboard × Terminal Identity.
+ * Crisp 4px corners, 1px hairline borders, JetBrains Mono data/labels,
+ * Space Grotesk display headings, full light/dark CSS token support.
+ */
+import { useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { Check, Copy } from "lucide-react";
+import type { HealthClass } from "@openweights/core";
 
 export function Button({
   variant = "primary",
+  size = "md",
   className = "",
   ...rest
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: "primary" | "secondary" | "ghost" | "danger";
+  variant?: "primary" | "secondary" | "ghost" | "danger" | "amber";
+  size?: "sm" | "md";
 }) {
   const base =
-    "inline-flex items-center justify-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:opacity-50 disabled:cursor-not-allowed";
-  const variants: Record<string, string> = {
-    primary: "bg-primary text-bg hover:bg-cyan-300",
-    secondary:
-      "border border-edge bg-transparent text-ink hover:bg-edge/60 hover:border-ink-faint",
-    ghost: "text-ink-dim hover:bg-edge hover:text-ink",
-    danger: "border border-danger/50 text-danger hover:bg-danger/10",
+    "inline-flex items-center justify-center gap-1.5 rounded font-mono font-semibold uppercase tracking-wider transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-bg disabled:opacity-45 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap";
+  const sizes = {
+    sm: "px-2.5 py-1.5 text-[11px]",
+    md: "px-4 py-2 text-xs",
   };
-  return <button className={`${base} ${variants[variant]} ${className}`} {...rest} />;
+  const variants: Record<string, string> = {
+    primary: "bg-primary text-on-primary hover:bg-primary-hover ow-glow",
+    secondary:
+      "border border-edge-strong bg-panel-subtle text-ink hover:border-primary hover:text-primary",
+    ghost: "border border-transparent text-ink-dim hover:bg-panel-elevated hover:text-ink",
+    danger: "border border-danger/50 bg-danger-tint text-danger hover:bg-danger hover:text-on-primary",
+    amber: "border border-warn/50 bg-warn-tint text-warn hover:bg-warn hover:text-on-primary",
+  };
+  return <button className={`${base} ${sizes[size]} ${variants[variant]} ${className}`} {...rest} />;
 }
 
-export function Card({
+export function Panel({
   className = "",
   children,
 }: {
@@ -28,38 +41,63 @@ export function Card({
   children: ReactNode;
 }) {
   return (
-    <div
-      className={`rounded-card border border-edge bg-surface shadow-[0_4px_6px_-1px_rgba(0,0,0,0.3)] ${className}`}
-    >
+    <div className={`rounded border border-edge bg-panel ${className}`}>
       {children}
     </div>
   );
 }
 
+/** Alias kept for drop-in compatibility. */
+export const Card = Panel;
+
 export function Badge({
   tone,
+  className = "",
   children,
 }: {
-  tone: "verified" | "unverified" | "info";
+  tone: "verified" | "wot" | "claimed" | "unverified" | "info" | "danger" | "model" | "dataset";
+  className?: string;
   children: ReactNode;
 }) {
   const tones: Record<string, string> = {
-    verified: "bg-secondary text-bg",
-    unverified: "bg-warn text-bg",
-    info: "bg-edge text-ink-dim",
+    verified: "border-ok/50 bg-ok-tint text-ok",
+    wot: "border-info/50 bg-info-tint text-info",
+    claimed: "border-warn/50 bg-warn-tint text-warn",
+    unverified: "border-warn/50 bg-warn-tint text-warn",
+    danger: "border-danger/50 bg-danger-tint text-danger",
+    info: "border-edge-strong bg-panel-elevated text-ink-dim",
+    model: "border-edge-strong bg-panel-subtle text-ink-dim",
+    dataset: "border-info/50 bg-info-tint text-info",
   };
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs font-semibold ${tones[tone]}`}
+      className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider whitespace-nowrap ${tones[tone]} ${className}`}
     >
       {children}
     </span>
   );
 }
 
-export function Chip({ children }: { children: ReactNode }) {
+export function Chip({
+  children,
+  tone = "default",
+  className = "",
+}: {
+  children: ReactNode;
+  tone?: "default" | "primary" | "info" | "warn" | "danger";
+  className?: string;
+}) {
+  const tones: Record<string, string> = {
+    default: "border-edge bg-panel-subtle text-ink-dim",
+    primary: "border-primary/40 bg-primary-tint text-primary",
+    info: "border-info/40 bg-info-tint text-info",
+    warn: "border-warn/40 bg-warn-tint text-warn",
+    danger: "border-danger/40 bg-danger-tint text-danger",
+  };
   return (
-    <span className="inline-flex items-center rounded bg-edge px-2 py-1 text-xs font-medium text-ink-dim">
+    <span
+      className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-wide whitespace-nowrap ${tones[tone]} ${className}`}
+    >
       {children}
     </span>
   );
@@ -71,29 +109,29 @@ export function StatusDot({
   state: "online" | "connecting" | "offline";
 }) {
   const colors: Record<string, string> = {
-    online: "bg-secondary",
+    online: "bg-ok",
     connecting: "bg-warn ow-pulse",
     offline: "bg-danger",
   };
   return (
     <span
-      className={`inline-block h-2 w-2 rounded-full ${colors[state]}`}
-      aria-label={state}
+      className={`inline-block h-2 w-2 rounded-full shrink-0 ${colors[state]}`}
+      aria-hidden="true"
     />
   );
 }
 
 export function LoadingLine({ text }: { text: string }) {
   return (
-    <div className="flex items-center gap-2 text-xs text-ink-dim font-mono">
-      <span className="inline-block h-2 w-2 rounded-full bg-primary ow-pulse" />
+    <div className="inline-flex items-center gap-2 font-mono text-xs text-ink-dim">
+      <span className="inline-block h-2 w-2 rounded-full bg-primary ow-pulse" aria-hidden="true" />
       {text}
     </div>
   );
 }
 
 export const inputClass =
-  "w-full rounded-lg border border-edge bg-surface px-4 py-2.5 text-sm text-ink placeholder:text-ink-faint focus:outline-none focus:border-primary";
+  "w-full rounded border border-edge-strong bg-panel-subtle px-3 py-2 text-xs text-ink placeholder:text-ink-faint focus:outline-none focus:border-primary transition-colors";
 
 export function MonoInput({
   className = "",
@@ -106,27 +144,247 @@ export function Segmented<T extends string>({
   value,
   onChange,
   options,
+  ariaLabel,
 }: {
   value: T;
   onChange: (v: T) => void;
-  options: { value: T; label: string }[];
+  options: { value: T; label: ReactNode }[];
+  ariaLabel?: string;
 }) {
   return (
-    <div className="inline-flex rounded-lg border border-edge bg-surface p-0.5">
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          onClick={() => onChange(o.value)}
-          className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
-            value === o.value
-              ? "bg-primary text-bg"
-              : "text-ink-dim hover:text-ink"
-          }`}
-        >
-          {o.label}
-        </button>
-      ))}
+    <div
+      className="inline-flex items-center rounded border border-edge bg-panel-subtle p-0.5 gap-0.5"
+      role="group"
+      aria-label={ariaLabel}
+    >
+      {options.map((o) => {
+        const active = value === o.value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            aria-pressed={active}
+            onClick={() => onChange(o.value)}
+            className={`inline-flex items-center gap-1.5 rounded-[3px] px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
+              active
+                ? "bg-primary text-on-primary"
+                : "text-ink-dim hover:text-ink hover:bg-panel-elevated"
+            }`}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Accessible single-row horizontal tablist with bottom-border active underline (WCAG 1.4.1). */
+export function Tabs<T extends string>({
+  value,
+  onChange,
+  options,
+  ariaLabel,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: ReactNode }[];
+  ariaLabel: string;
+}) {
+  return (
+    <div
+      role="tablist"
+      aria-label={ariaLabel}
+      className="flex items-center gap-1 border-b border-edge overflow-x-auto"
+    >
+      {options.map((o) => {
+        const active = value === o.value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(o.value)}
+            className={`ow-tab shrink-0 px-3 py-2.5 font-mono text-xs font-semibold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap ${
+              active ? "text-primary" : "text-ink-dim hover:text-ink"
+            }`}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** KPI tile matching the C+A archive dashboard mockup, driven strictly by real values. */
+export function StatTile({
+  label,
+  value,
+  sub,
+  tone = "text-ink",
+  icon,
+  bars,
+  barTone = "bg-primary",
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  tone?: string;
+  icon?: ReactNode;
+  /** Optional real series (e.g. 5–7 daily counts); rendered as mini bars. */
+  bars?: number[];
+  barTone?: string;
+}) {
+  const maxBar = bars && bars.length > 0 ? Math.max(...bars, 1) : 1;
+  return (
+    <Panel className="p-3.5 flex flex-col justify-between gap-2 min-w-0">
+      <div className="flex items-center justify-between gap-2">
+        <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-ink-faint truncate">
+          {label}
+        </span>
+        {icon && <span className="text-ink-faint shrink-0">{icon}</span>}
+      </div>
+      <div className={`font-display text-2xl font-bold leading-none tracking-tight ${tone}`}>
+        {value}
+      </div>
+      <div className="flex items-end justify-between gap-2 min-h-[16px]">
+        {bars && bars.length > 0 ? (
+          <div className="flex items-end gap-[3px] h-3.5" aria-hidden="true">
+            {bars.map((v, i) => {
+              const pct = v === 0 ? 18 : Math.max(24, Math.round((v / maxBar) * 100));
+              return (
+                <span
+                  key={i}
+                  className={`w-1 rounded-[1px] ${v === 0 ? "bg-edge-strong" : barTone}`}
+                  style={{ height: `${pct}%` }}
+                />
+              );
+            })}
+          </div>
+        ) : (
+          <span />
+        )}
+        {sub && (
+          <span className="font-mono text-[10px] text-ink-faint truncate text-right">{sub}</span>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
+/** Stacked horizontal survival bar (immortal / vulnerable / endangered / unknown). */
+export function SurvivalBar({
+  immortal,
+  vulnerable,
+  endangered,
+  unknown,
+  heightClass = "h-2",
+}: {
+  immortal: number;
+  vulnerable: number;
+  endangered: number;
+  unknown: number;
+  heightClass?: string;
+}) {
+  const total = immortal + vulnerable + endangered + unknown;
+  const pct = (n: number) => (total > 0 ? `${(n / total) * 100}%` : "0%");
+  return (
+    <div
+      className={`flex w-full overflow-hidden rounded-[2px] bg-panel-elevated border border-edge ${heightClass}`}
+      aria-hidden="true"
+    >
+      {immortal > 0 && <div className="bg-ok" style={{ width: pct(immortal) }} />}
+      {vulnerable > 0 && <div className="bg-warn" style={{ width: pct(vulnerable) }} />}
+      {endangered > 0 && <div className="bg-danger" style={{ width: pct(endangered) }} />}
+      {unknown > 0 && <div className="bg-ink-faint/40" style={{ width: pct(unknown) }} />}
+    </div>
+  );
+}
+
+/** Terminal-style `[██████░░]` health bar derived from real seeder count vs immortal threshold (10). */
+export function AsciiHealthBar({
+  seeders,
+  health,
+  unknown = false,
+}: {
+  seeders: number;
+  health: HealthClass | null;
+  unknown?: boolean;
+}) {
+  const pct = unknown || !health ? 0 : Math.min(100, Math.round((seeders / 10) * 100));
+  const fillColor =
+    health === "immortal"
+      ? "bg-ok"
+      : health === "vulnerable"
+        ? "bg-warn"
+        : health === "endangered"
+          ? "bg-danger"
+          : "bg-ink-faint/40";
+  const textColor =
+    health === "immortal"
+      ? "text-ok"
+      : health === "vulnerable"
+        ? "text-warn"
+        : health === "endangered"
+          ? "text-danger"
+          : "text-ink-faint";
+
+  return (
+    <div className="flex items-center gap-2 font-mono text-[11px]">
+      <span className="text-ink-faint select-none">[</span>
+      <div className="flex-1 h-2 bg-panel-elevated rounded-[1px] overflow-hidden border border-edge">
+        {pct > 0 && <div className={`h-full ${fillColor}`} style={{ width: `${pct}%` }} />}
+      </div>
+      <span className="text-ink-faint select-none">]</span>
+      <span className={`w-9 text-right font-semibold ${textColor}`}>
+        {unknown || !health ? "—" : `${pct}%`}
+      </span>
+    </div>
+  );
+}
+
+/** Monospace copyable CLI command bar (`$ ow download ...`). */
+export function CopyCommand({
+  command,
+  compact = false,
+  className = "",
+}: {
+  command: string;
+  compact?: boolean;
+  className?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  const doCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(command);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* clipboard denied */
+    }
+  };
+  return (
+    <div
+      className={`flex items-center gap-2 rounded border border-edge-strong bg-panel-subtle font-mono ${
+        compact ? "px-2 py-1 text-[11px]" : "px-3 py-2 text-xs"
+      } ${className}`}
+    >
+      <span className="text-primary select-none shrink-0">$</span>
+      <code className="flex-1 min-w-0 truncate text-ink" title={command}>
+        {command}
+      </code>
+      <button
+        type="button"
+        onClick={doCopy}
+        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ink-dim hover:text-primary hover:bg-panel-elevated transition-colors shrink-0 cursor-pointer"
+        aria-label={`Copy command: ${command}`}
+        title="Copy command"
+      >
+        {copied ? <Check className="w-3.5 h-3.5 text-ok" /> : <Copy className="w-3.5 h-3.5" />}
+        {!compact && <span>{copied ? "Copied" : "Copy"}</span>}
+      </button>
     </div>
   );
 }

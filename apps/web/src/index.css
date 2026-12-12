@@ -1,30 +1,190 @@
 @import "tailwindcss";
 
-/* OpenWeights Dark design tokens — docs/design/design-spec.md */
-@theme {
-  --color-bg: #0a0e14;
-  --color-surface: #111827;
-  --color-primary: #22d3ee;
-  --color-secondary: #4ade80;
-  --color-warn: #f59e0b;
-  --color-danger: #ef4444;
-  --color-edge: #1f2937;
-  --color-ink: #e5e7eb;
-  --color-ink-dim: #9ca3af;
-  --color-ink-faint: #6b7280;
+/*
+ * OpenWeights v2 Design System — Archive Dashboard × Terminal Identity
+ * Follows modern-web-guidance: color-scheme on :root mapped from <meta name="color-scheme">,
+ * semantic tokens resolved via light-dark(), zero external CDN dependencies.
+ */
 
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Space Grotesk", "Inter", ui-sans-serif, sans-serif;
-  --font-mono: "Space Mono", ui-monospace, "SFMono-Regular", monospace;
+:root {
+  color-scheme: light dark;
 
-  --radius-card: 8px;
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  /* Raw palette — Light (warm paper + deep forest green, WCAG AA verified) */
+  --ow-bg-light: #f6f7f4;
+  --ow-panel-light: #ffffff;
+  --ow-panel-elevated-light: #eff2ed;
+  --ow-panel-subtle-light: #f9faf8;
+  --ow-edge-light: #d5ddd6;
+  --ow-edge-strong-light: #aebfb2;
+  --ow-primary-light: #087a3e;
+  --ow-primary-hover-light: #066131;
+  --ow-on-primary-light: #ffffff;
+  --ow-primary-tint-light: #e5f5ec;
+  --ow-ok-light: #087a3e;
+  --ow-ok-tint-light: #e5f5ec;
+  --ow-warn-light: #9a5b00;
+  --ow-warn-tint-light: #fdf2dc;
+  --ow-danger-light: #c81e33;
+  --ow-danger-tint-light: #fdebed;
+  --ow-info-light: #096d90;
+  --ow-info-tint-light: #e4f3f8;
+  --ow-ink-light: #0d1512;
+  --ow-ink-dim-light: #44554d;
+  --ow-ink-faint-light: #5c6e65;
+  --ow-grid-light: rgba(13, 21, 18, 0.05);
+  --ow-scroll-track-light: #ecefe9;
+  --ow-scroll-thumb-light: #9aa89f;
+
+  /* Raw palette — Dark (near-black terminal + neon green / amber / red / cyan) */
+  --ow-bg-dark: #07090b;
+  --ow-panel-dark: #0d1114;
+  --ow-panel-elevated-dark: #141b1f;
+  --ow-panel-subtle-dark: #0a0e11;
+  --ow-edge-dark: #1c2a24;
+  --ow-edge-strong-dark: #2c4338;
+  --ow-primary-dark: #39ff88;
+  --ow-primary-hover-dark: #63ffa0;
+  --ow-on-primary-dark: #04190c;
+  --ow-primary-tint-dark: rgba(57, 255, 136, 0.1);
+  --ow-ok-dark: #39ff88;
+  --ow-ok-tint-dark: rgba(57, 255, 136, 0.12);
+  --ow-warn-dark: #ffb000;
+  --ow-warn-tint-dark: rgba(255, 176, 0, 0.13);
+  --ow-danger-dark: #ff5566;
+  --ow-danger-tint-dark: rgba(255, 85, 102, 0.14);
+  --ow-info-dark: #4dd8ff;
+  --ow-info-tint-dark: rgba(77, 216, 255, 0.12);
+  --ow-ink-dark: #e6ede8;
+  --ow-ink-dim-dark: #9db1a4;
+  --ow-ink-faint-dark: #758c7e;
+  --ow-grid-dark: rgba(57, 255, 136, 0.048);
+  --ow-scroll-track-dark: #0b0f12;
+  --ow-scroll-thumb-dark: #2d4237;
+
+  /* Semantic tokens via light-dark() */
+  --ow-bg: light-dark(var(--ow-bg-light), var(--ow-bg-dark));
+  --ow-panel: light-dark(var(--ow-panel-light), var(--ow-panel-dark));
+  --ow-panel-elevated: light-dark(var(--ow-panel-elevated-light), var(--ow-panel-elevated-dark));
+  --ow-panel-subtle: light-dark(var(--ow-panel-subtle-light), var(--ow-panel-subtle-dark));
+  --ow-edge: light-dark(var(--ow-edge-light), var(--ow-edge-dark));
+  --ow-edge-strong: light-dark(var(--ow-edge-strong-light), var(--ow-edge-strong-dark));
+  --ow-primary: light-dark(var(--ow-primary-light), var(--ow-primary-dark));
+  --ow-primary-hover: light-dark(var(--ow-primary-hover-light), var(--ow-primary-hover-dark));
+  --ow-on-primary: light-dark(var(--ow-on-primary-light), var(--ow-on-primary-dark));
+  --ow-primary-tint: light-dark(var(--ow-primary-tint-light), var(--ow-primary-tint-dark));
+  --ow-ok: light-dark(var(--ow-ok-light), var(--ow-ok-dark));
+  --ow-ok-tint: light-dark(var(--ow-ok-tint-light), var(--ow-ok-tint-dark));
+  --ow-warn: light-dark(var(--ow-warn-light), var(--ow-warn-dark));
+  --ow-warn-tint: light-dark(var(--ow-warn-tint-light), var(--ow-warn-tint-dark));
+  --ow-danger: light-dark(var(--ow-danger-light), var(--ow-danger-dark));
+  --ow-danger-tint: light-dark(var(--ow-danger-tint-light), var(--ow-danger-tint-dark));
+  --ow-info: light-dark(var(--ow-info-light), var(--ow-info-dark));
+  --ow-info-tint: light-dark(var(--ow-info-tint-light), var(--ow-info-tint-dark));
+  --ow-ink: light-dark(var(--ow-ink-light), var(--ow-ink-dark));
+  --ow-ink-dim: light-dark(var(--ow-ink-dim-light), var(--ow-ink-dim-dark));
+  --ow-ink-faint: light-dark(var(--ow-ink-faint-light), var(--ow-ink-faint-dark));
+  --ow-grid: light-dark(var(--ow-grid-light), var(--ow-grid-dark));
+  --ow-scroll-track: light-dark(var(--ow-scroll-track-light), var(--ow-scroll-track-dark));
+  --ow-scroll-thumb: light-dark(var(--ow-scroll-thumb-light), var(--ow-scroll-thumb-dark));
+
+  /* Non-color dark-mode glow */
+  --ow-glow: none;
+  @media (prefers-color-scheme: dark) {
+    --ow-glow: 0 0 12px rgba(57, 255, 136, 0.22);
+  }
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    --ow-glow: 0 0 12px rgba(57, 255, 136, 0.22);
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    --ow-glow: none;
+  }
+
+  accent-color: var(--ow-primary);
+  scrollbar-color: var(--ow-scroll-thumb) var(--ow-scroll-track);
 }
 
+@theme inline {
+  --color-bg: var(--ow-bg);
+  --color-surface: var(--ow-panel);
+  --color-panel: var(--ow-panel);
+  --color-panel-elevated: var(--ow-panel-elevated);
+  --color-panel-subtle: var(--ow-panel-subtle);
+  --color-edge: var(--ow-edge);
+  --color-edge-strong: var(--ow-edge-strong);
+  --color-primary: var(--ow-primary);
+  --color-primary-hover: var(--ow-primary-hover);
+  --color-on-primary: var(--ow-on-primary);
+  --color-primary-tint: var(--ow-primary-tint);
+  --color-secondary: var(--ow-ok);
+  --color-ok: var(--ow-ok);
+  --color-ok-tint: var(--ow-ok-tint);
+  --color-warn: var(--ow-warn);
+  --color-warn-tint: var(--ow-warn-tint);
+  --color-danger: var(--ow-danger);
+  --color-danger-tint: var(--ow-danger-tint);
+  --color-info: var(--ow-info);
+  --color-info-tint: var(--ow-info-tint);
+  --color-ink: var(--ow-ink);
+  --color-ink-dim: var(--ow-ink-dim);
+  --color-ink-faint: var(--ow-ink-faint);
+
+  --font-sans: "Space Grotesk Variable", "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, "SFMono-Regular", monospace;
+
+  --radius-card: 4px;
+}
+
+html,
 body {
-  background: var(--color-bg);
-  color: var(--color-ink);
+  background-color: var(--ow-bg);
+  color: var(--ow-ink);
   font-family: var(--font-sans);
-  font-size: 14px;
+  min-height: 100vh;
+}
+
+/* Terminal 24px subtle grid background */
+.bg-grid-terminal {
+  background-color: var(--ow-bg);
+  background-image:
+    linear-gradient(to right, var(--ow-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--ow-grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.ow-glow {
+  box-shadow: var(--ow-glow);
+}
+
+/* Keyboard-scrollable responsive data table container */
+.table-wrapper {
+  overflow-x: auto;
+  max-inline-size: 100%;
+}
+
+.table-wrapper:focus-visible {
+  outline: 2px solid var(--ow-primary);
+  outline-offset: 2px;
+}
+
+/* Accessible current-page & selected-tab underline (shape + color, forced-colors safe) */
+.ow-nav-link {
+  position: relative;
+}
+
+.ow-nav-link[aria-current="page"]::after,
+.ow-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 2px solid var(--ow-primary);
 }
 
 @keyframes ow-pulse {
@@ -33,9 +193,16 @@ body {
     opacity: 1;
   }
   50% {
-    opacity: 0.35;
+    opacity: 0.4;
   }
 }
+
 .ow-pulse {
-  animation: ow-pulse 1.2s ease-in-out infinite;
+  animation: ow-pulse 1.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ow-pulse {
+    animation: none;
+  }
 }

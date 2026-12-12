@@ -1,86 +1,231 @@
-/** Shared TopNavBar (design-spec.md): brand, kind:2003 badge, nav, identity. */
+/**
+ * TopNavBar — OpenWeights v2 Terminal Archive.
+ * Brand mark, semantic <nav> with aria-current="page" underline, live relay pool status pill,
+ * npub identity chip, 2-state color-scheme toggle, and responsive mobile drawer.
+ */
 import { useEffect, useState } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
+import { Menu, Moon, Sun, Terminal, User, X } from "lucide-react";
 import { isNip07Available, loadOrCreateLocalKey } from "@openweights/core";
+import { loadRelays, probeRelay, RELAYS_CHANGED_EVENT } from "../lib/store";
 import { truncPubkey } from "../lib/format";
+import { useTheme } from "../lib/theme";
+import { StatusDot } from "./ui";
+
+const NAV_ITEMS = [
+  { to: "/", label: "Discover", end: true },
+  { to: "/search", label: "Search", end: false },
+  { to: "/swarm", label: "Swarm", end: false },
+  { to: "/publish", label: "Publish", end: false },
+  { to: "/settings", label: "Settings", end: false },
+];
 
 export default function TopNavBar() {
   const [identity, setIdentity] = useState<string | null>(null);
   const [nip07, setNip07] = useState(false);
+  const [relayStats, setRelayStats] = useState<{ online: number; total: number; checking: boolean }>({
+    online: 0,
+    total: loadRelays().length,
+    checking: true,
+  });
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const { resolved, toggleQuick } = useTheme();
+  const location = useLocation();
 
   useEffect(() => {
-    // NIP-07 extensions inject window.nostr asynchronously.
+    setMobileOpen(false);
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
     let cancelled = false;
-    const poll = setInterval(() => {
+    const resolveIdentity = async () => {
       const has = isNip07Available();
       setNip07(has);
-      if (!has && !cancelled) {
-        try {
-          const { pubkey } = loadOrCreateLocalKey();
-          if (!cancelled) setIdentity(pubkey);
-        } catch {
-          /* localStorage unavailable */
-        }
-      }
-    }, 1000);
-    (async () => {
-      if (isNip07Available()) {
+      if (has) {
         try {
           const pk = await (globalThis as any).nostr.getPublicKey();
-          if (!cancelled) setIdentity(pk);
+          if (!cancelled && pk) {
+            setIdentity(pk);
+            return;
+          }
         } catch {
           /* user rejected */
         }
       }
-    })();
+      try {
+        const { pubkey } = loadOrCreateLocalKey();
+        if (!cancelled) setIdentity(pubkey);
+      } catch {
+        /* localStorage unavailable */
+      }
+    };
+    resolveIdentity();
+    const poll = setInterval(resolveIdentity, 3000);
     return () => {
       cancelled = true;
       clearInterval(poll);
     };
   }, []);
 
-  const navCls = ({ isActive }: { isActive: boolean }) =>
-    `px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
-      isActive ? "bg-edge text-primary" : "text-ink-dim hover:text-ink"
+  useEffect(() => {
+    let cancelled = false;
+    const probeAll = async () => {
+      const relays = loadRelays();
+      if (!cancelled) setRelayStats((s) => ({ ...s, total: relays.length, checking: true }));
+      const results = await Promise.all(relays.map((u) => probeRelay(u, 2500)));
+      if (!cancelled) {
+        setRelayStats({
+          online: results.filter(Boolean).length,
+          total: relays.length,
+          checking: false,
+        });
+      }
+    };
+    probeAll();
+    const onChanged = () => {
+      probeAll();
+    };
+    window.addEventListener(RELAYS_CHANGED_EVENT, onChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(RELAYS_CHANGED_EVENT, onChanged);
+    };
+  }, []);
+
+  const relayDot = relayStats.checking
+    ? "connecting"
+    : relayStats.online === 0
+      ? "offline"
+      : relayStats.online < relayStats.total
+        ? "connecting"
+        : "online";
+
+  const linkCls = ({ isActive }: { isActive: boolean }) =>
+    `ow-nav-link inline-flex items-center h-14 px-3 font-mono text-xs font-medium tracking-wide transition-colors ${
+      isActive ? "text-primary font-semibold" : "text-ink-dim hover:text-ink"
     }`;
 
   return (
-    <header className="sticky top-0 z-20 border-b border-edge bg-bg/95 backdrop-blur px-6 py-3 flex items-center gap-6">
-      <Link to="/" className="flex items-baseline gap-2">
-        <span className="font-display text-xl font-bold text-primary">
-          OpenWeights
-        </span>
-        <span className="rounded bg-edge px-1.5 py-0.5 font-mono text-[10px] text-ink-dim">
-          kind:2003
-        </span>
-      </Link>
-      <nav className="flex items-center gap-1">
-        <NavLink to="/" end className={navCls}>
-          Discover
-        </NavLink>
-        <NavLink to="/search" className={navCls}>
-          Search
-        </NavLink>
-        <NavLink to="/swarm" className={navCls}>
-          Swarm
-        </NavLink>
-        <NavLink to="/publish" className={navCls}>
-          Publish
-        </NavLink>
-        <NavLink to="/settings" className={navCls}>
-          Settings
-        </NavLink>
-      </nav>
-      <div className="ml-auto flex items-center gap-2 font-mono text-xs text-ink-dim">
-        {nip07 && (
-          <span className="rounded bg-secondary/15 px-2 py-1 text-secondary">
-            NIP-07
+    <header className="sticky top-0 z-30 border-b border-edge bg-panel/95 backdrop-blur">
+      <div className="mx-auto max-w-[1440px] px-4 sm:px-6 h-14 flex items-center gap-4">
+        {/* Brand */}
+        <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
+          <span className="flex items-center justify-center w-7 h-7 rounded bg-primary text-on-primary font-mono text-xs font-bold ow-glow">
+            <Terminal className="w-4 h-4" aria-hidden="true" />
           </span>
-        )}
-        {identity && (
-          <span title={identity}>{truncPubkey(identity)}</span>
-        )}
+          <span className="font-display text-base font-bold tracking-tight text-ink">
+            OpenWeights
+          </span>
+          <span className="hidden sm:inline-flex items-center rounded border border-edge-strong bg-panel-subtle px-1.5 py-0.5 font-mono text-[10px] text-ink-faint">
+            kind:2003
+          </span>
+        </Link>
+
+        {/* Primary nav (desktop) */}
+        <nav className="hidden md:flex items-center gap-1 ml-2" aria-label="Primary">
+          {NAV_ITEMS.map((item) => (
+            <NavLink key={item.to} to={item.to} end={item.end} className={linkCls}>
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+
+        {/* Right utilities */}
+        <div className="ml-auto flex items-center gap-2">
+          <Link
+            to="/settings#relays"
+            className="inline-flex items-center gap-2 rounded border border-edge bg-panel-subtle px-2.5 py-1.5 font-mono text-[11px] text-ink-dim hover:border-edge-strong hover:text-ink transition-colors"
+            title={`${relayStats.online} of ${relayStats.total} configured Nostr relays reachable`}
+          >
+            <StatusDot state={relayDot} />
+            <span className="whitespace-nowrap">
+              {relayStats.online}/{relayStats.total}
+              <span className="hidden sm:inline"> relays</span>
+            </span>
+          </Link>
+
+          {identity && (
+            <Link
+              to="/settings#keys"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded border border-edge bg-panel-subtle px-2.5 py-1.5 font-mono text-[11px] text-ink-dim hover:border-edge-strong hover:text-ink transition-colors"
+              title={nip07 ? `NIP-07: ${identity}` : `Local key: ${identity}`}
+            >
+              <User className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+              <span>{truncPubkey(identity)}</span>
+              {nip07 && (
+                <span className="rounded bg-ok-tint text-ok px-1 text-[9px] font-semibold">
+                  NIP-07
+                </span>
+              )}
+            </Link>
+          )}
+
+          <button
+            type="button"
+            onClick={toggleQuick}
+            className="inline-flex items-center justify-center w-8 h-8 rounded border border-edge bg-panel-subtle text-ink-dim hover:border-primary hover:text-primary transition-colors cursor-pointer"
+            aria-label={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            title={resolved === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+          >
+            {resolved === "dark" ? (
+              <Sun className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <Moon className="w-4 h-4" aria-hidden="true" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setMobileOpen((v) => !v)}
+            className="md:hidden inline-flex items-center justify-center w-8 h-8 rounded border border-edge bg-panel-subtle text-ink-dim hover:text-ink cursor-pointer"
+            aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-expanded={mobileOpen}
+            aria-controls="mobile-primary-nav"
+          >
+            {mobileOpen ? (
+              <X className="w-4 h-4" aria-hidden="true" />
+            ) : (
+              <Menu className="w-4 h-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </div>
+
+      {/* Mobile navigation drawer */}
+      {mobileOpen && (
+        <nav
+          id="mobile-primary-nav"
+          aria-label="Mobile navigation"
+          className="md:hidden border-t border-edge bg-panel px-4 py-3 space-y-1"
+        >
+          {NAV_ITEMS.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                `block rounded px-3 py-2 font-mono text-xs font-semibold uppercase tracking-wider ${
+                  isActive
+                    ? "bg-primary-tint text-primary border border-primary/40"
+                    : "text-ink-dim hover:bg-panel-elevated hover:text-ink"
+                }`
+              }
+            >
+              {item.label}
+            </NavLink>
+          ))}
+          {identity && (
+            <Link
+              to="/settings#keys"
+              className="flex items-center gap-2 rounded px-3 py-2 font-mono text-[11px] text-ink-faint border-t border-edge mt-2 pt-2.5"
+            >
+              <User className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+              <span>{truncPubkey(identity)}</span>
+              {nip07 && <span className="text-ok">NIP-07</span>}
+            </Link>
+          )}
+        </nav>
+      )}
     </header>
   );
 }

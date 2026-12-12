@@ -32,8 +32,13 @@ export function loadRelays(): string[] {
   return [...DEFAULT_RELAYS];
 }
 
+export const RELAYS_CHANGED_EVENT = "ow:relays-changed";
+
 export function saveRelays(relays: string[]): void {
   ls()?.setItem(RELAYS_KEY, JSON.stringify(relays));
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(RELAYS_CHANGED_EVENT));
+  }
 }
 
 export function loadFollows(): string[] {
@@ -68,9 +73,13 @@ export function saveMutes(mutes: string[]): void {
   ls()?.setItem(MUTES_KEY, JSON.stringify(mutes));
 }
 
-/** Is the browser relay WS reachable? Quick probe used by Settings status dots. */
-export function probeRelay(url: string, timeoutMs = 3000): Promise<boolean> {
+/** Probe relay WS reachability + round-trip open latency in ms. */
+export function probeRelayLatency(
+  url: string,
+  timeoutMs = 3000,
+): Promise<{ ok: boolean; ms: number | null }> {
   return new Promise((resolve) => {
+    const start = performance.now();
     try {
       const ws = new WebSocket(url);
       const timer = setTimeout(() => {
@@ -79,23 +88,29 @@ export function probeRelay(url: string, timeoutMs = 3000): Promise<boolean> {
         } catch {
           /* ignore */
         }
-        resolve(false);
+        resolve({ ok: false, ms: null });
       }, timeoutMs);
       ws.onopen = () => {
         clearTimeout(timer);
+        const ms = Math.max(1, Math.round(performance.now() - start));
         try {
           ws.close();
         } catch {
           /* ignore */
         }
-        resolve(true);
+        resolve({ ok: true, ms });
       };
       ws.onerror = () => {
         clearTimeout(timer);
-        resolve(false);
+        resolve({ ok: false, ms: null });
       };
     } catch {
-      resolve(false);
+      resolve({ ok: false, ms: null });
     }
   });
+}
+
+/** Is the browser relay WS reachable? Quick probe used by Settings status dots. */
+export async function probeRelay(url: string, timeoutMs = 3000): Promise<boolean> {
+  return (await probeRelayLatency(url, timeoutMs)).ok;
 }

@@ -1,7 +1,10 @@
-/** Formatting helpers: human file sizes, hash/metadata truncation. */
+/** Formatting helpers: human file sizes, hash/metadata truncation, relative time, CLI snippets. */
+import { nip19 } from "nostr-tools";
+import type { ParsedModelEvent } from "@openweights/core";
 
 export function humanSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) return "?";
+  if (!Number.isFinite(bytes) || bytes < 0) return "—";
+  if (bytes === 0) return "0 B";
   const units = ["B", "KB", "MB", "GB", "TB"];
   let v = bytes;
   let u = 0;
@@ -12,12 +15,39 @@ export function humanSize(bytes: number): string {
   return `${v >= 100 || u === 0 ? Math.round(v) : v.toFixed(1)} ${units[u]}`;
 }
 
-export function truncHex(hex: string, head = 10, tail = 6): string {
+export function truncHex(hex: string, head = 8, tail = 6): string {
   if (!hex) return "";
   if (hex.length <= head + tail + 1) return hex;
   return `${hex.slice(0, head)}…${hex.slice(-tail)}`;
 }
 
+export function toNpub(pubkeyHex: string): string {
+  try {
+    if (/^[0-9a-f]{64}$/i.test(pubkeyHex)) {
+      return nip19.npubEncode(pubkeyHex.toLowerCase());
+    }
+  } catch {
+    /* fallback to raw */
+  }
+  return pubkeyHex;
+}
+
 export function truncPubkey(pubkey: string): string {
-  return truncHex(pubkey, 8, 6);
+  const npub = toNpub(pubkey);
+  return truncHex(npub, 10, 5);
+}
+
+export function relativeTime(unixSeconds: number, nowMs = Date.now()): string {
+  const diff = Math.max(0, Math.floor(nowMs / 1000) - unixSeconds);
+  if (diff < 60) return `${diff}s ago`;
+  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+  if (diff < 86400 * 30) return `${Math.floor(diff / 86400)}d ago`;
+  return new Date(unixSeconds * 1000).toISOString().slice(0, 10);
+}
+
+export function downloadCommandFor(m: ParsedModelEvent, includeSeed = true): string {
+  const rev = m.revision ? ` --revision ${m.revision}` : "";
+  const seed = includeSeed ? " --seed" : "";
+  return `ow download ${m.modelId}${rev}${seed}`;
 }

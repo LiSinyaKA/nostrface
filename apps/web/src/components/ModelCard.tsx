@@ -1,10 +1,15 @@
-/** Model/dataset card (design-spec.md §Discover): title, id, type, health, chips, infohash. */
+/**
+ * ModelCard — OpenWeights v2 Terminal Archive.
+ * Dense technical card: type + trust header, bold Space Grotesk title, monospace chips,
+ * live swarm health + ASCII bar, btih/btmh snippet, MAGNET + copyable `$ ow download` actions.
+ */
 import { Link } from "react-router-dom";
+import { Magnet } from "lucide-react";
 import type { ParsedModelEvent } from "@openweights/core";
 import { createMagnet } from "@openweights/core";
-import { Badge, Card, Chip } from "./ui";
-import { HealthBadge, TypeBadge } from "./HealthBadge";
-import { humanSize, truncHex } from "../lib/format";
+import { AsciiHealthBar, Chip, CopyCommand, Panel } from "./ui";
+import { TrustBadge, TypeBadge } from "./HealthBadge";
+import { downloadCommandFor, humanSize, truncHex } from "../lib/format";
 import { NO_HEALTH, type ModelHealth } from "../lib/health";
 
 export const ellipsis = "overflow-hidden text-ellipsis whitespace-nowrap";
@@ -30,80 +35,107 @@ export function magnetFor(m: ParsedModelEvent): string {
 export default function ModelCard({
   m,
   health = NO_HEALTH,
+  followed = false,
 }: {
   m: ParsedModelEvent;
   health?: ModelHealth;
+  followed?: boolean;
 }) {
-  const verified = m.files.length > 0 && m.files.every((f) => Boolean(f.sha256));
+  const hashesPublished = m.files.length > 0 && m.files.every((f) => Boolean(f.sha256));
   const magnet = magnetFor(m);
+  const cmd = downloadCommandFor(m, true);
+
+  const healthLabelTone =
+    health.health === "immortal"
+      ? "text-ok"
+      : health.health === "vulnerable"
+        ? "text-warn"
+        : health.health === "endangered"
+          ? "text-danger"
+          : "text-ink-faint";
+
   return (
-    <Card className="p-4 flex flex-col gap-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <TypeBadge type={m.type} />
-            <Link
-              to={`/model/${m.infoHashHex}`}
-              className={`font-display text-base font-semibold text-ink hover:text-primary ${ellipsis} block`}
-            >
-              {m.title}
-            </Link>
-          </div>
-          <div className={`font-mono text-xs text-ink-dim ${ellipsis} mt-0.5`}>{m.modelId}</div>
-        </div>
-        <span className="shrink-0 whitespace-nowrap">
-          {verified ? (
-            <Badge tone="verified">✓ verified</Badge>
-          ) : (
-            <Badge tone="unverified">unverified</Badge>
-          )}
-        </span>
+    <Panel className="p-4 flex flex-col gap-3 hover:border-edge-strong transition-colors min-w-0">
+      {/* Row 1: Type + Trust */}
+      <div className="flex items-center justify-between gap-2">
+        <TypeBadge type={m.type} />
+        <TrustBadge hashesPublished={hashesPublished} followed={followed} />
       </div>
 
+      {/* Row 2: Title + modelId */}
+      <div className="min-w-0">
+        <Link
+          to={`/model/${m.infoHashHex}`}
+          className={`font-display text-base font-bold text-ink hover:text-primary transition-colors block ${ellipsis}`}
+          title={m.title}
+        >
+          {m.title}
+        </Link>
+        <div className={`font-mono text-[11px] text-ink-faint mt-0.5 ${ellipsis}`} title={m.modelId}>
+          {m.modelId}
+        </div>
+      </div>
+
+      {/* Row 3: Technical metadata chips */}
       <div className="flex flex-wrap gap-1.5">
-        {m.totalSize > 0 && <Chip>{humanSize(m.totalSize)}</Chip>}
+        {m.quantization && <Chip tone="primary">{m.quantization}</Chip>}
         {m.formats.map((f) => (
           <Chip key={f}>{f}</Chip>
         ))}
+        {m.totalSize > 0 && <Chip>{humanSize(m.totalSize)}</Chip>}
         {m.license && <Chip>{m.license}</Chip>}
-        {m.quantization && <Chip>{m.quantization}</Chip>}
         {m.params && <Chip>{m.params}</Chip>}
         {m.architecture && <Chip>{m.architecture}</Chip>}
       </div>
 
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <HealthBadge h={health} />
-        {health.source !== "none" && (
-          <div className="flex items-center gap-3 font-mono text-[11px]">
-            <span className="text-secondary" title="seeders">
-              ▲ {health.seeders} seed
+      {/* Row 4: Swarm health + ASCII progress bar */}
+      <div className="space-y-1.5 pt-1 border-t border-edge/60">
+        <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+          <span className={`font-semibold uppercase tracking-wider ${healthLabelTone}`}>
+            {health.health ?? "unscraped"}
+            {health.source === "claimed" && (
+              <span className="ml-1.5 text-[9px] font-normal text-ink-faint">(claimed)</span>
+            )}
+          </span>
+          {health.source !== "none" ? (
+            <span className="text-ink-dim tabular-nums">
+              <span className="text-ok">{health.seeders}</span> seeders /{" "}
+              <span className="text-warn">{health.leechers}</span> leechers
             </span>
-            <span className="text-warn" title="leechers">
-              ▼ {health.leechers} leech
-            </span>
-          </div>
+          ) : (
+            <span className="text-ink-faint">no scrape data</span>
+          )}
+        </div>
+        <AsciiHealthBar
+          seeders={health.seeders}
+          health={health.health}
+          unknown={health.source === "none"}
+        />
+      </div>
+
+      {/* Row 5: Infohashes */}
+      <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-ink-faint">
+        <span className="truncate" title={m.infoHashHex}>
+          btih:{truncHex(m.infoHashHex, 10, 6)}
+          {m.infoHashV2 && <span className="ml-2 text-info">v2</span>}
+        </span>
+        {hashesPublished && (
+          <span className="text-ok font-semibold shrink-0">SHA-256</span>
         )}
       </div>
 
-      <div className="font-mono text-[11px] text-ink-faint break-all">
-        btih:{truncHex(m.infoHashHex, 12, 8)}
-        {m.infoHashV2 && <span className="ml-2">btmh:{truncHex(m.infoHashV2, 8, 6)}</span>}
-      </div>
-
-      <div className="flex gap-2 mt-auto">
+      {/* Row 6: Actions */}
+      <div className="flex items-center gap-2 mt-auto pt-1">
         <a
           href={magnet}
-          className="inline-flex items-center rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-bg hover:bg-cyan-300"
+          className="inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover ow-glow transition-colors shrink-0"
+          title="Open magnet URI"
         >
-          Download magnet
+          <Magnet className="w-3.5 h-3.5" aria-hidden="true" />
+          Magnet
         </a>
-        <Link
-          to={`/model/${m.infoHashHex}`}
-          className="inline-flex items-center rounded-lg border border-edge px-4 py-2 text-xs font-semibold text-ink hover:bg-edge"
-        >
-          Details
-        </Link>
+        <CopyCommand command={cmd} compact className="flex-1 min-w-0" />
       </div>
-    </Card>
+    </Panel>
   );
 }
