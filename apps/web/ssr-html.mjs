@@ -65,10 +65,13 @@ function asciiBar(seeders) {
   return `<span class="${cls}" aria-label="${seeders} seeders">[${bar}] ${seeders}</span>`;
 }
 
-const SSR_STYLE = `<style>
+function ssrStyle(isOnion) {
+  const lightMedia = isOnion
+    ? ""
+    : "@media(prefers-color-scheme:light){.nf-ssr{--bg:#f6f7f4;--panel:#ffffff;--sub:#f9faf8;--edge:#d5ddd6;--edge2:#aebfb2;--pri:#087a3e;--on:#ffffff;--warn:#9a5b00;--bad:#c81e33;--info:#096d90;--ink:#0d1512;--dim:#44554d;--faint:#5c6e65}}\n";
+  return `<style>
 .nf-ssr{--bg:#07090b;--panel:#0d1114;--sub:#0a0e11;--edge:#1c2a24;--edge2:#2c4338;--pri:#39ff88;--on:#04190c;--warn:#ffb000;--bad:#ff5566;--info:#4dd8ff;--ink:#e6ede8;--dim:#9db1a4;--faint:#758c7e;background:var(--bg);color:var(--ink);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;min-height:100vh;line-height:1.5;font-size:13px}
-@media(prefers-color-scheme:light){.nf-ssr{--bg:#f6f7f4;--panel:#ffffff;--sub:#f9faf8;--edge:#d5ddd6;--edge2:#aebfb2;--pri:#087a3e;--on:#ffffff;--warn:#9a5b00;--bad:#c81e33;--info:#096d90;--ink:#0d1512;--dim:#44554d;--faint:#5c6e65}}
-.nf-ssr *{box-sizing:border-box}
+${lightMedia}.nf-ssr *{box-sizing:border-box}
 .nf-ssr a{color:var(--pri);text-decoration:none}
 .nf-ssr a:hover{text-decoration:underline}
 .nf-ssr-hd{border-bottom:1px solid var(--edge);background:var(--panel);padding:12px 20px}
@@ -110,6 +113,7 @@ const SSR_STYLE = `<style>
 .nf-ok{color:var(--pri)!important}.nf-warn{color:var(--warn)!important}.nf-bad{color:var(--bad)!important}
 .nf-ssr-ft{border-top:1px solid var(--edge);padding:18px 20px;color:var(--faint);font-size:11px;background:var(--panel)}
 </style>`;
+}
 
 function renderShell({ active, body, isOnion, onionHost, relayUrl }) {
   const nav = [
@@ -129,7 +133,7 @@ function renderShell({ active, body, isOnion, onionHost, relayUrl }) {
   const suffix = isOnion ? ".onion" : ".co";
   const modeTag = isOnion ? "TOR .ONION · NO-JS READY" : "NO-JS SAFE MODE";
 
-  return `${SSR_STYLE}<div class="nf-ssr">
+  return `${ssrStyle(isOnion)}<div class="nf-ssr">
 <header class="nf-ssr-hd"><div class="nf-ssr-in">
   <a href="/" class="nf-ssr-brand"><span class="nf-ssr-mark">[&#9632;_&#9632;]</span><span>NostrFace</span><span class="nf-ssr-badge">${suffix}</span></a>
   <nav class="nf-ssr-nav" aria-label="Primary">${nav}</nav>

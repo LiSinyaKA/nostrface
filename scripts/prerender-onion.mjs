@@ -57,6 +57,11 @@ const opts = {
 
 function injectIntoTemplate(tpl, { title, desc, innerHtml }) {
   let html = tpl;
+  // Tor Browser ResistFingerprinting spoofs prefers-color-scheme: light; default .onion to dark
+  html = html.replace(
+    /<meta\s+name="color-scheme"\s+content="[^"]*"\s*\/?>/i,
+    '<meta name="color-scheme" content="dark" />',
+  );
   if (title) {
     html = html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${escapeHtml(title)}</title>`);
   }

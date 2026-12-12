@@ -15,7 +15,12 @@ export type ResolvedTheme = "light" | "dark";
 const STORAGE_KEY = "color-scheme";
 const SYNC_EVENT = "ow:theme-change";
 
+function isOnionHost(): boolean {
+  return typeof location !== "undefined" && location.hostname.toLowerCase().endsWith(".onion");
+}
+
 function getSystemScheme(): ResolvedTheme {
+  if (isOnionHost()) return "dark";
   if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
     return "dark";
   }
@@ -40,7 +45,7 @@ function applyMeta(pref: ThemePref): void {
     meta.name = "color-scheme";
     document.head.appendChild(meta);
   }
-  meta.content = pref === "system" ? "light dark" : pref;
+  meta.content = pref === "system" ? (isOnionHost() ? "dark" : "light dark") : pref;
 }
 
 export function setThemePref(pref: ThemePref): void {
