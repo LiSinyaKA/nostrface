@@ -4,6 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#07090b" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f6f7f4" media="(prefers-color-scheme: light)" />
     <script>
       try {
         var s = localStorage.getItem("color-scheme");
@@ -13,10 +15,42 @@
       } catch (e) {}
     </script>
     <title>NostrFace — Uncensorable Open-Weight AI Archive</title>
+    <meta
+      name="description"
+      content="Download and seed open-weight AI models and datasets peer-to-peer via hybrid BitTorrent v1+v2 and HTTP web seeds. Indexed on decentralized Nostr relays — SHA-256 verified, zero central server, no takedowns."
+    />
+    <link rel="canonical" href="https://nostrface.co/" />
+
+    <!-- Open Graph / Social Share -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="NostrFace" />
+    <meta property="og:url" content="https://nostrface.co/" />
+    <meta property="og:title" content="NostrFace — Uncensorable Open-Weight AI Archive" />
+    <meta
+      property="og:description"
+      content="Download and seed open models and datasets peer-to-peer with SHA-256 verification. Indexed on Nostr relays — no account, no central server, no takedowns."
+    />
+    <meta property="og:image" content="https://nostrface.co/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="NostrFace.co — Uncensorable Open-Weight AI Model and Dataset Archive on BitTorrent v1+v2 and Nostr" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="NostrFace — Uncensorable Open-Weight AI Archive" />
+    <meta
+      name="twitter:description"
+      content="Download and seed open models and datasets peer-to-peer with SHA-256 verification. Zero central server, no takedowns."
+    />
+    <meta name="twitter:image" content="https://nostrface.co/og-image.png" />
+
+    <!-- Icons -->
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect x='1.5' y='1.5' width='21' height='21' rx='4' fill='%2339ff88'/%3E%3Crect x='4' y='4' width='16' height='16' rx='2' fill='%2307090b'/%3E%3Crect x='7' y='8.5' width='3' height='3' rx='0.5' fill='%2339ff88'/%3E%3Crect x='14' y='8.5' width='3' height='3' rx='0.5' fill='%2339ff88'/%3E%3Crect x='8.5' y='15' width='7' height='1.8' rx='0.4' fill='%2339ff88'/%3E%3C/svg%3E"
     />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
   </head>
   <body class="bg-bg text-ink antialiased">
     <div id="root"></div>
