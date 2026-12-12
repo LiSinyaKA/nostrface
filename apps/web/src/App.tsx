@@ -37,23 +37,20 @@ export default function App() {
         </Routes>
       </div>
       <footer className="border-t border-edge bg-panel/80 mt-12">
-        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 py-5 flex items-center justify-between flex-wrap gap-4 font-mono text-[11px] text-ink-faint">
-          <div className="flex items-center gap-2.5">
-            <NostrFaceLogo size={20} />
-            <span className="font-semibold text-ink">nostrface.co</span>
-            <span>· MIT Licensed · Zero central model binaries · Zero telemetry</span>
+        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 py-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4 font-mono text-[11px] text-ink-faint">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2.5">
+            <div className="flex items-center gap-2">
+              <NostrFaceLogo size={20} />
+              <span className="font-semibold text-ink">nostrface.co</span>
+            </div>
+            <span className="hidden sm:inline text-edge-strong">·</span>
+            <span>MIT Licensed · Zero central storage · Zero telemetry</span>
           </div>
-          <nav aria-label="Footer" className="flex items-center gap-4 flex-wrap">
-            <Link to="/discover" className="hover:text-primary transition-colors">
-              Discover
-            </Link>
-            <Link to="/swarm" className="hover:text-primary transition-colors">
-              Swarm
-            </Link>
-            <Link to="/cli" className="hover:text-primary transition-colors">
-              CLI / Node
-            </Link>
-            <Link to="/donate" className="text-primary hover:underline transition-colors">
+          <nav
+            aria-label="Footer"
+            className="flex items-center gap-x-3 sm:gap-x-4 gap-y-2 flex-wrap"
+          >
+            <Link to="/donate" className="text-primary font-semibold hover:underline transition-colors">
               Donate
             </Link>
             <Link to="/privacy" className="hover:text-primary transition-colors">
@@ -92,8 +89,9 @@ export default function App() {
               target="_blank"
               rel="noopener noreferrer"
               className="hover:text-primary transition-colors"
+              title="@xbtoshi on X"
             >
-              X (@xbtoshi)
+              X
             </a>
           </nav>
         </div>
