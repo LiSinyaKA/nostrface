@@ -1,0 +1,10 @@
+{
+  "name": "nostrface-redirect",
+  "main": "./index.ts",
+  "compatibility_date": "2026-12-12",
+  "routes": [
+    { "pattern": "www.nostrface.co", "custom_domain": true },
+    { "pattern": "nostrface.com", "custom_domain": true },
+    { "pattern": "www.nostrface.com", "custom_domain": true }
+  ]
+}

@@ -8,7 +8,16 @@ const RELAYS_KEY = "openweights:relays";
 const FOLLOWS_KEY = "openweights:follows";
 const MUTES_KEY = "openweights:mutes";
 
-export const DEFAULT_RELAYS = ["ws://127.0.0.1:7777"];
+export const DEFAULT_RELAYS = import.meta.env.DEV
+  ? ["ws://127.0.0.1:7777"]
+  : ["wss://relay.nostrface.co"];
+
+/** Default Web-of-Trust follow list: NostrFace's primary swarm scraper/importer
+ *  pubkey so fresh visitors see Trusted swarm health on first load (users can
+ *  unfollow or replace it anytime in Settings). */
+export const DEFAULT_FOLLOWS = import.meta.env.DEV
+  ? []
+  : ["abab7fb1838a7aa61cedb1398107651aba219b79c5835eb0c70b58a676d46742"];
 
 function ls(): Storage | null {
   try {
@@ -43,14 +52,14 @@ export function saveRelays(relays: string[]): void {
 
 export function loadFollows(): string[] {
   const raw = ls()?.getItem(FOLLOWS_KEY);
-  if (!raw) return [];
+  if (raw === null || raw === undefined) return [...DEFAULT_FOLLOWS];
   try {
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) return parsed.filter((p) => typeof p === "string");
   } catch {
-    /* corrupted → empty */
+    /* corrupted → default */
   }
-  return [];
+  return [...DEFAULT_FOLLOWS];
 }
 
 export function saveFollows(follows: string[]): void {
