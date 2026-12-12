@@ -534,21 +534,22 @@ export default function Swarm() {
             <CopyCommand command={pledgeCmd} compact />
           </Panel>
 
-          {/* Zero-disk Hugging Face cache seeding */}
+          {/* Zero-disk cross-seeding across HF / Ollama / LM Studio / ModelScope / NAS */}
           <Panel className="p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <HardDrive className="w-4 h-4 text-primary" aria-hidden="true" />
-                <h2 className="font-display text-sm font-bold text-ink">Seed HF cache</h2>
+                <h2 className="font-display text-sm font-bold text-ink">Cross-seed local weights</h2>
               </div>
               <Badge tone="verified">0 extra disk</Badge>
             </div>
             <p className="font-mono text-[11px] text-ink-dim leading-relaxed">
-              Already have models in <code className="text-ink">~/.cache/huggingface/hub</code>? Follow snapshot symlinks, verify SHA-256 digests, and seed matching swarms in one command — or pass{" "}
-              <code className="text-ink">--publish</code> to index unindexed snapshots.
+              Already have weights in <code className="text-ink">Ollama</code>,{" "}
+              <code className="text-ink">LM Studio</code>, <code className="text-ink">Hugging Face</code>,{" "}
+              <code className="text-ink">ModelScope</code>, or a <code className="text-ink">NAS</code>? Match by SHA-256 and seed via 0-byte symlinks — or publish unindexed HF caches:
             </p>
             <div className="space-y-1.5">
-              <CopyCommand command="nf seed-hf-cache" compact />
+              <CopyCommand command="nf cross-seed --auto --daemon" compact />
               <CopyCommand command="nf seed-hf-cache --publish --nsec $NF_NSEC" compact />
             </div>
           </Panel>

@@ -46,6 +46,7 @@ import { runComment, runReport, runSeedStatus } from "./social.js";
 import { runTorznabServer } from "./torznab.js";
 import { runSeed } from "./seed.js";
 import { runSeedHfCache } from "./seed-hf-cache.js";
+import { runCrossSeed } from "./cross-seed.js";
 import { runScrape } from "./scrape.js";
 import { runImport, type ImportSource } from "./import.js";
 import type { SeedPolicy } from "./download.js";
@@ -62,6 +63,7 @@ const USAGE = [
   "       [--no-p2p] [--no-dht] [--tracker url]... [--peer-timeout 15s] [--seed [--seed-ratio N] [--seed-time 1h]]",
   "  nf seed <dir> --id <org/name> [--torrent f.torrent] [--name N] [--piece-length N] [--seed-ratio N] [--seed-time 1h]",
   "  nf seed-hf-cache [cacheDir] [--publish --nsec nsec1...] [--dry-run] [--filter substr] [--type model|dataset] [--limit N] [--seed-ratio N] [--seed-time 1h]",
+  "  nf cross-seed [--auto] [--dir <path>]... [--staging-dir <path>] [--dry-run] [--watch 30m | --daemon] [--filter substr] [--type model|dataset] [--limit N] [--seed-ratio N] [--seed-time 1h]",
   "  nf publish <dir> --id org/name [--type model|dataset] [meta flags] [--tracker url]... [--no-default-trackers] [--relays ws://...] [--nsec nsec1...]",
   "  nf search <query> [--relay ws://a | --relays a,b]",
   "  nf info <org/model> [--relay ws://a | --relays a,b]",
@@ -338,6 +340,44 @@ export async function main(argv: string[]): Promise<number> {
           authors: trustedAuthors(args),
           trackers: flagAll(args, "tracker"),
           noDefaultTrackers: hasFlag(args, "no-default-trackers"),
+          policy: seedPolicy(args, true),
+          engineOptions: engineOptions(args),
+          log: (s) => process.stderr.write(s),
+        },
+        (s) => process.stdout.write(s),
+      );
+    }
+    case "cross-seed": {
+      const dirs = [...args.positional, ...flagAll(args, "dir")];
+      const auto = hasFlag(args, "auto");
+      const dryRun = hasFlag(args, "dry-run");
+      const typeFlag = flag(args, "type") ?? (hasFlag(args, "dataset") ? "dataset" : undefined);
+      if (typeFlag !== undefined && typeFlag !== "model" && typeFlag !== "dataset") {
+        throw new Error("cross-seed: --type must be model or dataset");
+      }
+      const limitStr = flag(args, "limit");
+      const limit = limitStr !== undefined ? Number(limitStr) : undefined;
+      if (limit !== undefined && (!Number.isInteger(limit) || limit <= 0)) {
+        throw new Error("cross-seed: --limit must be a positive integer");
+      }
+      let watchIntervalMs = durationFlag(args, "watch");
+      if (watchIntervalMs === undefined && hasFlag(args, "daemon")) {
+        watchIntervalMs = 30 * 60 * 1000; // 30m default for --daemon
+      }
+      const relays = relayList(args);
+      return await runCrossSeed(
+        {
+          auto,
+          dirs,
+          stagingDir: flag(args, "staging-dir"),
+          relays: relays.length > 0 ? relays : envRelays(),
+          dryRun,
+          filter: flag(args, "filter"),
+          type: typeFlag,
+          limit,
+          authors: trustedAuthors(args),
+          trackers: flagAll(args, "tracker"),
+          watchIntervalMs,
           policy: seedPolicy(args, true),
           engineOptions: engineOptions(args),
           log: (s) => process.stderr.write(s),

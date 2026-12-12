@@ -364,7 +364,7 @@ export default function Publish() {
             CLI SHORTCUT // ZERO-COPY HUGGING FACE CACHE
           </div>
           <p className="font-mono text-xs text-ink-dim">
-            Publishing large weights already in <code className="text-ink">~/.cache/huggingface/hub</code>? Index &amp; seed them straight from disk with exact commit revisions:{" "}
+            Publishing large weights in <code className="text-ink">~/.cache/huggingface/hub</code> (or cross-seeding Ollama / LM Studio / NAS via <code className="text-ink">nf cross-seed --auto</code>)?{" "}
             <Link to="/cli" className="text-primary hover:underline">
               CLI docs →
             </Link>

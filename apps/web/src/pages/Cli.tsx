@@ -206,9 +206,13 @@ export default function Cli() {
                 </p>
                 <div className="space-y-2">
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
-                    Auto-seed your Hugging Face cache (zero extra disk)
+                    Cross-seed Ollama, LM Studio, ModelScope, HF &amp; NAS (0 extra disk)
                   </div>
-                  <CopyCommand command="nf seed-hf-cache --dry-run" />
+                  <CopyCommand command="nf cross-seed --auto --dry-run" />
+                  <CopyCommand command="nf cross-seed --auto --dir /mnt/nas/models --daemon" />
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
+                    Auto-seed or publish your Hugging Face cache
+                  </div>
                   <CopyCommand command="nf seed-hf-cache --publish --nsec $NF_NSEC" />
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
                     Seed a single local model directory

@@ -341,9 +341,8 @@ export function renderSwarmSsr(stats, opts) {
   <div class="nf-ssr-kpi"><small>Total Seeders</small><strong>${stats?.seeders ?? 0}</strong></div>
 </div>
 <div class="nf-ssr-box">
-  <div class="nf-ssr-sub">SEED YOUR HUGGING FACE CACHE (ZERO EXTRA DISK)</div>
-  <code class="nf-ssr-cmd"><b>$</b> nf seed-hf-cache --dry-run</code>
-  <code class="nf-ssr-cmd"><b>$</b> nf seed-hf-cache</code>
+  <div class="nf-ssr-sub">CROSS-SEED OLLAMA, LM STUDIO, MODELSCOPE, HF &amp; NAS (0 EXTRA DISK)</div>
+  <code class="nf-ssr-cmd"><b>$</b> nf cross-seed --auto --daemon</code>
   <code class="nf-ssr-cmd"><b>$</b> nf seed-hf-cache --publish --nsec $NF_NSEC</code>
 </div>
 <h2>Endangered Archives (&lt;3 Seeders)</h2>
@@ -369,8 +368,9 @@ export function renderCliSsr(opts) {
   <div class="nf-ssr-sub" style="margin-top:14px">2. SEARCH &amp; PULL WITH AUTO-SEED</div>
   <code class="nf-ssr-cmd"><b>$</b> nf search "qwen"</code>
   <code class="nf-ssr-cmd"><b>$</b> nf pull Qwen/Qwen4-35B-A3B --dir ./models --seed</code>
-  <div class="nf-ssr-sub" style="margin-top:14px">3. TURN YOUR HUGGING FACE CACHE INTO SEEDS (0 EXTRA DISK)</div>
-  <code class="nf-ssr-cmd"><b>$</b> nf seed-hf-cache --dry-run</code>
+  <div class="nf-ssr-sub" style="margin-top:14px">3. CROSS-SEED OLLAMA / LM STUDIO / MODELSCOPE / HF / NAS (0 EXTRA DISK)</div>
+  <code class="nf-ssr-cmd"><b>$</b> nf cross-seed --auto --dry-run</code>
+  <code class="nf-ssr-cmd"><b>$</b> nf cross-seed --auto --dir /mnt/nas/models --daemon</code>
   <code class="nf-ssr-cmd"><b>$</b> nf seed-hf-cache --publish --nsec $NF_NSEC</code>
   <div class="nf-ssr-sub" style="margin-top:14px">4. SELF-HOST A NOSTR RELAY + HEALTH SCRAPER</div>
   <code class="nf-ssr-cmd"><b>$</b> NF_SCRAPE_NSEC=$NF_NSEC nf-relay --port=7777 --data=./events.json --scrape-interval=15m</code>

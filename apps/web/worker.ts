@@ -140,7 +140,7 @@ function buildLlmsTxt(stats: RelayStats | null): string {
     "curl -fsSL https://nostrface.co/install.sh | sh",
     "nf search \"qwen\"",
     "nf pull Qwen/Qwen4-35B-A3B --seed",
-    "nf seed-hf-cache --dry-run",
+    "nf cross-seed --auto --daemon",
     "nf seed-hf-cache --publish --nsec $NF_NSEC",
     "```",
   );

@@ -158,6 +158,10 @@ nf seed-hf-cache --dry-run                                 # preview local HF sn
 nf seed-hf-cache                                           # verify & seed already-indexed snapshots
 nf seed-hf-cache --publish --nsec $NF_NSEC                 # index unindexed snapshots + seed all
 
+# cross-seed by SHA-256 across Ollama, LM Studio, ModelScope, HF cache & NAS (0 bytes copied)
+nf cross-seed --auto --dry-run                             # preview matched swarms across local stores
+nf cross-seed --auto --dir /mnt/nas/models --daemon        # stage 0-byte symlinks + auto-adopt every 30m
+
 # swarm health: BEP-15 UDP / BEP-48 HTTP tracker scrape (max across trackers)
 nf scrape openweights/demo-model
 nf scrape --all --publish --nsec <scraper nsec>   # sign kind-2005 tracker-scrape events

@@ -1,0 +1,309 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { createHash } from "node:crypto";
+import { lstat, mkdtemp, mkdir, readlink, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { generateSecretKey } from "nostr-tools";
+import { startRelay, type RelayHandle } from "@nostrface/relay";
+import {
+  createHybridTorrent,
+  createModelEvent,
+  RelayPool,
+  suggestPieceLength,
+} from "@nostrface/core/node";
+
+import { runCrossSeed } from "../src/cross-seed.js";
+import type { EngineFactory, TorrentEngine } from "../src/engine/types.js";
+
+function sha256Hex(content: string | Buffer): string {
+  return createHash("sha256").update(content).digest("hex");
+}
+
+function makeFakeEngine(): { factory: EngineFactory; seededDirs: string[] } {
+  const seededDirs: string[] = [];
+  const factory: EngineFactory = async () => {
+    const eng: TorrentEngine = {
+      name: "fake-cross-seed-engine",
+      transports: ["tcp"],
+      async download() {
+        throw new Error("not used");
+      },
+      async seed(req) {
+        seededDirs.push(req.dir);
+        return {
+          infoHash: "fake",
+          complete: true,
+          missingPieces: 0,
+          stats: () => ({
+            downloaded: 0,
+            total: 1024,
+            progress: 1,
+            uploaded: 1024,
+            peers: 0,
+            downloadSpeed: 0,
+            uploadSpeed: 0,
+          }),
+          async stop() {},
+        };
+      },
+      async destroy() {},
+    };
+    return eng;
+  };
+  return { factory, seededDirs };
+}
+
+async function publishIndexedModel(
+  relayUrl: string,
+  sk: Uint8Array,
+  modelId: string,
+  fileMap: Record<string, string>,
+  type: "model" | "dataset" = "model",
+) {
+  const stage = await mkdtemp(path.join(os.tmpdir(), "nf-pub-"));
+  try {
+    const entries: { path: string; source: string; length: number }[] = [];
+    let totalSize = 0;
+    for (const [rel, body] of Object.entries(fileMap)) {
+      const abs = path.join(stage, rel);
+      await mkdir(path.dirname(abs), { recursive: true });
+      await writeFile(abs, body, "utf8");
+      const buf = Buffer.from(body, "utf8");
+      entries.push({ path: rel, source: abs, length: buf.length });
+      totalSize += buf.length;
+    }
+    const tail = modelId.split("/").pop() ?? modelId;
+    const built = await createHybridTorrent({
+      name: tail,
+      pieceLength: suggestPieceLength(totalSize),
+      files: entries,
+      sha256: true,
+    });
+    const ev = createModelEvent(
+      {
+        title: tail,
+        modelId,
+        type,
+        infoHashHex: built.infoHashV1,
+        infoHashV2Hex: built.infoHashV2,
+        totalSize,
+        formats: ["gguf"],
+        files: built.files.map((f) => ({
+          name: f.path,
+          size: f.length,
+          sha256: f.sha256!,
+        })),
+      },
+      sk,
+    );
+    const pool = new RelayPool([relayUrl]);
+    await pool.connect();
+    await pool.publish(ev);
+    pool.close();
+    return { infoHashV1: built.infoHashV1, infoHashV2: built.infoHashV2, event: ev };
+  } finally {
+    await rm(stage, { recursive: true, force: true });
+  }
+}
+
+describe("cross-seed", () => {
+  let tmp: string;
+  let relay: RelayHandle;
+  let sk: Uint8Array;
+
+  beforeEach(async () => {
+    vi.stubEnv("OW_ENGINE", "webtorrent");
+    tmp = await mkdtemp(path.join(os.tmpdir(), "nf-xseed-"));
+    relay = await startRelay(0, "127.0.0.1");
+    sk = generateSecretKey();
+  });
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await relay.close();
+    await rm(tmp, { recursive: true, force: true });
+  });
+
+  it("cross-seeds renamed Ollama blobs + LM Studio + NAS files by SHA-256 with 0 extra disk", async () => {
+    const ggufBody = "GGUF-weights-binary-payload-alpha-1234567890-abcdef";
+    const cfgBody = '{"model_type":"qwen2","hidden_size":128}';
+    const lmBody = "LM-Studio-GGUF-weights-payload-beta-0987654321";
+
+    // Index two models on the relay
+    const m1 = await publishIndexedModel(relay.url, sk, "Qwen/Qwen-Cross-1B", {
+      "weights/model.gguf": ggufBody,
+      "config.json": cfgBody,
+    });
+    const m2 = await publishIndexedModel(relay.url, sk, "Meta/Llama-LMStudio-3B", {
+      "llama-q4.gguf": lmBody,
+    });
+
+    // Place files across DIFFERENT local stores with unrelated noise files
+    const ollamaDir = path.join(tmp, "ollama-blobs");
+    const lmDir = path.join(tmp, "lmstudio-models", "Meta");
+    const nasDir = path.join(tmp, "nas-archive");
+    const stagingDir = path.join(tmp, "staging");
+    await mkdir(ollamaDir, { recursive: true });
+    await mkdir(lmDir, { recursive: true });
+    await mkdir(nasDir, { recursive: true });
+
+    // Ollama content-addressed blob (instant filename fast path, zero hashing!)
+    const ollamaBlobPath = path.join(ollamaDir, `sha256-${sha256Hex(ggufBody)}`);
+    await writeFile(ollamaBlobPath, ggufBody, "utf8");
+    // Unrelated large noise file (different size -> skipped in O(1) without hashing)
+    await writeFile(path.join(nasDir, "unrelated-video.bin"), "x".repeat(4096), "utf8");
+    // Config file in NAS under a totally different filename
+    const nasCfgPath = path.join(nasDir, "my-renamed-qwen-config.json");
+    await writeFile(nasCfgPath, cfgBody, "utf8");
+    // LM Studio GGUF under its own path
+    const lmFilePath = path.join(lmDir, "renamed-lm.gguf");
+    await writeFile(lmFilePath, lmBody, "utf8");
+
+    // 1. Dry-run finds both models and writes zero symlinks
+    let dryOut = "";
+    const rcDry = await runCrossSeed(
+      {
+        auto: true,
+        defaultRoots: [
+          { kind: "ollama", dir: ollamaDir },
+          { kind: "lmstudio", dir: path.join(tmp, "lmstudio-models") },
+        ],
+        dirs: [nasDir],
+        stagingDir,
+        relays: [relay.url],
+        dryRun: true,
+      },
+      (s) => {
+        dryOut += s;
+      },
+    );
+    expect(rcDry).toBe(0);
+    const dryJson = JSON.parse(dryOut);
+    expect(dryJson.matchedCount).toBe(2);
+    expect(dryJson.scan.ollamaFastMatches).toBe(1);
+    expect(dryJson.scan.filesHashed).toBe(2); // only cfg + lmBody hashed; 4096B noise skipped!
+    expect(dryJson.results.map((r: any) => r.status)).toEqual(["would-seed", "would-seed"]);
+
+    // 2. Live cross-seed creates 0-byte symlinks and seeds both swarms on one engine
+    const { factory, seededDirs } = makeFakeEngine();
+    let liveOut = "";
+    const rcLive = await runCrossSeed(
+      {
+        auto: true,
+        defaultRoots: [
+          { kind: "ollama", dir: ollamaDir },
+          { kind: "lmstudio", dir: path.join(tmp, "lmstudio-models") },
+        ],
+        dirs: [nasDir],
+        stagingDir,
+        relays: [relay.url],
+        engineFactory: factory,
+        seedStop: Promise.resolve(),
+      },
+      (s) => {
+        liveOut += s;
+      },
+    );
+    expect(rcLive).toBe(0);
+    const firstJson = JSON.parse(liveOut.trim().split("\n}\n")[0] + "\n}");
+    expect(firstJson.seedingCount).toBe(2);
+    expect(seededDirs).toHaveLength(2);
+
+    // Verify staged entries are real symlinks pointing straight to the original files (0 bytes copied)
+    const stagedGguf = path.join(stagingDir, m1.infoHashV1, "weights", "model.gguf");
+    const stagedCfg = path.join(stagingDir, m1.infoHashV1, "config.json");
+    const stagedLm = path.join(stagingDir, m2.infoHashV1, "llama-q4.gguf");
+    expect((await lstat(stagedGguf)).isSymbolicLink()).toBe(true);
+    expect((await lstat(stagedCfg)).isSymbolicLink()).toBe(true);
+    expect((await lstat(stagedLm)).isSymbolicLink()).toBe(true);
+    expect(await readlink(stagedGguf)).toContain(`sha256-${sha256Hex(ggufBody)}`);
+    expect(await readlink(stagedCfg)).toContain("my-renamed-qwen-config.json");
+  });
+
+  it("refuses to seed a spoofed Ollama blob filename whose bytes were tampered", async () => {
+    const realBody = "ORIGINAL-UNMODIFIED-GGUF-PAYLOAD-123456";
+    const fakeBody = "TAMPERED-MALICIOUS-GGUF-PAYLOAD-999999!"; // exact same length (39 bytes)
+    expect(Buffer.byteLength(realBody)).toBe(Buffer.byteLength(fakeBody));
+
+    await publishIndexedModel(relay.url, sk, "Acme/TamperCheck", {
+      "model.gguf": realBody,
+    });
+
+    const ollamaDir = path.join(tmp, "ollama-spoof");
+    await mkdir(ollamaDir, { recursive: true });
+    // Spoof the expected sha256 filename with tampered bytes of identical size
+    await writeFile(path.join(ollamaDir, `sha256-${sha256Hex(realBody)}`), fakeBody, "utf8");
+
+    const { factory, seededDirs } = makeFakeEngine();
+    let out = "";
+    const rc = await runCrossSeed(
+      {
+        auto: true,
+        defaultRoots: [{ kind: "ollama", dir: ollamaDir }],
+        stagingDir: path.join(tmp, "staging-spoof"),
+        relays: [relay.url],
+        engineFactory: factory,
+        seedStop: Promise.resolve(),
+      },
+      (s) => {
+        out += s;
+      },
+    );
+    expect(rc).toBe(0);
+    const json = JSON.parse(out);
+    expect(json.seedingCount).toBe(0);
+    expect(seededDirs).toHaveLength(0);
+    expect(json.results[0].status).toBe("error");
+    expect(json.results[0].reason).toMatch(/sha256/i);
+  });
+
+  it("hot-adopts newly downloaded models during --watch without restarting", async () => {
+    const body1 = "WATCH-MODEL-ONE-PAYLOAD-AAAA1111";
+    const body2 = "WATCH-MODEL-TWO-PAYLOAD-BBBB2222222";
+
+    await publishIndexedModel(relay.url, sk, "Lab/Watch-1", { "m1.gguf": body1 });
+    await publishIndexedModel(relay.url, sk, "Lab/Watch-2", { "m2.gguf": body2 });
+
+    const nasDir = path.join(tmp, "watch-nas");
+    await mkdir(nasDir, { recursive: true });
+    await writeFile(path.join(nasDir, "first.gguf"), body1, "utf8");
+
+    const { factory, seededDirs } = makeFakeEngine();
+    let stopResolve!: () => void;
+    const seedStop = new Promise<void>((r) => {
+      stopResolve = r;
+    });
+
+    const chunks: string[] = [];
+    const runPromise = runCrossSeed(
+      {
+        dirs: [nasDir],
+        stagingDir: path.join(tmp, "staging-watch"),
+        relays: [relay.url],
+        watchIntervalMs: 120,
+        engineFactory: factory,
+        seedStop,
+      },
+      (s) => {
+        chunks.push(s);
+        if (s.includes("watch-adopted")) {
+          stopResolve();
+        }
+      },
+    );
+
+    // Wait briefly so initial scan starts seeding Watch-1, then drop Watch-2 into nasDir
+    await new Promise((r) => setTimeout(r, 80));
+    expect(seededDirs).toHaveLength(1);
+    await writeFile(path.join(nasDir, "second.gguf"), body2, "utf8");
+
+    // Failsafe timeout so the test never hangs
+    const failTimer = setTimeout(() => stopResolve(), 4000);
+    const rc = await runPromise;
+    clearTimeout(failTimer);
+
+    expect(rc).toBe(0);
+    expect(seededDirs).toHaveLength(2);
+    expect(chunks.join("")).toContain("watch-adopted");
+  });
+});
