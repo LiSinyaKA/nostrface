@@ -1,14 +1,15 @@
 /**
- * Search (PRD §5.2 + P2P slice): Models | Datasets tabs, a facet sidebar
- * (format, size bucket, license, health, architecture, quantization), sorts
- * and client-side pagination over the relay-fed kind-2003 cache. Every bit
- * of state lives in the URL query string so links are shareable.
+ * Search — OpenWeights v2 Terminal Archive.
+ * Left sidebar facets with checkboxes + disjunctive counts (collapsible on mobile),
+ * terminal search bar, removable active filter chips, Cards | Table toggle, sort,
+ * and client-side + relay `until` cursor pagination. All state lives in the URL.
  */
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { LayoutGrid, SlidersHorizontal, Table2, X } from "lucide-react";
 import type { ModelType } from "@openweights/core";
 import { useModelFeed, useSwarmHealth } from "../lib/feed";
-import { loadMutes } from "../lib/store";
+import { loadFollows, loadMutes } from "../lib/store";
 import { resolveHealth } from "../lib/health";
 import {
   FORMAT_FACETS,
@@ -26,9 +27,21 @@ import {
   type Row,
   type SortKey,
 } from "../lib/facets";
-import { Badge, Card, LoadingLine, Segmented } from "../components/ui";
+import { LoadingLine, Panel, Segmented, StatusDot } from "../components/ui";
 import ModelCard from "../components/ModelCard";
+import ArchiveTable from "../components/ArchiveTable";
 import Pager from "../components/Pager";
+
+type ViewMode = "table" | "cards";
+
+const SIZE_LABELS = Object.fromEntries(SIZE_BUCKETS.map((b) => [b.value, b.label]));
+
+const HEALTH_TONE: Record<string, string> = {
+  immortal: "text-ok",
+  vulnerable: "text-warn",
+  endangered: "text-danger",
+  unknown: "text-ink-faint",
+};
 
 export default function Search() {
   const [params, setParams] = useSearchParams();
@@ -37,6 +50,10 @@ export default function Search() {
   const { models, status, error } = feed;
   const { index } = useSwarmHealth();
   const [mutes] = useState<string[]>(() => loadMutes());
+  const [follows] = useState<string[]>(() => loadFollows());
+  const followSet = useMemo(() => new Set(follows), [follows]);
+  const [view, setView] = useState<ViewMode>("table");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const update = (patch: Partial<FacetState>, resetPage = true) => {
     const next = { ...s, ...patch };
@@ -63,7 +80,12 @@ export default function Search() {
   const dynamicOptions = (key: "license" | "arch" | "quant"): string[] => {
     const set = new Set<string>(s[key]);
     for (const r of baseRows(rows, s)) {
-      const v = key === "license" ? r.m.license : key === "arch" ? r.m.architecture : r.m.quantization;
+      const v =
+        key === "license"
+          ? r.m.license
+          : key === "arch"
+            ? r.m.architecture
+            : r.m.quantization;
       if (v) set.add(v);
     }
     return [...set].sort((a, b) => a.localeCompare(b));
@@ -71,20 +93,30 @@ export default function Search() {
 
   const toggle = (key: ListFacetKey, value: string) => {
     const cur = s[key];
-    update({ [key]: cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value] });
+    update({
+      [key]: cur.includes(value) ? cur.filter((v) => v !== value) : [...cur, value],
+    });
   };
 
-  const activeCount =
-    s.format.length + s.size.length + s.license.length + s.health.length + s.arch.length + s.quant.length;
+  const activeChips: { key: ListFacetKey; value: string; label: string }[] = [
+    ...s.format.map((v) => ({ key: "format" as const, value: v, label: v })),
+    ...s.size.map((v) => ({ key: "size" as const, value: v, label: SIZE_LABELS[v] ?? v })),
+    ...s.license.map((v) => ({ key: "license" as const, value: v, label: v })),
+    ...s.health.map((v) => ({ key: "health" as const, value: v, label: v })),
+    ...s.arch.map((v) => ({ key: "arch" as const, value: v, label: v })),
+    ...s.quant.map((v) => ({ key: "quant" as const, value: v, label: v })),
+  ];
 
-  // After a relay `until` fetch, advance to the next page only once the
-  // filtered results actually spill past the current one.
+  const clearAll = () =>
+    update({ format: [], size: [], license: [], health: [], arch: [], quant: [] });
+
   const [advanceFrom, setAdvanceFrom] = useState<number | null>(null);
   useEffect(() => {
     if (advanceFrom === null) return;
     if (results.length > advanceFrom * s.per) update({ page: advanceFrom + 1 }, false);
     setAdvanceFrom(null);
   }, [results]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const loadOlder = async () => {
     const added = await feed.loadOlder();
     if (added > 0) setAdvanceFrom(page);
@@ -93,146 +125,291 @@ export default function Search() {
   const dot = status === "open" ? "online" : status === "error" ? "offline" : "connecting";
 
   return (
-    <main className="mx-auto max-w-6xl px-6 py-8 space-y-5">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <Segmented<ModelType>
-          value={s.type}
-          onChange={(type) => update({ type, license: [], arch: [], quant: [] })}
-          options={[
-            { value: "model", label: `Models (${typeCounts.model})` },
-            { value: "dataset", label: `Datasets (${typeCounts.dataset})` },
-          ]}
-        />
-        <label className="flex items-center gap-2 text-xs text-ink-dim">
-          sort
-          <select
-            value={s.sort}
-            onChange={(e) => update({ sort: e.target.value as SortKey })}
-            className="rounded-lg border border-edge bg-surface px-3 py-1.5 text-xs text-ink focus:outline-none focus:border-primary"
-            aria-label="sort"
+    <main className="mx-auto max-w-[1440px] px-4 sm:px-6 py-6">
+      <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-5 items-start">
+        {/* Mobile filter toggle */}
+        <div className="lg:hidden flex items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setMobileFiltersOpen((v) => !v)}
+            className="inline-flex items-center gap-2 rounded border border-edge-strong bg-panel px-3 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-ink"
+            aria-expanded={mobileFiltersOpen}
           >
-            {SORTS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
+            <SlidersHorizontal className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+            Filters {activeChips.length > 0 ? `(${activeChips.length})` : ""}
+          </button>
+          <Segmented<ModelType>
+            ariaLabel="Artifact type"
+            value={s.type}
+            onChange={(type) => update({ type, license: [], arch: [], quant: [] })}
+            options={[
+              { value: "model", label: `Models (${typeCounts.model})` },
+              { value: "dataset", label: `Datasets (${typeCounts.dataset})` },
+            ]}
+          />
+        </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-6">
-        <aside className="space-y-5" aria-label="filters">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-sm font-semibold">Filters</h2>
-            {activeCount > 0 && (
-              <button
-                type="button"
-                className="text-xs text-primary hover:underline"
-                onClick={() =>
-                  update({ format: [], size: [], license: [], health: [], arch: [], quant: [] })
-                }
-              >
-                clear {activeCount}
-              </button>
+        {/* Left Sidebar Facets */}
+        <aside
+          aria-label="Search filters"
+          className={`${mobileFiltersOpen ? "block" : "hidden"} lg:block`}
+        >
+          <Panel className="p-4 space-y-4">
+            <div className="flex items-center justify-between border-b border-edge pb-3">
+              <div className="flex items-center gap-2 font-mono text-xs font-semibold uppercase tracking-widest text-ink">
+                <SlidersHorizontal className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+                Filters
+              </div>
+              {activeChips.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  className="font-mono text-[11px] text-primary hover:underline cursor-pointer"
+                >
+                  Clear all
+                </button>
+              )}
+            </div>
+
+            {/* Type (Model / Dataset) */}
+            <fieldset className="space-y-1.5 border-b border-edge pb-4">
+              <legend className="font-mono text-[10px] font-semibold uppercase tracking-widest text-ink-faint mb-2">
+                Type
+              </legend>
+              {(["model", "dataset"] as const).map((t) => {
+                const checked = s.type === t;
+                const count = typeCounts[t];
+                return (
+                  <label
+                    key={t}
+                    className="flex items-center justify-between gap-2 py-1 px-1.5 rounded hover:bg-panel-elevated/70 cursor-pointer font-mono text-xs"
+                  >
+                    <span className="flex items-center gap-2">
+                      <input
+                        type="radio"
+                        name="artifact-type"
+                        checked={checked}
+                        onChange={() => update({ type: t, license: [], arch: [], quant: [] })}
+                        className="accent-primary"
+                      />
+                      <span className={checked ? "text-ink font-semibold" : "text-ink-dim"}>
+                        {t === "model" ? "Model" : "Dataset"}
+                      </span>
+                    </span>
+                    <span className="text-[11px] text-ink-faint tabular-nums">
+                      {count}
+                      {feed.hasMore ? "+" : ""}
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
+
+            <FacetCheckboxGroup
+              title="Format"
+              options={[...FORMAT_FACETS]}
+              selected={s.format}
+              counts={facetCounts(rows, s, "format")}
+              onToggle={(v) => toggle("format", v)}
+            />
+
+            <FacetCheckboxGroup
+              title="Size"
+              options={SIZE_BUCKETS.map((b) => b.value)}
+              labels={SIZE_LABELS}
+              selected={s.size}
+              counts={facetCounts(rows, s, "size")}
+              onToggle={(v) => toggle("size", v)}
+            />
+
+            <FacetCheckboxGroup
+              title="Health"
+              options={HEALTH_FACETS}
+              selected={s.health}
+              counts={facetCounts(rows, s, "health")}
+              onToggle={(v) => toggle("health", v)}
+              toneMap={HEALTH_TONE}
+              hint="Trusted scrape if signed by a followed reporter, else claimed"
+            />
+
+            <FacetCheckboxGroup
+              title="License"
+              options={dynamicOptions("license")}
+              selected={s.license}
+              counts={facetCounts(rows, s, "license")}
+              onToggle={(v) => toggle("license", v)}
+            />
+
+            {s.type === "model" && (
+              <>
+                <FacetCheckboxGroup
+                  title="Architecture"
+                  options={dynamicOptions("arch")}
+                  selected={s.arch}
+                  counts={facetCounts(rows, s, "arch")}
+                  onToggle={(v) => toggle("arch", v)}
+                />
+                <FacetCheckboxGroup
+                  title="Quantization"
+                  options={dynamicOptions("quant")}
+                  selected={s.quant}
+                  counts={facetCounts(rows, s, "quant")}
+                  onToggle={(v) => toggle("quant", v)}
+                />
+              </>
             )}
-          </div>
-          <FacetGroup
-            title="Format"
-            options={[...FORMAT_FACETS]}
-            selected={s.format}
-            counts={facetCounts(rows, s, "format")}
-            onToggle={(v) => toggle("format", v)}
-          />
-          <FacetGroup
-            title="Size"
-            options={SIZE_BUCKETS.map((b) => b.value)}
-            labels={Object.fromEntries(SIZE_BUCKETS.map((b) => [b.value, b.label]))}
-            selected={s.size}
-            counts={facetCounts(rows, s, "size")}
-            onToggle={(v) => toggle("size", v)}
-          />
-          <FacetGroup
-            title="Health"
-            options={HEALTH_FACETS}
-            selected={s.health}
-            counts={facetCounts(rows, s, "health")}
-            onToggle={(v) => toggle("health", v)}
-            hint="trusted scrape if a followed reporter vouched, else claimed"
-          />
-          <FacetGroup
-            title="License"
-            options={dynamicOptions("license")}
-            selected={s.license}
-            counts={facetCounts(rows, s, "license")}
-            onToggle={(v) => toggle("license", v)}
-          />
-          {s.type === "model" && (
-            <>
-              <FacetGroup
-                title="Architecture"
-                options={dynamicOptions("arch")}
-                selected={s.arch}
-                counts={facetCounts(rows, s, "arch")}
-                onToggle={(v) => toggle("arch", v)}
-              />
-              <FacetGroup
-                title="Quantization"
-                options={dynamicOptions("quant")}
-                selected={s.quant}
-                counts={facetCounts(rows, s, "quant")}
-                onToggle={(v) => toggle("quant", v)}
-              />
-            </>
-          )}
+          </Panel>
         </aside>
 
+        {/* Main Search Workspace */}
         <section className="space-y-4 min-w-0">
-          <form onSubmit={(e) => e.preventDefault()} className="flex gap-2" aria-label="search">
-            <input
-              value={s.q}
-              onChange={(e) => update({ q: e.target.value })}
-              placeholder={s.type === "dataset" ? 'search "fineweb parquet" …' : 'search "qwen 72b q4" …'}
-              className="flex-1 rounded-lg border border-edge bg-surface px-4 py-2.5 text-sm placeholder:text-ink-faint focus:outline-none focus:border-primary"
-            />
+          {/* Terminal search bar */}
+          <form onSubmit={(e) => e.preventDefault()} role="search">
+            <div className="flex items-center gap-2.5 rounded border border-edge-strong bg-panel px-3.5 focus-within:border-primary transition-colors">
+              <span className="font-mono text-sm font-bold text-primary select-none">&gt;</span>
+              <input
+                value={s.q}
+                onChange={(e) => update({ q: e.target.value })}
+                placeholder={
+                  s.type === "dataset"
+                    ? "filter datasets (e.g. fineweb parquet cc-by)…"
+                    : "filter models (e.g. llama q4_k_m apache)…"
+                }
+                aria-label="Search query"
+                className="flex-1 min-w-0 bg-transparent py-2.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:outline-none"
+              />
+              {s.q && (
+                <button
+                  type="button"
+                  onClick={() => update({ q: "" })}
+                  className="text-ink-faint hover:text-ink cursor-pointer"
+                  aria-label="Clear query"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+              <span className="hidden sm:inline font-mono text-[10px] uppercase tracking-widest text-ink-faint border-l border-edge pl-3">
+                KIND:2003
+              </span>
+            </div>
           </form>
 
-          <div className="flex items-center gap-3 flex-wrap">
-            <Badge tone="info">
-              {results.length} {s.type === "dataset" ? "dataset" : "model"}
-              {results.length === 1 ? "" : "s"}
-              {s.q.trim() ? ` for "${s.q.trim()}"` : ""}
-            </Badge>
-            {status === "connecting" ? (
-              <LoadingLine text="querying relays..." />
-            ) : (
-              <span className="flex items-center gap-1.5 font-mono text-[11px] text-ink-faint">
-                <span
-                  className={`inline-block h-2 w-2 rounded-full ${
-                    dot === "online" ? "bg-secondary" : dot === "offline" ? "bg-danger" : "bg-warn ow-pulse"
-                  }`}
-                />
-                {status}
+          {/* Active chips + result count + sort + view toggle */}
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="inline-flex items-center gap-1 rounded border border-primary/50 bg-primary-tint px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
+                {s.type === "dataset" ? "Dataset" : "Model"}
               </span>
-            )}
+              {activeChips.map((chip) => (
+                <button
+                  key={`${chip.key}:${chip.value}`}
+                  type="button"
+                  onClick={() => toggle(chip.key, chip.value)}
+                  className="inline-flex items-center gap-1 rounded border border-primary/50 bg-primary-tint px-2 py-0.5 font-mono text-[11px] text-primary hover:bg-primary hover:text-on-primary transition-colors cursor-pointer"
+                  title={`Remove filter ${chip.label}`}
+                >
+                  {chip.label}
+                  <X className="w-3 h-3" aria-hidden="true" />
+                </button>
+              ))}
+              <span className="font-mono text-xs text-ink-dim tabular-nums">
+                {results.length} result{results.length === 1 ? "" : "s"}
+                {s.q.trim() ? ` for "${s.q.trim()}"` : ""}
+              </span>
+              {status === "connecting" ? (
+                <LoadingLine text="querying…" />
+              ) : (
+                <span className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-ink-faint">
+                  <StatusDot state={dot} />
+                  {status}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <label className="inline-flex items-center gap-2 font-mono text-[11px] text-ink-dim">
+                <span className="uppercase tracking-wider text-[10px] text-ink-faint">Sort:</span>
+                <select
+                  value={s.sort}
+                  onChange={(e) => update({ sort: e.target.value as SortKey })}
+                  className="rounded border border-edge-strong bg-panel px-2.5 py-1.5 font-mono text-[11px] text-ink focus:outline-none focus:border-primary"
+                  aria-label="Sort results"
+                >
+                  {SORTS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <Segmented<ViewMode>
+                ariaLabel="Results view mode"
+                value={view}
+                onChange={setView}
+                options={[
+                  {
+                    value: "cards",
+                    label: (
+                      <>
+                        <LayoutGrid className="w-3 h-3" aria-hidden="true" />
+                        Cards
+                      </>
+                    ),
+                  },
+                  {
+                    value: "table",
+                    label: (
+                      <>
+                        <Table2 className="w-3 h-3" aria-hidden="true" />
+                        Table
+                      </>
+                    ),
+                  },
+                ]}
+              />
+            </div>
           </div>
 
           {error && (
-            <Card className="p-4 text-sm text-danger border-danger/40 font-mono break-all">{error}</Card>
+            <Panel className="p-4 border-danger/50 bg-danger-tint font-mono text-xs text-danger break-all">
+              {error}
+            </Panel>
           )}
 
           {status !== "error" && status !== "connecting" && results.length === 0 && (
-            <Card className="p-8 text-center text-sm text-ink-dim">
-              {models.length === 0
-                ? "No kind-2003 events on the relays yet."
-                : `No ${s.type === "dataset" ? "datasets" : "models"} match the current filters.`}
-            </Card>
+            <Panel className="p-10 text-center space-y-2">
+              <p className="font-display text-sm font-semibold text-ink">
+                {models.length === 0
+                  ? "No kind-2003 events on the relays yet."
+                  : `No ${s.type === "dataset" ? "datasets" : "models"} match the current filters.`}
+              </p>
+              {activeChips.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearAll}
+                  className="font-mono text-xs text-primary hover:underline cursor-pointer"
+                >
+                  Reset active filters
+                </button>
+              )}
+            </Panel>
           )}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {slice.map((r) => (
-              <ModelCard key={r.m.event.id} m={r.m} health={r.health} />
+          {slice.length > 0 &&
+            (view === "table" ? (
+              <ArchiveTable rows={slice} follows={followSet} label="Search results" />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {slice.map((r) => (
+                  <ModelCard
+                    key={r.m.event.id}
+                    m={r.m}
+                    health={r.health}
+                    followed={followSet.has(r.m.event.pubkey)}
+                  />
+                ))}
+              </div>
             ))}
-          </div>
 
           {(results.length > 0 || feed.hasMore) && (
             <Pager
@@ -253,13 +430,14 @@ export default function Search() {
   );
 }
 
-function FacetGroup({
+function FacetCheckboxGroup({
   title,
   options,
   labels,
   selected,
   counts,
   onToggle,
+  toneMap,
   hint,
 }: {
   title: string;
@@ -268,38 +446,42 @@ function FacetGroup({
   selected: string[];
   counts: Map<string, number>;
   onToggle: (v: string) => void;
+  toneMap?: Record<string, string>;
   hint?: string;
 }) {
   if (options.length === 0) return null;
   return (
-    <fieldset>
-      <legend className="text-xs font-semibold uppercase tracking-wide text-ink-faint mb-2" title={hint}>
+    <fieldset className="space-y-1 border-b border-edge pb-4 last:border-b-0 last:pb-0">
+      <legend
+        className="font-mono text-[10px] font-semibold uppercase tracking-widest text-ink-faint mb-2"
+        title={hint}
+      >
         {title}
       </legend>
-      <div className="flex flex-wrap gap-1.5">
-        {options.map((o) => {
-          const on = selected.includes(o);
-          const n = counts.get(o) ?? 0;
-          return (
-            <button
-              key={o}
-              type="button"
-              aria-pressed={on}
-              onClick={() => onToggle(o)}
-              className={`rounded px-2 py-1 text-xs font-medium border transition-colors ${
-                on
-                  ? "border-primary text-primary bg-primary/10"
-                  : n === 0
-                    ? "border-edge text-ink-faint/60 hover:text-ink-dim"
-                    : "border-edge text-ink-dim hover:text-ink"
-              }`}
-            >
-              {labels?.[o] ?? o}
-              <span className="ml-1 font-mono text-[10px] text-ink-faint">{n}</span>
-            </button>
-          );
-        })}
-      </div>
+      {options.map((o) => {
+        const checked = selected.includes(o);
+        const count = counts.get(o) ?? 0;
+        const tone = toneMap?.[o] ?? (checked ? "text-ink font-semibold" : "text-ink-dim");
+        return (
+          <label
+            key={o}
+            className="flex items-center justify-between gap-2 py-1 px-1.5 rounded hover:bg-panel-elevated/70 cursor-pointer font-mono text-xs"
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <input
+                type="checkbox"
+                checked={checked}
+                onChange={() => onToggle(o)}
+                className="rounded accent-primary shrink-0"
+              />
+              <span className={`truncate ${count === 0 && !checked ? "opacity-50" : ""} ${tone}`}>
+                {labels?.[o] ?? o}
+              </span>
+            </span>
+            <span className="text-[11px] text-ink-faint tabular-nums shrink-0">{count}</span>
+          </label>
+        );
+      })}
     </fieldset>
   );
 }

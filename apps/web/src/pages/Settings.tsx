@@ -1,9 +1,29 @@
 /**
- * Settings (PRD §5.2): relay pool management (persisted), nostr key
- * import/export/delete, web-of-trust follow list (npub/hex), privacy
- * (no telemetry — nothing is ever sent anywhere but the relays you configure).
+ * Settings — OpenWeights v2 Terminal Archive.
+ * Sticky left section navigation + panels for Relays (with live latency probe),
+ * Nostr Keys (NIP-07 / localStorage nsec), Web-of-Trust follow list, Mute list,
+ * Offline Cache, Appearance (3-state System / Light / Dark), and Network/Privacy.
  */
 import { useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  HardDrive,
+  KeyRound,
+  Monitor,
+  Moon,
+  Plus,
+  Radio,
+  RefreshCw,
+  Shield,
+  Sun,
+  Trash2,
+  Users,
+  VolumeX,
+} from "lucide-react";
 import {
   deleteLocalKey,
   exportLocalKeyHex,
@@ -19,21 +39,25 @@ import {
   loadFollows,
   loadMutes,
   loadRelays,
-  probeRelay,
+  probeRelayLatency,
   saveFollows,
   saveMutes,
   saveRelays,
 } from "../lib/store";
 import { cacheClear, cacheKeyCount, cacheSizeBytes } from "../lib/cache";
-import { Badge, Button, Card, MonoInput, StatusDot } from "../components/ui";
-import { humanSize, truncPubkey } from "../lib/format";
+import { useTheme, type ThemePref } from "../lib/theme";
+import { Badge, Button, MonoInput, Panel, StatusDot } from "../components/ui";
+import { humanSize, toNpub } from "../lib/format";
 
-type RelayProbe = "online" | "connecting" | "offline";
+interface RelayProbeState {
+  status: "online" | "connecting" | "offline";
+  ms: number | null;
+}
 
 export default function Settings() {
   const [relays, setRelays] = useState<string[]>(() => loadRelays());
   const [newRelay, setNewRelay] = useState("");
-  const [probes, setProbes] = useState<Record<string, RelayProbe>>({});
+  const [probes, setProbes] = useState<Record<string, RelayProbeState>>({});
 
   const [follows, setFollows] = useState<string[]>(() => loadFollows());
   const [newFollow, setNewFollow] = useState("");
@@ -50,19 +74,28 @@ export default function Settings() {
     setCacheCount(cacheKeyCount());
   };
 
-  const [nip07, setNip07] = useState(false);
+  const [nip07, setNip07] = useState(() => isNip07Available());
   const [nip07Pubkey, setNip07Pubkey] = useState<string | null>(null);
   const [localKeyHex, setLocalKeyHex] = useState<string | null>(() =>
     hasLocalKey() ? exportLocalKeyHex() : null,
   );
+  const [localPubkey, setLocalPubkey] = useState<string | null>(() => {
+    try {
+      return hasLocalKey() ? loadOrCreateLocalKey().pubkey : null;
+    } catch {
+      return null;
+    }
+  });
   const [keyVisible, setKeyVisible] = useState(false);
   const [importText, setImportText] = useState("");
   const [keyMessage, setKeyMessage] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const { pref: themePref, system: systemTheme, setPref: setThemePref } = useTheme();
 
   useEffect(() => {
-    // NIP-07 providers inject asynchronously.
     let cancelled = false;
-    const t = setInterval(async () => {
+    const check = async () => {
       if (!isNip07Available()) return;
       setNip07(true);
       if (!nip07Pubkey && !cancelled) {
@@ -72,34 +105,46 @@ export default function Settings() {
           /* user hasn't granted yet */
         }
       }
-    }, 1500);
+    };
+    check();
+    const t = setInterval(check, 2000);
     return () => {
       cancelled = true;
       clearInterval(t);
     };
   }, [nip07Pubkey]);
 
-  // Probe configured relays for status dots.
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const next: Record<string, RelayProbe> = {};
-      for (const r of relays) next[r] = "connecting";
-      if (!cancelled) setProbes((p) => ({ ...p, ...next }));
-      for (const r of relays) {
-        const ok = await probeRelay(r);
-        if (cancelled) return;
-        setProbes((p) => ({ ...p, [r]: ok ? "online" : "offline" }));
-      }
+      const initial: Record<string, RelayProbeState> = {};
+      for (const r of relays) initial[r] = { status: "connecting", ms: null };
+      if (!cancelled) setProbes((p) => ({ ...p, ...initial }));
+      await Promise.all(
+        relays.map(async (r) => {
+          const res = await probeRelayLatency(r);
+          if (cancelled) return;
+          setProbes((p) => ({
+            ...p,
+            [r]: { status: res.ok ? "online" : "offline", ms: res.ms },
+          }));
+        }),
+      );
     })();
     return () => {
       cancelled = true;
     };
   }, [relays]);
 
+  const connectedCount = relays.filter((r) => probes[r]?.status === "online").length;
+
   const addRelay = () => {
     const url = newRelay.trim();
     if (!/^wss?:\/\/\S+$/i.test(url)) return;
+    if (relays.includes(url)) {
+      setNewRelay("");
+      return;
+    }
     const next = [...relays, url];
     setRelays(next);
     saveRelays(next);
@@ -115,20 +160,20 @@ export default function Settings() {
     saveRelays(DEFAULT_RELAYS);
   };
 
+  const decodePubkey = (raw: string): string => {
+    if (raw.startsWith("npub1")) {
+      const decoded = nip19.decode(raw);
+      if (decoded.type !== "npub") throw new Error("not an npub");
+      return decoded.data as string;
+    }
+    if (/^[0-9a-f]{64}$/i.test(raw)) return raw.toLowerCase();
+    throw new Error("expected npub1… or 64-hex pubkey");
+  };
+
   const addFollow = () => {
-    const raw = newFollow.trim();
     setFollowError(null);
     try {
-      let pubkey: string | null = null;
-      if (raw.startsWith("npub1")) {
-        const decoded = nip19.decode(raw);
-        if (decoded.type !== "npub") throw new Error("not an npub");
-        pubkey = decoded.data as string;
-      } else if (/^[0-9a-f]{64}$/i.test(raw)) {
-        pubkey = raw.toLowerCase();
-      } else {
-        throw new Error("expected npub1... or 64-hex pubkey");
-      }
+      const pubkey = decodePubkey(newFollow.trim());
       if (follows.includes(pubkey)) {
         setFollowError("already in follow list");
         return;
@@ -148,19 +193,9 @@ export default function Settings() {
   };
 
   const addMute = () => {
-    const raw = newMute.trim();
     setMuteError(null);
     try {
-      let pubkey: string | null = null;
-      if (raw.startsWith("npub1")) {
-        const decoded = nip19.decode(raw);
-        if (decoded.type !== "npub") throw new Error("not an npub");
-        pubkey = decoded.data as string;
-      } else if (/^[0-9a-f]{64}$/i.test(raw)) {
-        pubkey = raw.toLowerCase();
-      } else {
-        throw new Error("expected npub1... or 64-hex pubkey");
-      }
+      const pubkey = decodePubkey(newMute.trim());
       if (mutes.includes(pubkey)) {
         setMuteError("already in mute list");
         return;
@@ -184,6 +219,7 @@ export default function Settings() {
     try {
       const hex = importLocalKey(importText);
       setLocalKeyHex(hex);
+      setLocalPubkey(loadOrCreateLocalKey().pubkey);
       setImportText("");
       setKeyMessage("key imported into localStorage");
     } catch (err) {
@@ -193,254 +229,540 @@ export default function Settings() {
   const doDelete = () => {
     deleteLocalKey();
     setLocalKeyHex(null);
+    setLocalPubkey(null);
     setKeyVisible(false);
     setKeyMessage("local key deleted — a new one will be generated on next publish");
   };
   const doRotate = () => {
     deleteLocalKey();
-    const { secretKey } = loadOrCreateLocalKey();
-    void secretKey;
+    const { pubkey } = loadOrCreateLocalKey();
     setLocalKeyHex(exportLocalKeyHex());
-    setKeyMessage("new key generated");
+    setLocalPubkey(pubkey);
+    setKeyMessage("new local key generated");
   };
-  const copyText = async (v: string) => {
+
+  const copyText = async (id: string, v: string) => {
     try {
       await navigator.clipboard.writeText(v);
+      setCopied(id);
+      setTimeout(() => setCopied((cur) => (cur === id ? null : cur)), 1500);
     } catch {
       /* denied */
     }
   };
 
+  const activePubkey = nip07Pubkey ?? localPubkey;
+  const activeNpub = activePubkey ? toNpub(activePubkey) : null;
+
+  const sections = [
+    { id: "relays", label: "Relays", badge: String(relays.length).padStart(2, "0") },
+    { id: "keys", label: "Keys", badge: nip07 ? "NIP-07" : localKeyHex ? "LOCAL" : "NONE" },
+    { id: "wot", label: "Web-of-Trust", badge: String(follows.length).padStart(2, "0") },
+    { id: "mutes", label: "Mute list", badge: String(mutes.length).padStart(2, "0") },
+    { id: "cache", label: "Cache", badge: humanSize(cacheBytes) },
+    { id: "appearance", label: "Appearance", badge: themePref.toUpperCase() },
+    { id: "privacy", label: "Network / Privacy", badge: "LOCAL" },
+  ];
+
+  const themeOptions: { value: ThemePref; label: string; desc: string; icon: typeof Sun }[] = [
+    {
+      value: "system",
+      label: `System (Currently ${systemTheme})`,
+      desc: "Follows your OS appearance automatically.",
+      icon: Monitor,
+    },
+    {
+      value: "dark",
+      label: "Dark — Terminal",
+      desc: "Near-black #07090b canvas with neon green accents.",
+      icon: Moon,
+    },
+    {
+      value: "light",
+      label: "Light — Paper Archive",
+      desc: "Warm #f6f7f4 paper canvas with deep green accents.",
+      icon: Sun,
+    },
+  ];
+
   return (
-    <main className="mx-auto max-w-4xl px-6 py-8 space-y-6">
-      <h1 className="font-display text-2xl font-bold">Settings</h1>
-
-      {/* Relays */}
-      <Card className="p-5 space-y-3">
-        <h2 className="text-sm font-semibold">Relay pool</h2>
-        <table className="w-full text-left text-sm">
-          <tbody className="font-mono text-xs">
-            {relays.map((r) => (
-              <tr key={r} className="border-t border-edge">
-                <td className="py-2 pr-2 w-6">
-                  <StatusDot state={probes[r] ?? "connecting"} />
-                </td>
-                <td className="py-2 pr-3 break-all">{r}</td>
-                <td className="py-2 text-right">
-                  <button
-                    onClick={() => removeRelay(r)}
-                    className="text-ink-faint hover:text-danger"
-                    aria-label={`remove ${r}`}
-                  >
-                    ✕
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="flex gap-2">
-          <MonoInput
-            value={newRelay}
-            onChange={(e) => setNewRelay(e.target.value)}
-            placeholder="wss://relay.example.com"
-            onKeyDown={(e) => e.key === "Enter" && addRelay()}
-          />
-          <Button onClick={addRelay} disabled={!/^wss?:\/\/\S+$/i.test(newRelay.trim())}>
-            Add relay
-          </Button>
-          <Button variant="ghost" onClick={resetRelays}>
-            Reset to default
-          </Button>
-        </div>
-        <p className="text-[11px] text-ink-faint">
-          Relays are persisted in this browser only. Default: {DEFAULT_RELAYS.join(", ")}
-        </p>
-      </Card>
-
-      {/* Keys */}
-      <Card className="p-5 space-y-3">
-        <h2 className="text-sm font-semibold">Nostr keys</h2>
-        <div className="flex items-center gap-3 text-sm">
-          <span>NIP-07 extension:</span>
-          {nip07 ? (
-            <Badge tone="verified">
-              connected {nip07Pubkey ? `· ${truncPubkey(nip07Pubkey)}` : ""}
-            </Badge>
-          ) : (
-            <Badge tone="info">not detected</Badge>
-          )}
-        </div>
-
-        <div className="border-t border-edge pt-3 space-y-2">
-          <p className="text-xs text-warn">
-            ⚠ Local nsec keys never leave your client, but they sit in localStorage —
-            use with caution and export a backup.
-          </p>
-          {localKeyHex ? (
-            <>
-              <div className="flex items-center gap-2">
-                <MonoInput
-                  readOnly
-                  type={keyVisible ? "text" : "password"}
-                  value={localKeyHex}
-                  className="flex-1 text-xs"
-                  aria-label="local nsec (hex)"
-                />
-                <Button variant="ghost" onClick={() => setKeyVisible((v) => !v)}>
-                  {keyVisible ? "hide" : "show"}
-                </Button>
-                <Button variant="ghost" onClick={() => copyText(localKeyHex)}>
-                  copy
-                </Button>
-              </div>
-              <div className="flex gap-2">
-                <Button variant="danger" onClick={doDelete}>
-                  Delete key
-                </Button>
-                <Button variant="secondary" onClick={doRotate}>
-                  Rotate / generate new key
-                </Button>
-              </div>
-            </>
-          ) : (
-            <p className="text-xs text-ink-dim">
-              No local key stored yet — one is generated automatically when you first
-              publish without a NIP-07 extension.
-            </p>
-          )}
-          <div className="flex gap-2">
-            <MonoInput
-              value={importText}
-              onChange={(e) => setImportText(e.target.value)}
-              placeholder="import nsec (64 hex chars)"
-              className="flex-1 text-xs"
-            />
-            <Button variant="secondary" onClick={doImport} disabled={importText.trim().length === 0}>
-              Import
-            </Button>
+    <main className="mx-auto max-w-[1440px] px-4 sm:px-6 py-6 space-y-5">
+      {/* Header */}
+      <div className="flex items-end justify-between gap-4 flex-wrap">
+        <div className="space-y-1">
+          <div className="font-mono text-[11px] font-semibold uppercase tracking-widest text-primary">
+            // NODE CONFIGURATION &amp; IDENTITY
           </div>
-          {keyMessage && <p className="text-xs font-mono text-ink-dim">{keyMessage}</p>}
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink">
+            Settings
+          </h1>
         </div>
-      </Card>
+        <div className="font-mono text-xs text-ink-faint">
+          STORAGE: LOCAL-ONLY · NIP-07:{" "}
+          <span className={nip07 ? "text-ok font-semibold" : "text-ink-dim"}>
+            {nip07 ? "ACTIVE" : "INACTIVE"}
+          </span>
+        </div>
+      </div>
 
-      {/* Follow list */}
-      <Card className="p-5 space-y-3">
-        <h2 className="text-sm font-semibold">Web-of-Trust follow list</h2>
-        <p className="text-xs text-ink-dim">
-          Pubkeys (npub1… or 64-hex) whose kind-2003 events you want to see in the
-          Discover "Follows" view.
-        </p>
-        {follows.length === 0 ? (
-          <p className="text-xs text-ink-faint font-mono">empty</p>
-        ) : (
-          <ul className="font-mono text-xs space-y-1">
-            {follows.map((f) => (
-              <li key={f} className="flex items-center gap-2">
-                <span className="break-all">{f}</span>
-                <button
-                  onClick={() => removeFollow(f)}
-                  className="text-ink-faint hover:text-danger ml-auto"
-                  aria-label={`remove ${f}`}
+      {/* 2-Col layout: sticky left section nav + settings panels */}
+      <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-5 items-start">
+        <aside className="lg:sticky lg:top-20" aria-label="Settings sections">
+          <Panel className="p-2">
+            <div className="px-2.5 py-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-ink-faint border-b border-edge mb-1">
+              Sections
+            </div>
+            <nav className="space-y-0.5">
+              {sections.map((sec) => (
+                <a
+                  key={sec.id}
+                  href={`#${sec.id}`}
+                  className="flex items-center justify-between gap-2 rounded px-2.5 py-2 font-mono text-xs text-ink-dim hover:bg-panel-elevated hover:text-primary transition-colors"
                 >
-                  ✕
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="flex gap-2">
-          <MonoInput
-            value={newFollow}
-            onChange={(e) => setNewFollow(e.target.value)}
-            placeholder="npub1… or 64-hex pubkey"
-            className="flex-1 text-xs"
-            onKeyDown={(e) => e.key === "Enter" && addFollow()}
-          />
-          <Button variant="secondary" onClick={addFollow} disabled={!newFollow.trim()}>
-            Add
-          </Button>
-        </div>
-        {followError && <p className="text-xs text-danger font-mono">{followError}</p>}
-      </Card>
+                  <span>{sec.label}</span>
+                  <span className="text-[10px] text-ink-faint">{sec.badge}</span>
+                </a>
+              ))}
+            </nav>
+          </Panel>
+        </aside>
 
-      {/* Mute list */}
-      <Card className="p-5 space-y-3">
-        <h2 className="text-sm font-semibold">Mute list</h2>
-        <p className="text-xs text-ink-dim">
-          Pubkeys whose events are hidden from Discover and Search. Mutings from
-          the model detail page also land here.
-        </p>
-        {mutes.length === 0 ? (
-          <p className="text-xs text-ink-faint font-mono">empty</p>
-        ) : (
-          <ul className="font-mono text-xs space-y-1">
-            {mutes.map((m) => (
-              <li key={m} className="flex items-center gap-2">
-                <span className="break-all">{m}</span>
-                <button
-                  onClick={() => removeMute(m)}
-                  className="text-ink-faint hover:text-danger ml-auto"
-                  aria-label={`unmute ${m}`}
-                >
-                  ✕
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <div className="flex gap-2">
-          <MonoInput
-            value={newMute}
-            onChange={(e) => setNewMute(e.target.value)}
-            placeholder="npub1… or 64-hex pubkey"
-            className="flex-1 text-xs"
-            onKeyDown={(e) => e.key === "Enter" && addMute()}
-          />
-          <Button variant="secondary" onClick={addMute} disabled={!newMute.trim()}>
-            Add
-          </Button>
-        </div>
-        {muteError && <p className="text-xs text-danger font-mono">{muteError}</p>}
-      </Card>
+        <div className="space-y-5 min-w-0">
+          {/* Relays */}
+          <section id="relays" className="scroll-mt-20">
+            <Panel className="p-5 space-y-4">
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                  <h2 className="font-display text-base font-bold text-ink flex items-center gap-2">
+                    <Radio className="w-4 h-4 text-primary" aria-hidden="true" />
+                    Relays
+                  </h2>
+                  <p className="font-mono text-xs text-ink-dim mt-0.5">
+                    Nostr relay pool for kind-2003 artifacts, comments, and kind-2005 scrape telemetry.
+                  </p>
+                </div>
+                <Badge tone={connectedCount > 0 ? "verified" : "danger"}>
+                  {connectedCount}/{relays.length} Connected
+                </Badge>
+              </div>
 
-      {/* Cache */}
-      <Card className="p-5 space-y-3">
-        <h2 className="text-sm font-semibold">Offline cache</h2>
-        <p className="text-xs text-ink-dim">
-          Previously seen events are cached in localStorage so Discover/Search/Detail
-          keep working when relays are unreachable (TTL 30 min, stale-while-revalidate).
-        </p>
-        <div className="flex items-center gap-3 font-mono text-xs text-ink-dim">
-          <span>{cacheCount} cached entries</span>
-          <span>·</span>
-          <span>{humanSize(cacheBytes)}</span>
-        </div>
-        <div className="flex gap-2">
-          <Button
-            variant="danger"
-            onClick={() => {
-              cacheClear();
-              refreshCacheStats();
-            }}
-          >
-            Clear cache
-          </Button>
-          <Button variant="ghost" onClick={refreshCacheStats}>
-            Refresh stats
-          </Button>
-        </div>
-      </Card>
+              <div tabIndex={0} role="region" aria-label="Configured relays" className="table-wrapper rounded border border-edge">
+                <table className="w-full text-left border-collapse min-w-[460px] font-mono text-xs">
+                  <thead>
+                    <tr className="border-b border-edge bg-panel-subtle text-[10px] uppercase tracking-widest text-ink-faint">
+                      <th scope="col" className="py-2 px-3">Relay URL</th>
+                      <th scope="col" className="py-2 px-3">Status</th>
+                      <th scope="col" className="py-2 px-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-edge/70">
+                    {relays.map((r) => {
+                      const probe = probes[r] ?? { status: "connecting", ms: null };
+                      return (
+                        <tr key={r} className="hover:bg-panel-elevated/50">
+                          <td className="py-2.5 px-3 text-ink break-all">{r}</td>
+                          <td className="py-2.5 px-3 whitespace-nowrap">
+                            <span className="inline-flex items-center gap-2">
+                              <StatusDot state={probe.status} />
+                              <span
+                                className={
+                                  probe.status === "online"
+                                    ? "text-ok"
+                                    : probe.status === "offline"
+                                      ? "text-danger"
+                                      : "text-warn"
+                                }
+                              >
+                                {probe.status === "online"
+                                  ? `connected${probe.ms ? ` · ${probe.ms}ms` : ""}`
+                                  : probe.status}
+                              </span>
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => removeRelay(r)}
+                              className="font-mono text-[10px] uppercase tracking-wider text-ink-faint hover:text-danger cursor-pointer"
+                              aria-label={`Remove ${r}`}
+                            >
+                              Remove
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
 
-      {/* Privacy */}
-      <Card className="p-5 space-y-2">
-        <h2 className="text-sm font-semibold">Privacy</h2>
-        <label className="flex items-center gap-2 text-sm text-ink-dim">
-          <input type="checkbox" checked readOnly className="accent-secondary" />
-          No telemetry — the client talks only to the relays you configure; no
-          analytics, no phoned-home.
-        </label>
-      </Card>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <MonoInput
+                  value={newRelay}
+                  onChange={(e) => setNewRelay(e.target.value)}
+                  placeholder="wss://relay.example.com"
+                  onKeyDown={(e) => e.key === "Enter" && addRelay()}
+                  aria-label="New relay WebSocket URL"
+                />
+                <div className="flex gap-2 shrink-0">
+                  <Button onClick={addRelay} disabled={!/^wss?:\/\/\S+$/i.test(newRelay.trim())}>
+                    <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                    Add Relay
+                  </Button>
+                  <Button variant="secondary" onClick={resetRelays}>
+                    Reset
+                  </Button>
+                </div>
+              </div>
+              <p className="font-mono text-[11px] text-ink-faint">
+                Default: {DEFAULT_RELAYS.join(", ")}. Stored in this browser only.
+              </p>
+            </Panel>
+          </section>
+
+          {/* Keys */}
+          <section id="keys" className="scroll-mt-20">
+            <Panel className="p-5 space-y-4">
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                  <h2 className="font-display text-base font-bold text-ink flex items-center gap-2">
+                    <KeyRound className="w-4 h-4 text-primary" aria-hidden="true" />
+                    Keys
+                  </h2>
+                  <p className="font-mono text-xs text-ink-dim mt-0.5">
+                    Cryptographic identity for signing kind-2003 publishes, comments, and reports.
+                  </p>
+                </div>
+                <Badge tone={nip07 ? "verified" : "info"}>
+                  {nip07 ? "NIP-07 Detected" : "NIP-07 Not Detected"}
+                </Badge>
+              </div>
+
+              {activeNpub && (
+                <div className="space-y-1">
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                    Active Public Key (npub)
+                  </div>
+                  <div className="flex gap-2">
+                    <MonoInput readOnly value={activeNpub} className="text-xs" aria-label="Active npub" />
+                    <Button variant="secondary" onClick={() => copyText("npub", activeNpub)}>
+                      {copied === "npub" ? <Check className="w-3.5 h-3.5 text-ok" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copied === "npub" ? "Copied" : "Copy"}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              <div className="rounded border border-warn/40 bg-warn-tint px-3.5 py-2.5 flex items-start gap-2.5 font-mono text-[11px] text-warn">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  Local nsec keys never leave your client, but sit in localStorage. Prefer a NIP-07 browser signer and back up your key.
+                </span>
+              </div>
+
+              {localKeyHex ? (
+                <div className="space-y-2.5">
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                    Local Secret Key (64-hex)
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                    <MonoInput
+                      readOnly
+                      type={keyVisible ? "text" : "password"}
+                      value={localKeyHex}
+                      className="flex-1 text-xs"
+                      aria-label="Local nsec hex"
+                    />
+                    <Button variant="secondary" size="sm" onClick={() => setKeyVisible((v) => !v)}>
+                      {keyVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      {keyVisible ? "Hide" : "Show"}
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => copyText("nsec", localKeyHex)}>
+                      {copied === "nsec" ? <Check className="w-3.5 h-3.5 text-ok" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copied === "nsec" ? "Copied" : "Copy"}
+                    </Button>
+                  </div>
+                  <div className="flex gap-2 flex-wrap">
+                    <Button variant="danger" size="sm" onClick={doDelete}>
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      Delete Key
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={doRotate}>
+                      <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                      Rotate / Generate New
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <p className="font-mono text-xs text-ink-faint">
+                  No local key stored yet — one is generated automatically if you publish without NIP-07.
+                </p>
+              )}
+
+              <div className="space-y-1.5 border-t border-edge pt-3.5">
+                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                  Import Private Key (64-char hex)
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <MonoInput
+                    value={importText}
+                    onChange={(e) => setImportText(e.target.value)}
+                    placeholder="64 hex chars…"
+                    className="flex-1 text-xs"
+                  />
+                  <Button
+                    variant="secondary"
+                    onClick={doImport}
+                    disabled={importText.trim().length === 0}
+                  >
+                    Import Key
+                  </Button>
+                </div>
+                {keyMessage && <p className="font-mono text-xs text-primary">{keyMessage}</p>}
+              </div>
+            </Panel>
+          </section>
+
+          {/* Web-of-Trust */}
+          <section id="wot" className="scroll-mt-20">
+            <Panel className="p-5 space-y-4">
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                  <h2 className="font-display text-base font-bold text-ink flex items-center gap-2">
+                    <Users className="w-4 h-4 text-primary" aria-hidden="true" />
+                    Web-of-Trust
+                  </h2>
+                  <p className="font-mono text-xs text-ink-dim mt-0.5">
+                    Followed pubkeys are marked Verified in discovery and their kind-2005 tracker scrapes count as Trusted swarm health.
+                  </p>
+                </div>
+                <Badge tone="verified">{follows.length} Followed</Badge>
+              </div>
+
+              {follows.length === 0 ? (
+                <p className="font-mono text-xs text-ink-faint">
+                  No followed pubkeys yet — add a trusted publisher or swarm scraper npub below.
+                </p>
+              ) : (
+                <ul className="divide-y divide-edge/70 rounded border border-edge bg-panel-subtle px-3.5 font-mono text-xs">
+                  {follows.map((f) => (
+                    <li key={f} className="py-2.5 flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="text-ink truncate" title={toNpub(f)}>
+                          {toNpub(f)}
+                        </div>
+                        <div className="text-[10px] text-ink-faint truncate">{f}</div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeFollow(f)}
+                        className="text-[10px] uppercase tracking-wider text-ink-faint hover:text-danger shrink-0 cursor-pointer"
+                      >
+                        Unfollow
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <MonoInput
+                  value={newFollow}
+                  onChange={(e) => setNewFollow(e.target.value)}
+                  placeholder="npub1… or 64-hex pubkey"
+                  onKeyDown={(e) => e.key === "Enter" && addFollow()}
+                />
+                <Button onClick={addFollow} disabled={!newFollow.trim()}>
+                  Follow
+                </Button>
+              </div>
+              {followError && <p className="font-mono text-xs text-danger">{followError}</p>}
+            </Panel>
+          </section>
+
+          {/* Mute list */}
+          <section id="mutes" className="scroll-mt-20">
+            <Panel className="p-5 space-y-4">
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                  <h2 className="font-display text-base font-bold text-ink flex items-center gap-2">
+                    <VolumeX className="w-4 h-4 text-danger" aria-hidden="true" />
+                    Mute list
+                  </h2>
+                  <p className="font-mono text-xs text-ink-dim mt-0.5">
+                    Pubkeys hidden locally from Discover, Search, and Swarm.
+                  </p>
+                </div>
+                <Badge tone="info">{mutes.length} Muted</Badge>
+              </div>
+
+              {mutes.length === 0 ? (
+                <p className="font-mono text-xs text-ink-faint">No muted pubkeys.</p>
+              ) : (
+                <ul className="divide-y divide-edge/70 rounded border border-edge bg-panel-subtle px-3.5 font-mono text-xs">
+                  {mutes.map((m) => (
+                    <li key={m} className="py-2.5 flex items-center justify-between gap-3">
+                      <span className="text-ink truncate" title={m}>
+                        {toNpub(m)}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => removeMute(m)}
+                        className="text-[10px] uppercase tracking-wider text-ink-faint hover:text-primary shrink-0 cursor-pointer"
+                      >
+                        Unmute
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <MonoInput
+                  value={newMute}
+                  onChange={(e) => setNewMute(e.target.value)}
+                  placeholder="npub1… or 64-hex pubkey"
+                  onKeyDown={(e) => e.key === "Enter" && addMute()}
+                />
+                <Button variant="secondary" onClick={addMute} disabled={!newMute.trim()}>
+                  Mute
+                </Button>
+              </div>
+              {muteError && <p className="font-mono text-xs text-danger">{muteError}</p>}
+            </Panel>
+          </section>
+
+          {/* Offline Cache */}
+          <section id="cache" className="scroll-mt-20">
+            <Panel className="p-5 space-y-4">
+              <div>
+                <h2 className="font-display text-base font-bold text-ink flex items-center gap-2">
+                  <HardDrive className="w-4 h-4 text-primary" aria-hidden="true" />
+                  Cache
+                </h2>
+                <p className="font-mono text-xs text-ink-dim mt-0.5">
+                  Local offline-first event cache in localStorage (TTL 30m, stale-while-revalidate, signatures re-verified on read).
+                </p>
+              </div>
+              <div className="flex items-center justify-between gap-4 flex-wrap">
+                <div className="flex items-center gap-6">
+                  <div>
+                    <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                      Size Used
+                    </div>
+                    <div className="font-display text-2xl font-bold text-primary mt-0.5">
+                      {humanSize(cacheBytes)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                      Cached Buckets
+                    </div>
+                    <div className="font-display text-2xl font-bold text-ink mt-0.5">
+                      {cacheCount}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="secondary" size="sm" onClick={refreshCacheStats}>
+                    Refresh
+                  </Button>
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => {
+                      cacheClear();
+                      refreshCacheStats();
+                    }}
+                  >
+                    Clear Cache
+                  </Button>
+                </div>
+              </div>
+            </Panel>
+          </section>
+
+          {/* Appearance (3-state: System / Dark / Light) */}
+          <section id="appearance" className="scroll-mt-20">
+            <Panel className="p-5 space-y-4">
+              <div>
+                <h2 className="font-display text-base font-bold text-ink flex items-center gap-2">
+                  <Sun className="w-4 h-4 text-primary" aria-hidden="true" />
+                  Appearance
+                </h2>
+                <p className="font-mono text-xs text-ink-dim mt-0.5">
+                  Choose a persistent color scheme or follow your operating system preference.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3" role="radiogroup" aria-label="Color scheme">
+                {themeOptions.map((opt) => {
+                  const Icon = opt.icon;
+                  const active = themePref === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setThemePref(opt.value)}
+                      className={`text-left rounded border p-3.5 space-y-1.5 transition-colors cursor-pointer ${
+                        active
+                          ? "border-primary bg-primary-tint"
+                          : "border-edge bg-panel-subtle hover:border-edge-strong"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <Icon
+                          className={`w-4 h-4 ${active ? "text-primary" : "text-ink-dim"}`}
+                          aria-hidden="true"
+                        />
+                        {active && <Badge tone="verified">Active</Badge>}
+                      </div>
+                      <div className="font-mono text-xs font-semibold text-ink">{opt.label}</div>
+                      <div className="font-mono text-[11px] text-ink-faint">{opt.desc}</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </Panel>
+          </section>
+
+          {/* Network / Privacy */}
+          <section id="privacy" className="scroll-mt-20">
+            <Panel className="p-5 space-y-3">
+              <div>
+                <h2 className="font-display text-base font-bold text-ink flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-ok" aria-hidden="true" />
+                  Network / Privacy
+                </h2>
+                <p className="font-mono text-xs text-ink-dim mt-0.5">
+                  Self-hosted assets, zero external CDNs, zero telemetry.
+                </p>
+              </div>
+              <div className="space-y-2 font-mono text-xs">
+                <div className="flex items-center justify-between gap-3 rounded border border-edge bg-panel-subtle px-3.5 py-2.5">
+                  <div>
+                    <div className="text-ink font-semibold">Zero Telemetry &amp; Self-Hosted Fonts</div>
+                    <div className="text-[11px] text-ink-faint">
+                      The web client talks only to your configured Nostr relays — no analytics, no Google Fonts CDN.
+                    </div>
+                  </div>
+                  <Badge tone="verified">ENFORCED</Badge>
+                </div>
+                <div className="flex items-center justify-between gap-3 rounded border border-edge bg-panel-subtle px-3.5 py-2.5">
+                  <div>
+                    <div className="text-ink font-semibold">Tor / .onion Relay Support</div>
+                    <div className="text-[11px] text-ink-faint">
+                      Add <code className="text-ink">ws://….onion</code> relays in Tor Browser or via a local SOCKS5 proxy.
+                    </div>
+                  </div>
+                  <Badge tone="info">SOCKS5</Badge>
+                </div>
+              </div>
+            </Panel>
+          </section>
+        </div>
+      </div>
     </main>
   );
 }

@@ -1,15 +1,27 @@
 /**
- * Model detail (PRD §5.2/§5.4/§6): all parsed kind-2003 fields, file list,
- * verification badges, trust badge row, comments thread (kind 2004), seeding
- * status (kind 2005), zap/lightning address, report (kind 1984) + mute.
- * P2P slice: type badge, swarm health (trusted vs claimed tracker scrapes),
- * v1 + v2 infohashes, trackers, revision + upstream link, flat vs BEP-19
- * web seeds, and a copyable `ow download … --seed` command.
+ * ModelDetail — OpenWeights v2 Terminal Archive.
+ * Breadcrumbs, title + type/trust/WoT badges, publisher npub, metadata chip bar,
+ * CLI download/seed + MAGNET/SEED/ZAP action bar, 2-col Swarm Health & Hybrid Torrent cards,
+ * accessible tabs (Files | Comments | Seeding | Reports & Event), plus README + comments.
  */
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
-  parseModelEvent,
+  Activity,
+  Check,
+  Copy,
+  ExternalLink,
+  Flag,
+  Magnet,
+  Network,
+  Radio,
+  ShieldAlert,
+  ShieldCheck,
+  Upload,
+  VolumeX,
+  Zap,
+} from "lucide-react";
+import {
   classifyTrust,
   REPORT_TYPES,
   type ParsedModelEvent,
@@ -28,28 +40,43 @@ import {
 } from "../lib/feed";
 import { loadFollows, loadMutes, saveMutes } from "../lib/store";
 import { magnetFor } from "../components/ModelCard";
-import { Badge, Button, Card, Chip, MonoInput } from "../components/ui";
-import { HealthBadge, TypeBadge } from "../components/HealthBadge";
+import {
+  AsciiHealthBar,
+  Badge,
+  Button,
+  Chip,
+  CopyCommand,
+  MonoInput,
+  Panel,
+  Tabs,
+} from "../components/ui";
+import { HealthBadge, TrustBadge, TypeBadge } from "../components/HealthBadge";
 import { resolveHealth } from "../lib/health";
-import { humanSize, truncHex, truncPubkey } from "../lib/format";
+import {
+  downloadCommandFor,
+  humanSize,
+  relativeTime,
+  toNpub,
+  truncHex,
+  truncPubkey,
+} from "../lib/format";
 
-function resolveFromCacheOrQuery(infoHash: string): ParsedModelEvent | null {
-  const cached = getCachedModel(infoHash);
-  if (cached) return cached;
-  return null;
+type DetailTab = "files" | "comments" | "seeding" | "reports";
+
+function resolveFromCache(infoHash: string): ParsedModelEvent | null {
+  return getCachedModel(infoHash) ?? null;
 }
 
 export default function ModelDetail() {
   const { infohash = "" } = useParams();
   const [copied, setCopied] = useState<string | null>(null);
+  const [tab, setTab] = useState<DetailTab>("files");
   const [resolved, setResolved] = useState<ParsedModelEvent | null>(null);
 
-  // Fast path: event already cached by a Discover/Search feed.
   useEffect(() => {
-    setResolved(resolveFromCacheOrQuery(infohash));
+    setResolved(resolveFromCache(infohash));
   }, [infohash]);
 
-  // Fallback: query the relays narrowed by the the x (infohash) tag.
   const { models, status } = useModelFeed(
     resolved ? undefined : { tagFilter: { x: [infohash.toLowerCase()] } },
   );
@@ -57,23 +84,23 @@ export default function ModelDetail() {
     if (!resolved && models.length > 0) setResolved(models[0]);
   }, [models, resolved]);
 
-  // Trust classification (PRD §6).
   const follows = loadFollows();
+  const followed = resolved ? follows.includes(resolved.event.pubkey) : false;
+  const hashesPublished = resolved
+    ? resolved.files.length > 0 && resolved.files.every((f) => Boolean(f.sha256))
+    : false;
   const trust = resolved
     ? classifyTrust({
         event: resolved.event,
-        followed: follows.includes(resolved.event.pubkey),
-        hashesPublished:
-          resolved.files.length > 0 && resolved.files.every((f) => Boolean(f.sha256)),
+        followed,
+        hashesPublished,
       })
     : null;
 
-  // Comments (kind 2004) + seeding status (kind 2005).
   const { comments } = useComments(resolved?.event.id ?? "");
   const { statuses } = useSeedingStatus(resolved?.infoHashHex ?? "");
   const { index: healthIndex } = useSwarmHealth();
 
-  // Publisher lightning address (kind 0 profile → lud16).
   const [lightning, setLightning] = useState<PublisherLightning | null>(null);
   useEffect(() => {
     if (!resolved) return;
@@ -86,7 +113,6 @@ export default function ModelDetail() {
     };
   }, [resolved]);
 
-  // Comment composer.
   const [commentText, setCommentText] = useState("");
   const [posting, setPosting] = useState(false);
   const [postMsg, setPostMsg] = useState<string | null>(null);
@@ -114,7 +140,6 @@ export default function ModelDetail() {
     }
   };
 
-  // "I'm seeding this" (kind 2005).
   const [seedingMsg, setSeedingMsg] = useState<string | null>(null);
   const seedThis = async () => {
     if (!resolved) return;
@@ -127,7 +152,7 @@ export default function ModelDetail() {
       });
       setSeedingMsg(
         res.accepted
-          ? "seeding status published"
+          ? "seeding status published (kind 2005)"
           : "published — some relays rejected it",
       );
     } catch (err) {
@@ -135,7 +160,6 @@ export default function ModelDetail() {
     }
   };
 
-  // Report (kind 1984) + mute publisher.
   const [actionMsg, setActionMsg] = useState<string | null>(null);
   const report = async (reportType: string) => {
     if (!resolved) return;
@@ -149,7 +173,7 @@ export default function ModelDetail() {
       });
       setActionMsg(
         res.accepted
-          ? `report (${reportType}) published`
+          ? `report (${reportType}) published (kind 1984)`
           : "report published — some relays rejected it",
       );
     } catch (err) {
@@ -168,18 +192,28 @@ export default function ModelDetail() {
     }
   };
 
+  const copy = async (label: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(label);
+      setTimeout(() => setCopied((cur) => (cur === label ? null : cur)), 1500);
+    } catch {
+      /* clipboard denied */
+    }
+  };
+
   if (!resolved) {
     return (
-      <main className="mx-auto max-w-4xl px-6 py-10">
-        <Card className="p-8 text-center text-sm text-ink-dim font-mono">
+      <main className="mx-auto max-w-[1440px] px-4 sm:px-6 py-10 space-y-4">
+        <Panel className="p-8 text-center font-mono text-xs text-ink-dim">
           {status === "connecting"
-            ? "querying relays for this infohash..."
+            ? "querying relays for this infohash…"
             : status === "error"
-              ? "no relay reachable — open Settings and add a relay"
+              ? "no relay reachable — open Settings and configure a relay"
               : `no kind-2003 event found for ${infohash}`}
-        </Card>
-        <Link to="/" className="text-primary text-sm hover:underline mt-4 inline-block">
-          ← back to Discover
+        </Panel>
+        <Link to="/" className="font-mono text-xs text-primary hover:underline inline-block">
+          ← Back to Discover
         </Link>
       </main>
     );
@@ -188,455 +222,644 @@ export default function ModelDetail() {
   const m = resolved;
   const magnet = magnetFor(m);
   const shaCount = m.files.filter((f) => f.sha256).length;
-  const allHashed = m.files.length > 0 && shaCount === m.files.length;
   const health = resolveHealth(m, healthIndex);
   const flatSeeds = m.webSeedEntries.filter((w) => w.flat);
   const bep19Seeds = m.webSeedEntries.filter((w) => !w.flat);
-  const downloadCmd = `ow download ${m.modelId}${m.revision ? ` --revision ${m.revision}` : ""} --seed`;
+  const downloadCmd = downloadCommandFor(m, true);
   const upstreamRevUrl =
     m.upstream && m.revision && /huggingface\.co\//.test(m.upstream)
       ? `${m.upstream.replace(/\/+$/, "")}/tree/${m.revision}`
       : null;
-
-  const copy = async (label: string, value: string) => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setCopied(label);
-      setTimeout(() => setCopied(null), 1500);
-    } catch {
-      /* clipboard denied */
-    }
-  };
+  const publisherNpub = toNpub(m.event.pubkey);
+  const [orgPart, namePart] = m.modelId.includes("/")
+    ? m.modelId.split("/", 2)
+    : ["", m.modelId];
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-8 space-y-6">
-      <div>
-        <Link to="/" className="text-sm text-ink-dim hover:text-primary">
-          ← Discover
-        </Link>
-        <div className="mt-2 flex items-start justify-between gap-4 flex-wrap">
-          <div>
-            <div className="flex items-center gap-3">
-              <TypeBadge type={m.type} />
-              <h1 className="font-display text-3xl font-bold">{m.title}</h1>
-            </div>
-            <div className="font-mono text-sm text-ink-dim mt-1">{m.modelId}</div>
-          </div>
-          {allHashed ? (
-            <Badge tone="verified">✓ hashes published</Badge>
-          ) : (
-            <Badge tone="unverified">unverified — {shaCount}/{m.files.length} files hashed</Badge>
-          )}
-        </div>
-
-        {/* Trust badge row (PRD §6) */}
-        {trust && (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            {trust.signatureValid ? (
-              <Badge tone="verified">✓ signature valid</Badge>
-            ) : (
-              <Badge tone="unverified">✗ signature invalid</Badge>
+    <main className="mx-auto max-w-[1440px] px-4 sm:px-6 py-6 space-y-5">
+      {/* Header Panel */}
+      <Panel className="p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-3 flex-wrap font-mono text-[11px] text-ink-faint">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 flex-wrap">
+            <Link to="/" className="hover:text-primary">
+              Discover
+            </Link>
+            <span>/</span>
+            <Link to={`/search?type=${m.type}`} className="hover:text-primary">
+              {m.type === "dataset" ? "Datasets" : "Models"}
+            </Link>
+            {orgPart && (
+              <>
+                <span>/</span>
+                <span>{orgPart}</span>
+              </>
             )}
-            {trust.followed ? (
-              <Badge tone="verified">followed</Badge>
-            ) : (
-              <Badge tone="info">not followed</Badge>
-            )}
-            {trust.level === "low-trust" && (
-              <Badge tone="unverified">⚠ low trust</Badge>
-            )}
-            {trust.warnings.map((w) => (
-              <span
-                key={w}
-                className="text-[11px] text-warn font-mono"
-                title={w}
-              >
-                {w}
-              </span>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        <a
-          href={magnet}
-          className="inline-flex items-center rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-bg hover:bg-cyan-300"
-        >
-          Download magnet
-        </a>
-        <Button variant="secondary" onClick={() => copy("magnet", magnet)}>
-          {copied === "magnet" ? "Copied!" : "Copy magnet"}
-        </Button>
-        <a
-          href={magnet}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-flex items-center rounded-lg border border-edge px-5 py-2.5 text-sm font-semibold text-ink hover:bg-edge"
-        >
-          Open in torrent client
-        </a>
-        <Button variant="ghost" onClick={seedThis}>
-          I'm seeding this
-        </Button>
-      </div>
-
-      {/* CLI download + seed */}
-      <div className="flex items-center gap-2 flex-wrap">
-        <code className="flex-1 min-w-0 rounded-lg border border-edge bg-surface px-4 py-2.5 font-mono text-xs text-secondary break-all">
-          $ {downloadCmd}
-        </code>
-        <Button variant="secondary" onClick={() => copy("cmd", downloadCmd)}>
-          {copied === "cmd" ? "Copied!" : "Copy command"}
-        </Button>
-      </div>
-
-      {/* Swarm health (kind 2005 tracker scrapes) */}
-      <Card className="p-5 space-y-3">
-        <div className="flex items-center justify-between gap-3 flex-wrap">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-faint">
-            Swarm health
-          </h2>
-          <HealthBadge h={health} />
-        </div>
-        {health.source === "none" ? (
-          <p className="text-sm text-ink-dim">
-            No tracker-scrape report (kind 2005, source=tracker-scrape) for this
-            infohash yet. Run a scraper and publish its report, or follow a
-            pubkey that does.
-          </p>
-        ) : (
-          <>
-            <div className="grid grid-cols-3 gap-3">
-              <Stat label="seeders" value={health.seeders} tone="text-secondary" />
-              <Stat label="leechers" value={health.leechers} tone="text-warn" />
-              <Stat label="completed" value={health.completed ?? "—"} tone="text-ink" />
-            </div>
-            <dl className="grid grid-cols-[120px_1fr] gap-x-3 gap-y-1.5 font-mono text-xs">
-              <dt className="text-ink-faint">source</dt>
-              <dd className={health.source === "trusted" ? "text-secondary" : "text-warn"}>
-                {health.source === "trusted"
-                  ? "trusted — scrape signed by a followed reporter"
-                  : health.scrapedAt
-                    ? "claimed — scrape signed by a pubkey you don't follow"
-                    : "claimed — self-reported by the publisher"}
-              </dd>
-              {health.reporter && (
-                <>
-                  <dt className="text-ink-faint">reporter</dt>
-                  <dd title={health.reporter}>{truncPubkey(health.reporter)}</dd>
-                </>
-              )}
-              {health.scrapedAt && (
-                <>
-                  <dt className="text-ink-faint">scraped</dt>
-                  <dd>{new Date(health.scrapedAt * 1000).toISOString()}</dd>
-                </>
-              )}
-              {health.trackers.length > 0 && (
-                <>
-                  <dt className="text-ink-faint">answered by</dt>
-                  <dd className="break-all space-y-0.5">
-                    {health.trackers.map((t) => (
-                      <div key={t}>{t}</div>
-                    ))}
-                  </dd>
-                </>
-              )}
-            </dl>
-          </>
-        )}
-      </Card>
-
-      {/* Zap / lightning address */}
-      {lightning?.lud16 && (
-        <Card className="p-4 flex items-center gap-3 flex-wrap">
-          <span className="text-xs text-ink-faint uppercase tracking-wide">
-            Zap publisher
+            <span>/</span>
+            <span className="text-ink-dim">{namePart}</span>
+          </nav>
+          <span>
+            NOSTR KIND {m.event.kind} · EVENT {truncHex(m.event.id, 6, 4)}
           </span>
-          <a
-            href={`lightning:${lightning.lud16}`}
-            className="font-mono text-sm text-primary hover:underline"
-          >
-            {lightning.lud16}
-          </a>
-          <Button variant="ghost" onClick={() => copy("lud16", lightning.lud16!)}>
-            {copied === "lud16" ? "Copied!" : "Copy lightning address"}
-          </Button>
-        </Card>
-      )}
+        </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Card className="p-5 space-y-3">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-faint">
-            Metadata
-          </h2>
-          <dl className="grid grid-cols-[120px_1fr] gap-x-3 gap-y-2 text-sm">
-            <dt className="text-ink-faint">type</dt>
-            <dd>{m.type}</dd>
-            <dt className="text-ink-faint">total size</dt>
-            <dd>{m.totalSize > 0 ? humanSize(m.totalSize) : "—"}</dd>
-            <dt className="text-ink-faint">formats</dt>
-            <dd className="flex flex-wrap gap-1">
-              {m.formats.length > 0 ? m.formats.map((f) => <Chip key={f}>{f}</Chip>) : "—"}
-            </dd>
-            <dt className="text-ink-faint">revision</dt>
-            <dd className="font-mono text-xs break-all">
-              {m.revision ? (
-                upstreamRevUrl ? (
-                  <a href={upstreamRevUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
-                    {m.revision}
-                  </a>
-                ) : (
-                  m.revision
-                )
+        {/* Title + badges */}
+        <div className="space-y-2.5">
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-ink">
+              {m.title}
+            </h1>
+            <TypeBadge type={m.type} />
+            <TrustBadge hashesPublished={hashesPublished} followed={followed} />
+            {trust?.signatureValid ? (
+              <Badge tone="verified">
+                <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+                sig valid
+              </Badge>
+            ) : (
+              <Badge tone="danger">
+                <ShieldAlert className="w-3 h-3" aria-hidden="true" />
+                sig invalid
+              </Badge>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2.5 flex-wrap font-mono text-xs">
+            <span className="text-ink-faint">Publisher:</span>
+            <button
+              type="button"
+              onClick={() => copy("pub", publisherNpub)}
+              className="inline-flex items-center gap-1.5 rounded border border-edge bg-panel-subtle px-2 py-0.5 text-ink hover:border-primary transition-colors cursor-pointer"
+              title={`Click to copy ${publisherNpub}`}
+            >
+              <span>{truncHex(publisherNpub, 16, 8)}</span>
+              {copied === "pub" ? (
+                <Check className="w-3 h-3 text-ok" aria-hidden="true" />
               ) : (
-                "—"
+                <Copy className="w-3 h-3 text-ink-faint" aria-hidden="true" />
               )}
-            </dd>
-            <dt className="text-ink-faint">upstream</dt>
-            <dd className="font-mono text-xs break-all">
-              {m.upstream && /^https?:\/\//.test(m.upstream) ? (
-                <a href={m.upstream} target="_blank" rel="noreferrer" className="text-primary hover:underline">
-                  {m.upstream} ↗
-                </a>
-              ) : (
-                m.upstream ?? "—"
-              )}
-            </dd>
-            <dt className="text-ink-faint">license</dt>
-            <dd>{m.license ?? "—"}</dd>
-            <dt className="text-ink-faint">architecture</dt>
-            <dd>{m.architecture ?? "—"}</dd>
-            <dt className="text-ink-faint">quantization</dt>
-            <dd>{m.quantization ?? "—"}</dd>
-            <dt className="text-ink-faint">params</dt>
-            <dd>{m.params ?? "—"}</dd>
-            <dt className="text-ink-faint">categories</dt>
-            <dd className="flex flex-wrap gap-1">
-              {m.categories.length > 0
-                ? m.categories.map((c) => <Chip key={c}>{c}</Chip>)
-                : "—"}
-            </dd>
-          </dl>
-          {m.description && (
-            <p className="text-sm text-ink-dim whitespace-pre-wrap">{m.description}</p>
+            </button>
+            <span className={followed ? "text-ok" : "text-ink-faint"}>
+              · {followed ? "WoT: Followed publisher" : "Not in follow list"}
+            </span>
+            {trust && trust.warnings.length > 0 && (
+              <span className="text-warn">· {trust.warnings.join(" · ")}</span>
+            )}
+          </div>
+        </div>
+
+        {/* Metadata chip strip */}
+        <div className="flex items-center gap-2 flex-wrap pt-1">
+          {m.license && <Chip>license: {m.license}</Chip>}
+          {m.architecture && <Chip>arch: {m.architecture}</Chip>}
+          {m.quantization && <Chip tone="primary">quant: {m.quantization}</Chip>}
+          {m.params && <Chip>params: {m.params}</Chip>}
+          {m.totalSize > 0 && <Chip>size: {humanSize(m.totalSize)}</Chip>}
+          {m.formats.map((f) => (
+            <Chip key={f}>{f}</Chip>
+          ))}
+          {m.revision &&
+            (upstreamRevUrl ? (
+              <a
+                href={upstreamRevUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 rounded border border-info/40 bg-info-tint px-2 py-0.5 font-mono text-[10px] font-medium text-info hover:underline"
+              >
+                revision: {truncHex(m.revision, 8, 0)}
+                <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
+              </a>
+            ) : (
+              <Chip tone="info">revision: {truncHex(m.revision, 10, 0)}</Chip>
+            ))}
+          {m.upstream && /^https?:\/\//.test(m.upstream) && (
+            <a
+              href={m.upstream}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded border border-edge-strong bg-panel-subtle px-2 py-0.5 font-mono text-[10px] text-ink-dim hover:border-primary hover:text-primary"
+            >
+              upstream
+              <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
+            </a>
           )}
-        </Card>
+        </div>
+      </Panel>
 
-        <Card className="p-5 space-y-2">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-faint">
-            Nostr event
-          </h2>
-          <dl className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-2 font-mono text-xs">
-            <dt className="text-ink-faint">kind</dt>
-            <dd>{m.event.kind}</dd>
-            <dt className="text-ink-faint">event id</dt>
-            <dd className="break-all">{m.event.id}</dd>
-            <dt className="text-ink-faint">publisher</dt>
-            <dd className="break-all" title={m.event.pubkey}>
-              {truncPubkey(m.event.pubkey)}
-            </dd>
-            <dt className="text-ink-faint">signature</dt>
-            <dd className="break-all" title={m.event.sig}>
-              {truncHex(m.event.sig, 12, 8)}
-            </dd>
-            <dt className="text-ink-faint">created</dt>
-            <dd>{new Date(m.event.created_at * 1000).toISOString()}</dd>
-          </dl>
-        </Card>
+      {/* Action Bar: CLI command + Magnet / Seed / Zap */}
+      <Panel className="p-3.5 sm:p-4 flex items-center gap-2.5 flex-wrap">
+        <CopyCommand command={downloadCmd} className="flex-1 min-w-[260px]" />
+        <div className="flex items-center gap-2 flex-wrap">
+          <a
+            href={magnet}
+            className="inline-flex items-center gap-1.5 rounded bg-primary px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover ow-glow transition-colors"
+          >
+            <Magnet className="w-3.5 h-3.5" aria-hidden="true" />
+            Magnet
+          </a>
+          <Button variant="secondary" onClick={() => copy("magnet", magnet)}>
+            {copied === "magnet" ? "Copied" : "Copy URI"}
+          </Button>
+          <Button variant="secondary" onClick={seedThis}>
+            <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+            Seed
+          </Button>
+          {lightning?.lud16 && (
+            <a
+              href={`lightning:${lightning.lud16}`}
+              onClick={() => copy("lud16", lightning.lud16!)}
+              className="inline-flex items-center gap-1.5 rounded border border-warn/50 bg-warn-tint px-3.5 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-warn hover:bg-warn hover:text-on-primary transition-colors"
+              title={`Zap ${lightning.lud16}`}
+            >
+              <Zap className="w-3.5 h-3.5" aria-hidden="true" />
+              {copied === "lud16" ? "Copied LN" : "Zap"}
+            </a>
+          )}
+        </div>
+        {seedingMsg && (
+          <div className="w-full font-mono text-[11px] text-ok">{seedingMsg}</div>
+        )}
+      </Panel>
+
+      {/* 2-Col Telemetry: Swarm Health + Hybrid Torrent */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        {/* Swarm Health Card */}
+        <Panel className="p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Activity className="w-4 h-4 text-primary" aria-hidden="true" />
+              <h2 className="font-display text-base font-bold text-ink">Swarm Health</h2>
+            </div>
+            <HealthBadge h={health} />
+          </div>
+
+          {health.source === "none" ? (
+            <div className="rounded border border-edge bg-panel-subtle p-4 font-mono text-xs text-ink-dim space-y-1.5">
+              <p>No tracker-scrape report (kind 2005, source=tracker-scrape) for this infohash yet.</p>
+              <p className="text-ink-faint">
+                Run <code className="text-ink">ow scrape {m.modelId} --publish</code> or follow a scraper pubkey in Settings.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="rounded border border-edge bg-panel-subtle p-3">
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                    Seeders
+                  </div>
+                  <div className="font-display text-2xl font-bold text-ok mt-1 tabular-nums">
+                    {health.seeders}
+                  </div>
+                </div>
+                <div className="rounded border border-edge bg-panel-subtle p-3">
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                    Leechers
+                  </div>
+                  <div className="font-display text-2xl font-bold text-warn mt-1 tabular-nums">
+                    {health.leechers}
+                  </div>
+                </div>
+                <div className="rounded border border-edge bg-panel-subtle p-3">
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                    Completed
+                  </div>
+                  <div className="font-display text-2xl font-bold text-ink mt-1 tabular-nums">
+                    {health.completed ?? "—"}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded border border-edge bg-panel-subtle p-3 space-y-1.5">
+                <div className="flex items-center justify-between font-mono text-[11px]">
+                  <span className="text-ink-dim">Swarm Availability</span>
+                  <span className="text-ink-faint">
+                    {health.source === "trusted" ? "Trusted reporter" : "Claimed"}
+                  </span>
+                </div>
+                <AsciiHealthBar seeders={health.seeders} health={health.health} />
+              </div>
+
+              <div className="flex items-center justify-between gap-2 flex-wrap font-mono text-[11px] text-ink-dim">
+                <span>
+                  Source:{" "}
+                  <span className={health.source === "trusted" ? "text-ok" : "text-warn"}>
+                    {health.reporter ? truncPubkey(health.reporter) : "publisher"} (
+                    {health.source === "trusted"
+                      ? "Trusted"
+                      : health.scrapedAt
+                        ? "Claimed scrape"
+                        : "Self-reported"}
+                    )
+                  </span>
+                </span>
+                {health.scrapedAt && (
+                  <span className="text-ink-faint">scraped {relativeTime(health.scrapedAt)}</span>
+                )}
+              </div>
+
+              {health.trackers.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                    Answered By ({health.trackers.length})
+                  </div>
+                  <div className="space-y-1">
+                    {health.trackers.map((t) => (
+                      <div
+                        key={t}
+                        className="flex items-center justify-between gap-2 rounded border border-edge bg-panel-subtle px-3 py-1.5 font-mono text-[11px]"
+                      >
+                        <span className="truncate text-ink">{t}</span>
+                        <span className="text-ok shrink-0">ONLINE</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </Panel>
+
+        {/* Hybrid Torrent Card */}
+        <Panel className="p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Network className="w-4 h-4 text-primary" aria-hidden="true" />
+              <h2 className="font-display text-base font-bold text-ink">
+                {m.infoHashV2 ? "Hybrid Torrent v1 + v2" : "BitTorrent v1"}
+              </h2>
+            </div>
+            <Badge tone={m.infoHashV2 ? "verified" : "info"}>
+              {m.infoHashV2 ? "BEP-52 Hybrid" : "BEP-3 v1"}
+            </Badge>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="rounded border border-edge bg-panel-subtle p-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                  V1 Infohash (BTIH)
+                </div>
+                <div className="font-mono text-xs text-primary break-all mt-0.5">
+                  btih:{m.infoHashHex}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => copy("v1", m.infoHashHex)}
+                className="rounded border border-edge-strong bg-panel p-1.5 text-ink-dim hover:border-primary hover:text-primary cursor-pointer shrink-0"
+                aria-label="Copy v1 infohash"
+              >
+                {copied === "v1" ? (
+                  <Check className="w-3.5 h-3.5 text-ok" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+              </button>
+            </div>
+
+            <div className="rounded border border-edge bg-panel-subtle p-3 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                  V2 Infohash (BTMH)
+                </div>
+                <div className="font-mono text-xs text-info break-all mt-0.5">
+                  {m.infoHashV2 ? (
+                    `btmh:1220${m.infoHashV2}`
+                  ) : (
+                    <span className="text-ink-faint">Not published (v1-only torrent)</span>
+                  )}
+                </div>
+              </div>
+              {m.infoHashV2 && (
+                <button
+                  type="button"
+                  onClick={() => copy("v2", m.infoHashV2!)}
+                  className="rounded border border-edge-strong bg-panel p-1.5 text-ink-dim hover:border-primary hover:text-primary cursor-pointer shrink-0"
+                  aria-label="Copy v2 infohash"
+                >
+                  {copied === "v2" ? (
+                    <Check className="w-3.5 h-3.5 text-ok" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+              Announce Trackers ({m.trackers.length})
+            </div>
+            <div className="rounded border border-edge bg-panel-subtle px-3 py-2 font-mono text-[11px] space-y-1">
+              {m.trackers.length > 0 ? (
+                m.trackers.map((t) => (
+                  <div key={t} className="truncate text-ink-dim" title={t}>
+                    {t}
+                  </div>
+                ))
+              ) : (
+                <span className="text-ink-faint">None — DHT / web seeds only</span>
+              )}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+              Web Seeds (BEP-19 vs Flat HF)
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="rounded border border-edge bg-panel-subtle p-2.5 space-y-1">
+                <div className="flex items-center justify-between font-mono text-[10px]">
+                  <span className="text-ok font-semibold">BEP-19 HTTP SEED</span>
+                  <span className="text-ink-faint">{bep19Seeds.length}</span>
+                </div>
+                {bep19Seeds.length > 0 ? (
+                  bep19Seeds.map((w) => (
+                    <div key={w.url} className="font-mono text-[10px] text-ink-dim truncate" title={w.url}>
+                      {w.url}
+                    </div>
+                  ))
+                ) : (
+                  <div className="font-mono text-[10px] text-ink-faint">—</div>
+                )}
+              </div>
+              <div className="rounded border border-edge bg-panel-subtle p-2.5 space-y-1">
+                <div className="flex items-center justify-between font-mono text-[10px]">
+                  <span className="text-info font-semibold">FLAT HF MIRROR</span>
+                  <span className="text-ink-faint">{flatSeeds.length}</span>
+                </div>
+                {flatSeeds.length > 0 ? (
+                  flatSeeds.map((w) => (
+                    <div key={w.url} className="font-mono text-[10px] text-ink-dim truncate" title={w.url}>
+                      {w.url}
+                    </div>
+                  ))
+                ) : (
+                  <div className="font-mono text-[10px] text-ink-faint">—</div>
+                )}
+              </div>
+            </div>
+          </div>
+        </Panel>
       </div>
 
-      {/* Torrent: infohashes, trackers, web seeds */}
-      <Card className="p-5 space-y-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-faint">
-          Torrent {m.infoHashV2 ? "· hybrid v1+v2 (BEP-52)" : "· v1"}
-        </h2>
-        <dl className="grid grid-cols-[130px_1fr] gap-x-3 gap-y-2 font-mono text-xs">
-          <dt className="text-ink-faint">v1 infohash</dt>
-          <dd className="break-all">{m.infoHashHex}</dd>
-          <dt className="text-ink-faint">v2 infohash</dt>
-          <dd className="break-all">
-            {m.infoHashV2 ?? <span className="text-ink-faint">not published (v1-only torrent)</span>}
-          </dd>
-          <dt className="text-ink-faint">trackers ({m.trackers.length})</dt>
-          <dd className="break-all space-y-0.5">
-            {m.trackers.length > 0 ? (
-              m.trackers.map((t) => <div key={t}>{t}</div>)
-            ) : (
-              <span className="text-ink-faint">none — DHT / web seeds only</span>
-            )}
-          </dd>
-          <dt className="text-ink-faint">BEP-19 seeds ({bep19Seeds.length})</dt>
-          <dd className="break-all space-y-0.5">
-            {bep19Seeds.length > 0 ? (
-              bep19Seeds.map((w) => <div key={w.url}>{w.url}</div>)
-            ) : (
-              <span className="text-ink-faint">—</span>
-            )}
-          </dd>
-          <dt className="text-ink-faint">flat seeds ({flatSeeds.length})</dt>
-          <dd className="break-all space-y-0.5">
-            {flatSeeds.length > 0 ? (
-              flatSeeds.map((w) => (
-                <div key={w.url} title="base + file path (HF resolve layout); used by `ow download`, not put in the magnet">
-                  {w.url}
-                </div>
-              ))
-            ) : (
-              <span className="text-ink-faint">—</span>
-            )}
-          </dd>
-        </dl>
-        {flatSeeds.length > 0 && (
-          <p className="text-[11px] text-ink-faint">
-            Flat seeds use the Hugging Face resolve layout (base + file path). The
-            CLI fetches from them directly; they're kept out of the magnet because
-            BEP-19 clients would build the wrong URLs.
-          </p>
-        )}
-      </Card>
-
-      <Card className="p-5 space-y-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-faint">
-          Files ({m.files.length}) · published SHA-256
-        </h2>
-        {m.files.length === 0 ? (
-          <p className="text-sm text-ink-dim">No file entries in this event.</p>
-        ) : (
-          <table className="w-full text-left text-sm">
-            <thead className="text-xs text-ink-faint">
-              <tr>
-                <th className="py-1 pr-3 font-medium">name</th>
-                <th className="py-1 pr-3 font-medium">size</th>
-                <th className="py-1 pr-3 font-medium">sha256</th>
-                <th className="py-1 font-medium">status</th>
-              </tr>
-            </thead>
-            <tbody className="font-mono text-xs">
-              {m.files.map((f) => (
-                <tr key={f.name} className="border-t border-edge">
-                  <td className="py-2 pr-3 break-all">{f.name}</td>
-                  <td className="py-2 pr-3 whitespace-nowrap">{humanSize(f.size)}</td>
-                  <td className="py-2 pr-3 break-all">
-                    {f.sha256 ?? <span className="text-ink-faint">not published</span>}
-                  </td>
-                  <td className="py-2">
-                    {f.sha256 ? (
-                      <span className="text-secondary">✓ published — verify after download</span>
-                    ) : (
-                      <span className="text-warn">⚠ no hash</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <p className="text-[11px] text-ink-faint">
-          SHA-256 values are the publisher's declared file hashes. Full byte-level
-          verification happens when you download the torrent (webseed download in
-          the CLI verifies each file against these hashes).
-        </p>
-      </Card>
-
-      {/* Seeding status (kind 2005) */}
-      <Card className="p-5 space-y-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-faint">
-          Seeding status ({statuses.length})
-        </h2>
-        {statuses.length === 0 ? (
-          <p className="text-sm text-ink-dim">
-            No "I'm seeding this" reports yet — be the first.
-          </p>
-        ) : (
-          <ul className="space-y-1 text-sm">
-            {statuses.map((s) => (
-              <li key={s.event.id} className="flex items-center gap-2 font-mono text-xs">
-                <span className="text-secondary">▲ seeding</span>
-                <span className="text-ink-dim">{truncPubkey(s.event.pubkey)}</span>
-                <span className="text-ink-faint ml-auto">
-                  {new Date(s.event.created_at * 1000).toLocaleString()}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {seedingMsg && <p className="text-xs font-mono text-ink-dim">{seedingMsg}</p>}
-      </Card>
-
-      {/* Comments thread (kind 2004) */}
-      <Card className="p-5 space-y-4">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-faint">
-          Comments ({comments.length})
-        </h2>
-        <div className="flex gap-2">
-          <textarea
-            value={commentText}
-            onChange={(e) => setCommentText(e.target.value)}
-            placeholder="write a comment…"
-            rows={2}
-            className="flex-1 rounded-lg border border-edge bg-surface px-4 py-2.5 text-sm placeholder:text-ink-faint focus:outline-none focus:border-primary resize-y"
+      {/* Tabs: Files | Comments | Seeding | Reports & Event */}
+      <Panel className="overflow-hidden">
+        <div className="px-4 sm:px-5 pt-2">
+          <Tabs<DetailTab>
+            ariaLabel="Artifact details"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: "files", label: `Files (${m.files.length})` },
+              { value: "comments", label: `Comments (${comments.length})` },
+              { value: "seeding", label: `Seeding (${statuses.length})` },
+              { value: "reports", label: "Reports & Event" },
+            ]}
           />
-          <Button onClick={submitComment} disabled={posting || !commentText.trim()}>
-            {posting ? "posting…" : "Post comment"}
-          </Button>
         </div>
-        {postMsg && <p className="text-xs font-mono text-ink-dim">{postMsg}</p>}
-        {comments.length === 0 ? (
-          <p className="text-sm text-ink-dim">No comments on this model yet.</p>
-        ) : (
-          <ul className="space-y-3">
-            {comments.map((c) => (
-              <li key={c.event.id} className="border-t border-edge pt-3">
-                <p className="text-sm whitespace-pre-wrap">{c.content}</p>
-                <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-ink-faint">
-                  <span title={c.event.pubkey}>{truncPubkey(c.event.pubkey)}</span>
-                  <span>{new Date(c.event.created_at * 1000).toLocaleString()}</span>
+
+        <div className="p-4 sm:p-5">
+          {tab === "files" && (
+            <div role="tabpanel" className="space-y-4">
+              {m.files.length === 0 ? (
+                <p className="font-mono text-xs text-ink-dim">No file entries published in this event.</p>
+              ) : (
+                <div tabIndex={0} role="region" aria-label="Published files" className="table-wrapper">
+                  <table className="w-full text-left border-collapse min-w-[600px]">
+                    <thead>
+                      <tr className="border-b border-edge font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                        <th scope="col" className="py-2 pr-3">Path</th>
+                        <th scope="col" className="py-2 px-3 text-right">Size</th>
+                        <th scope="col" className="py-2 px-3">SHA-256</th>
+                        <th scope="col" className="py-2 pl-3 text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-edge/70 font-mono text-xs">
+                      {m.files.map((f) => (
+                        <tr key={f.name} className="hover:bg-panel-elevated/50">
+                          <th scope="row" className="py-2.5 pr-3 font-normal text-ink break-all">
+                            {f.name}
+                          </th>
+                          <td className="py-2.5 px-3 text-right text-ink-dim whitespace-nowrap tabular-nums">
+                            {humanSize(f.size)}
+                          </td>
+                          <td className="py-2.5 px-3 text-ink-dim whitespace-nowrap">
+                            {f.sha256 ? (
+                              <span className="inline-flex items-center gap-1.5">
+                                <span title={f.sha256}>{truncHex(f.sha256, 10, 8)}</span>
+                                <button
+                                  type="button"
+                                  onClick={() => copy(`sha:${f.name}`, f.sha256!)}
+                                  className="text-ink-faint hover:text-primary cursor-pointer"
+                                  aria-label={`Copy SHA-256 for ${f.name}`}
+                                >
+                                  {copied === `sha:${f.name}` ? (
+                                    <Check className="w-3 h-3 text-ok" />
+                                  ) : (
+                                    <Copy className="w-3 h-3" />
+                                  )}
+                                </button>
+                              </span>
+                            ) : (
+                              <span className="text-ink-faint">not published</span>
+                            )}
+                          </td>
+                          <td className="py-2.5 pl-3 text-right whitespace-nowrap">
+                            {f.sha256 ? (
+                              <Badge tone="verified">SHA-256</Badge>
+                            ) : (
+                              <Badge tone="unverified">No hash</Badge>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
+              )}
+              <p className="font-mono text-[11px] text-ink-faint">
+                {shaCount}/{m.files.length} files declare publisher SHA-256 digests. Full byte-level verification runs locally during{" "}
+                <code className="text-ink-dim">ow download</code> / <code className="text-ink-dim">ow verify</code>.
+              </p>
+            </div>
+          )}
 
-      {/* Report / mute */}
-      <Card className="p-5 space-y-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-ink-faint">
-          Report / mute
-        </h2>
-        <div className="flex flex-wrap gap-2">
-          {REPORT_TYPES.map((t) => (
-            <Button key={t} variant="secondary" onClick={() => report(t)}>
-              report {t}
-            </Button>
-          ))}
-          <Button variant="danger" onClick={mutePublisher}>
-            mute publisher
-          </Button>
+          {tab === "comments" && (
+            <div role="tabpanel" className="space-y-4">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <textarea
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  placeholder="Write a signed kind-2004 comment…"
+                  rows={2}
+                  className="flex-1 rounded border border-edge-strong bg-panel-subtle px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-faint focus:outline-none focus:border-primary resize-y"
+                />
+                <Button onClick={submitComment} disabled={posting || !commentText.trim()}>
+                  {posting ? "Posting…" : "Post comment"}
+                </Button>
+              </div>
+              {postMsg && <p className="font-mono text-xs text-ok">{postMsg}</p>}
+              {comments.length === 0 ? (
+                <p className="font-mono text-xs text-ink-dim">No kind-2004 comments on this artifact yet.</p>
+              ) : (
+                <ul className="space-y-3">
+                  {comments.map((c) => (
+                    <li
+                      key={c.event.id}
+                      className="rounded border border-edge bg-panel-subtle p-3.5 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
+                        <span className="text-primary" title={toNpub(c.event.pubkey)}>
+                          {truncPubkey(c.event.pubkey)}
+                        </span>
+                        <span className="text-ink-faint">{relativeTime(c.event.created_at)}</span>
+                      </div>
+                      <p className="text-sm text-ink whitespace-pre-wrap">{c.content}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {tab === "seeding" && (
+            <div role="tabpanel" className="space-y-4">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <p className="font-mono text-xs text-ink-dim">
+                  Self-announced kind-2005 seeding pledges for this infohash.
+                </p>
+                <Button variant="secondary" size="sm" onClick={seedThis}>
+                  <Radio className="w-3.5 h-3.5" aria-hidden="true" />
+                  Announce "I'm seeding this"
+                </Button>
+              </div>
+              {statuses.length === 0 ? (
+                <p className="font-mono text-xs text-ink-faint">
+                  No "I'm seeding this" announcements yet — be the first.
+                </p>
+              ) : (
+                <ul className="divide-y divide-edge/70 rounded border border-edge bg-panel-subtle px-3.5">
+                  {statuses.map((s) => (
+                    <li
+                      key={s.event.id}
+                      className="py-2.5 flex items-center justify-between gap-2 font-mono text-xs"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <span className="text-ok font-semibold">▲ SEEDING</span>
+                        <span className="text-ink-dim" title={toNpub(s.event.pubkey)}>
+                          {truncPubkey(s.event.pubkey)}
+                        </span>
+                      </span>
+                      <span className="text-ink-faint">{relativeTime(s.event.created_at)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {tab === "reports" && (
+            <div role="tabpanel" className="space-y-5">
+              <div className="space-y-2.5">
+                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                  Moderation — NIP-56 Report (kind 1984) &amp; Local Mute
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {REPORT_TYPES.map((t) => (
+                    <Button key={t} variant="secondary" size="sm" onClick={() => report(t)}>
+                      <Flag className="w-3 h-3" aria-hidden="true" />
+                      Report {t}
+                    </Button>
+                  ))}
+                  <Button variant="danger" size="sm" onClick={mutePublisher}>
+                    <VolumeX className="w-3 h-3" aria-hidden="true" />
+                    Mute publisher
+                  </Button>
+                </div>
+                {actionMsg && <p className="font-mono text-xs text-primary">{actionMsg}</p>}
+                <p className="font-mono text-[11px] text-ink-faint">
+                  Reports sign and publish a kind-1984 event to your relays. Muting hides this publisher locally across Discover and Search.
+                </p>
+              </div>
+
+              <div className="border-t border-edge pt-4 space-y-2">
+                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                  Signed Nostr Event Envelope
+                </div>
+                <dl className="grid grid-cols-1 sm:grid-cols-[130px_1fr] gap-x-3 gap-y-1.5 font-mono text-xs">
+                  <dt className="text-ink-faint">kind</dt>
+                  <dd className="text-ink">{m.event.kind}</dd>
+                  <dt className="text-ink-faint">event id</dt>
+                  <dd className="text-ink break-all">{m.event.id}</dd>
+                  <dt className="text-ink-faint">publisher</dt>
+                  <dd className="text-ink break-all">{m.event.pubkey}</dd>
+                  <dt className="text-ink-faint">signature</dt>
+                  <dd className="text-ink-dim break-all">{truncHex(m.event.sig, 16, 12)}</dd>
+                  <dt className="text-ink-faint">created</dt>
+                  <dd className="text-ink">{new Date(m.event.created_at * 1000).toISOString()}</dd>
+                </dl>
+                <div className="flex items-center gap-2 pt-2">
+                  <MonoInput readOnly value={m.infoHashHex} className="max-w-md" aria-label="v1 infohash" />
+                  <Button variant="secondary" size="sm" onClick={() => copy("hash", m.infoHashHex)}>
+                    {copied === "hash" ? "Copied" : "Copy hash"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
-        {actionMsg && <p className="text-xs font-mono text-ink-dim">{actionMsg}</p>}
-        <p className="text-[11px] text-ink-faint">
-          Reports publish a signed kind-1984 (NIP-56) event; muting persists the
-          publisher locally so their events are hidden in Discover/Search.
-        </p>
-      </Card>
+      </Panel>
 
-      <div className="flex flex-wrap gap-2 items-center">
-        <MonoInput readOnly value={m.infoHashHex} className="max-w-md" aria-label="infohash" />
-        <Button variant="ghost" onClick={() => copy("hash", m.infoHashHex)}>
-          {copied === "hash" ? "Copied!" : "Copy infohash"}
-        </Button>
+      {/* Bottom 2-col: Description / README + Quick Comments preview */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-5">
+        <Panel className="p-5 space-y-3">
+          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+            <span>Description / Notes</span>
+            {m.categories.length > 0 && (
+              <span className="flex items-center gap-1">
+                {m.categories.map((c) => (
+                  <Chip key={c}>{c}</Chip>
+                ))}
+              </span>
+            )}
+          </div>
+          {m.description ? (
+            <p className="text-sm text-ink-dim whitespace-pre-wrap leading-relaxed">{m.description}</p>
+          ) : (
+            <p className="font-mono text-xs text-ink-faint">
+              No description text attached to this kind-2003 event.
+            </p>
+          )}
+        </Panel>
+
+        <Panel className="p-5 space-y-3">
+          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-widest">
+            <span className="text-ink-faint">Nostr Comments ({comments.length})</span>
+            <span className="text-primary">KIND 2004</span>
+          </div>
+          {comments.length === 0 ? (
+            <p className="font-mono text-xs text-ink-faint">
+              No comments yet — switch to the Comments tab to post a signed review.
+            </p>
+          ) : (
+            <ul className="space-y-2.5">
+              {comments.slice(0, 3).map((c) => (
+                <li
+                  key={c.event.id}
+                  className="rounded border border-edge bg-panel-subtle p-3 space-y-1"
+                >
+                  <div className="flex items-center justify-between font-mono text-[10px]">
+                    <span className="text-primary">{truncPubkey(c.event.pubkey)}</span>
+                    <span className="text-ink-faint">{relativeTime(c.event.created_at)}</span>
+                  </div>
+                  <p className="text-xs text-ink whitespace-pre-wrap line-clamp-3">{c.content}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
       </div>
     </main>
-  );
-}
-
-function Stat({ label, value, tone }: { label: string; value: number | string; tone: string }) {
-  return (
-    <div className="rounded-lg border border-edge bg-bg px-4 py-3">
-      <div className={`font-display text-2xl font-bold ${tone}`}>{value}</div>
-      <div className="text-[11px] uppercase tracking-wide text-ink-faint">{label}</div>
-    </div>
   );
 }
