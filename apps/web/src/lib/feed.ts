@@ -36,6 +36,33 @@ import { loadFollows, loadRelays } from "./store";
 import { buildHealthIndex, EMPTY_HEALTH_INDEX, type HealthIndex } from "./health";
 import { cacheGet, cacheSet } from "./cache";
 
+/** Shared in-flight promise for the edge-cached signed-event HTTP snapshot (/api/catalog.json).
+ *  Only used on clearnet when wss://relay.nostrface.co is in the configured relay list;
+ *  every event is still cryptographically Schnorr-verified client-side via parseModelEvent / buildHealthIndex. */
+interface HttpSnapshot {
+  generatedAt: number;
+  models: Event[];
+  health: Event[];
+}
+let httpSnapshotPromise: Promise<HttpSnapshot | null> | null = null;
+function fetchDefaultHttpSnapshot(relays: string[]): Promise<HttpSnapshot | null> {
+  if (import.meta.env.DEV) return Promise.resolve(null);
+  if (typeof window === "undefined" || window.location.hostname.endsWith(".onion")) {
+    return Promise.resolve(null);
+  }
+  if (!relays.some((r) => r.includes("relay.nostrface.co"))) {
+    return Promise.resolve(null);
+  }
+  if (!httpSnapshotPromise) {
+    httpSnapshotPromise = fetch("/api/catalog.json", {
+      headers: { Accept: "application/json" },
+    })
+      .then((res) => (res.ok ? (res.json() as Promise<HttpSnapshot>) : null))
+      .catch(() => null);
+  }
+  return httpSnapshotPromise;
+}
+
 export type FeedStatus = "connecting" | "open" | "degraded" | "closed" | "error";
 
 const cache = new Map<string, ParsedModelEvent>();
@@ -159,6 +186,43 @@ export function useModelFeed(
 
     const relays = loadRelays();
     const pool = new RelayPool(relays, { timeoutMs: 15000 });
+    let hasSnapshot = hydrated.length > 0;
+
+    // Fast HTTPS edge bootstrap (verified locally via Schnorr signatures in parseAll)
+    if (!options.tagFilter) {
+      fetchDefaultHttpSnapshot(relays).then((snap) => {
+        if (cancelled || !snap || !Array.isArray(snap.models) || snap.models.length === 0) return;
+        if (rawRef.current.length === 0) {
+          const parsed = commit(snap.models);
+          if (parsed.length > 0) {
+            hasSnapshot = true;
+            setStatus("open");
+            setConnectedRelays((c) => Math.max(c, 1));
+          }
+        }
+      });
+    } else if (options.tagFilter.x?.length) {
+      const targetHashes = new Set(options.tagFilter.x.map((h) => h.toLowerCase()));
+      fetchDefaultHttpSnapshot(relays).then((snap) => {
+        if (cancelled || !snap || !Array.isArray(snap.models)) return;
+        if (rawRef.current.length === 0) {
+          const matched = snap.models.filter((ev) =>
+            ev.tags.some(
+              (t) =>
+                (t[0] === "x" && targetHashes.has(t[1]?.toLowerCase() ?? "")) ||
+                (t[0] === "i" &&
+                  t[1]?.toLowerCase().startsWith("btmh:1220") &&
+                  targetHashes.has(t[1].slice(9).toLowerCase())),
+            ),
+          );
+          if (matched.length > 0) {
+            commit(matched);
+            hasSnapshot = true;
+            setStatus("open");
+          }
+        }
+      });
+    }
 
     (async () => {
       let connectErr: string | null = null;
@@ -172,12 +236,14 @@ export function useModelFeed(
       const opened = pool.connectedRelays.length;
       setConnectedRelays(opened);
       if (opened === 0) {
-        if (hydrated.length > 0) {
+        if (hasSnapshot || rawRef.current.length > 0) {
           setStatus("degraded");
-          setError(
-            connectErr ??
-              `relay unreachable — showing cached snapshot (${hydrated.length} events)`,
-          );
+          if (rawRef.current.length === 0) {
+            setError(
+              connectErr ??
+                `relay unreachable — showing cached snapshot`,
+            );
+          }
         } else {
           setStatus("error");
           setError(
@@ -192,8 +258,10 @@ export function useModelFeed(
       const events = await pool.query({ ...baseFilter(), limit });
       pool.close();
       if (cancelled) return;
-      setHasMore(events.length >= limit);
-      commit(events);
+      if (events.length > 0 || rawRef.current.length === 0) {
+        setHasMore(events.length >= limit);
+        commit(events);
+      }
       setStatus(opened < relays.length ? "degraded" : "open");
     })();
 
@@ -274,6 +342,17 @@ export function useSwarmHealth(): UseSwarmHealthResult {
 
     const relays = loadRelays();
     const pool = new RelayPool(relays, { timeoutMs: 12000 });
+
+    // Fast HTTPS edge bootstrap for swarm health (signed kind-2005 events, verified locally)
+    let gotHttpHealth = false;
+    fetchDefaultHttpSnapshot(relays).then((snap) => {
+      if (cancelled || !snap || !Array.isArray(snap.health) || snap.health.length === 0) return;
+      gotHttpHealth = true;
+      cacheSet(HEALTH_CACHE_KEY, snap.health);
+      setEvents((cur) => (cur.length === 0 ? snap.health : cur));
+      setStatus("open");
+    });
+
     (async () => {
       let opened = 0;
       try {
@@ -284,7 +363,7 @@ export function useSwarmHealth(): UseSwarmHealthResult {
       opened = pool.connectedRelays.length;
       if (cancelled) return;
       if (opened === 0) {
-        if (cachedInit && Array.isArray(cachedInit.data) && cachedInit.data.length > 0) {
+        if (gotHttpHealth || (cachedInit && Array.isArray(cachedInit.data) && cachedInit.data.length > 0)) {
           setStatus("degraded");
         } else {
           setStatus("error");

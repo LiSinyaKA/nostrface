@@ -27,6 +27,7 @@
  * bin.
  */
 
+import http from "node:http";
 import { WebSocketServer, type WebSocket } from "ws";
 import { verifyEvent, type Event } from "nostr-tools";
 import { fileURLToPath } from "node:url";
@@ -34,7 +35,14 @@ import { mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync, exist
 import path from "node:path";
 
 import { nip19 } from "nostr-tools";
-import { DEFAULT_TRACKERS, parseModelEvent, type ParsedModelEvent } from "@nostrface/core/node";
+import {
+  DEFAULT_TRACKERS,
+  SWARM_HEALTH_KIND,
+  TRACKER_SCRAPE_SOURCE,
+  parseModelEvent,
+  parseSwarmHealthEvent,
+  type ParsedModelEvent,
+} from "@nostrface/core/node";
 
 import {
   healthEventsFromReports,
@@ -128,6 +136,149 @@ export interface RelayHandle {
   close(): Promise<void>;
 }
 
+/** Extract the `(pubkey, infohash)` key if `event` is a kind-2005 tracker-scrape report. */
+function trackerScrapeKey(event: Event): string | null {
+  if (event.kind !== SWARM_HEALTH_KIND) return null;
+  const isScrape = event.tags.some(
+    (t) => t[0] === "source" && t[1] === TRACKER_SCRAPE_SOURCE,
+  );
+  if (!isScrape) return null;
+  const x = event.tags.find((t) => t[0] === "x")?.[1]?.toLowerCase();
+  return x ? `${event.pubkey}:${x}` : null;
+}
+
+/** Deduplicate tracker-scrape kind-2005 events keeping only the newest per (pubkey, infohash). */
+function compactTrackerScrapes(events: Event[]): Event[] {
+  const newestScrape = new Map<string, Event>();
+  const others: Event[] = [];
+  for (const ev of events) {
+    const key = trackerScrapeKey(ev);
+    if (!key) {
+      others.push(ev);
+      continue;
+    }
+    const prev = newestScrape.get(key);
+    if (!prev || ev.created_at > prev.created_at) {
+      newestScrape.set(key, ev);
+    }
+  }
+  return [...others, ...newestScrape.values()].sort(
+    (a, b) => a.created_at - b.created_at,
+  );
+}
+
+/** Build read-only signed snapshot & parsed stats for HTTP /snapshot.json and /stats.json. */
+function buildHttpViews(stored: Event[]) {
+  const ordered = [...stored].sort((a, b) => b.created_at - a.created_at);
+  const modelsRaw: Event[] = [];
+  const seenModelHash = new Set<string>();
+  const parsedModels: ParsedModelEvent[] = [];
+
+  for (const ev of ordered) {
+    if (ev.kind !== 2003) continue;
+    const p = parseModelEvent(ev);
+    if (!p) continue;
+    const h = p.infoHashHex.toLowerCase();
+    if (seenModelHash.has(h)) continue;
+    seenModelHash.add(h);
+    modelsRaw.push(ev);
+    parsedModels.push(p);
+    if (modelsRaw.length >= 500) break;
+  }
+
+  const healthByPair = new Map<string, Event>();
+  const healthByHash = new Map<string, { seeders: number; leechers: number; completed?: number | null; scrapedAt: number }>();
+  for (const ev of ordered) {
+    const key = trackerScrapeKey(ev);
+    if (!key || healthByPair.has(key)) continue;
+    healthByPair.set(key, ev);
+    const parsed = parseSwarmHealthEvent(ev);
+    if (parsed) {
+      const h = parsed.infoHashHex.toLowerCase();
+      const prev = healthByHash.get(h);
+      if (!prev || ev.created_at > prev.scrapedAt) {
+        healthByHash.set(h, {
+          seeders: parsed.seeders,
+          leechers: parsed.leechers,
+          completed: parsed.completed,
+          scrapedAt: ev.created_at,
+        });
+      }
+    }
+  }
+  const healthRaw = Array.from(healthByPair.values());
+
+  let modelsCount = 0;
+  let datasetsCount = 0;
+  let totalBytes = 0;
+  let totalSeeders = 0;
+  let totalLeechers = 0;
+  let endangered = 0;
+  let verifiedCount = 0;
+
+  const enriched = parsedModels.map((m) => {
+    const h = m.infoHashHex.toLowerCase();
+    const live = healthByHash.get(h);
+    const selfSeeders = Number(m.event.tags.find((t) => t[0] === "seeders")?.[1]);
+    const selfLeechers = Number(m.event.tags.find((t) => t[0] === "leechers")?.[1]);
+    const seeders = live ? live.seeders : (Number.isFinite(selfSeeders) && selfSeeders >= 0 ? selfSeeders : 0);
+    const leechers = live ? live.leechers : (Number.isFinite(selfLeechers) && selfLeechers >= 0 ? selfLeechers : 0);
+    if (m.type === "dataset") datasetsCount += 1;
+    else modelsCount += 1;
+    totalBytes += m.totalSize;
+    totalSeeders += seeders;
+    totalLeechers += leechers;
+    if (seeders < 3) endangered += 1;
+    if (m.files.length > 0 && m.files.every((f) => Boolean(f.sha256))) verifiedCount += 1;
+    const rev = m.revision ? ` --revision ${m.revision}` : "";
+    return {
+      modelId: m.modelId,
+      title: m.title,
+      type: m.type,
+      infoHashHex: m.infoHashHex,
+      infoHashV2: m.infoHashV2 ?? null,
+      totalSize: m.totalSize,
+      formats: m.formats,
+      license: m.license ?? null,
+      architecture: m.architecture ?? null,
+      quantization: m.quantization ?? null,
+      params: m.params ?? null,
+      filesCount: m.files.length,
+      seeders,
+      leechers,
+      pullCmd: `nf pull ${m.modelId}${rev} --seed`,
+      url: `https://nostrface.co/model/${m.infoHashHex}`,
+      createdAt: m.event.created_at,
+    };
+  });
+
+  const sortedBySeeders = [...enriched].sort(
+    (a, b) => b.seeders - a.seeders || b.createdAt - a.createdAt,
+  );
+
+  const generatedAt = Math.floor(Date.now() / 1000);
+  return {
+    snapshot: {
+      generatedAt,
+      models: modelsRaw,
+      health: healthRaw,
+    },
+    stats: {
+      generatedAt,
+      totalArchives: enriched.length,
+      models: modelsCount,
+      datasets: datasetsCount,
+      totalBytes,
+      seeders: totalSeeders,
+      leechers: totalLeechers,
+      endangered,
+      verifiedCount,
+      topArchives: sortedBySeeders.slice(0, 30),
+      archives: enriched,
+    },
+  };
+}
+
 export async function startRelay(
   port = 0,
   host = "127.0.0.1",
@@ -139,9 +290,11 @@ export async function startRelay(
     try {
       const raw = JSON.parse(readFileSync(options.dataPath, "utf8"));
       if (Array.isArray(raw)) {
-        stored = raw.filter(
-          (e) =>
-            e && typeof e.id === "string" && typeof e.kind === "number" && verifyEvent(e),
+        stored = compactTrackerScrapes(
+          raw.filter(
+            (e) =>
+              e && typeof e.id === "string" && typeof e.kind === "number" && verifyEvent(e),
+          ),
         );
       }
     } catch {
@@ -163,7 +316,67 @@ export async function startRelay(
   };
   persist(); // re-persist the loaded set (normalizes the file)
 
-  const wss = new WebSocketServer({ port, host, maxPayload: MAX_PAYLOAD_BYTES });
+  let cachedViews: ReturnType<typeof buildHttpViews> | null = null;
+  const getViews = () => {
+    if (!cachedViews) cachedViews = buildHttpViews(stored);
+    return cachedViews;
+  };
+
+  const server = http.createServer((req, res) => {
+    const pathname = (req.url ?? "/").split("?")[0];
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Accept, Content-Type");
+
+    if (req.method === "OPTIONS") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/snapshot.json") {
+      const body = JSON.stringify(getViews().snapshot);
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=30",
+      });
+      res.end(body);
+      return;
+    }
+
+    if (req.method === "GET" && pathname === "/stats.json") {
+      const body = JSON.stringify(getViews().stats);
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=30",
+      });
+      res.end(body);
+      return;
+    }
+
+    if (
+      req.method === "GET" &&
+      (req.headers.accept ?? "").includes("application/nostr+json")
+    ) {
+      res.writeHead(200, { "Content-Type": "application/nostr+json; charset=utf-8" });
+      res.end(
+        JSON.stringify({
+          name: "NostrFace Relay",
+          description:
+            "Uncensorable open-weight AI model & dataset relay (NIP-35 kind 2003 + swarm telemetry)",
+          supported_nips: [1, 9, 11, 35, 56],
+          software: "https://github.com/nostrface/nostrface",
+          version: "0.2.0",
+        }),
+      );
+      return;
+    }
+
+    res.writeHead(426, { "Content-Type": "text/plain; charset=utf-8" });
+    res.end("Upgrade Required");
+  });
+
+  const wss = new WebSocketServer({ server, maxPayload: MAX_PAYLOAD_BYTES });
   // connection -> subId -> filters
   const subs = new Map<WebSocket, Map<string, Record<string, any>[]>>();
 
@@ -183,10 +396,20 @@ export async function startRelay(
     if (event.kind === DELETION_KIND) {
       stored = applyDeletion(stored, event);
     }
+    // Replace older tracker-scrape kind-2005 from the same (pubkey, infohash)
+    const scrapeKey = trackerScrapeKey(event);
+    if (scrapeKey) {
+      const idx = stored.findIndex((e) => trackerScrapeKey(e) === scrapeKey);
+      if (idx !== -1) {
+        if (stored[idx].created_at >= event.created_at) return true;
+        stored.splice(idx, 1);
+      }
+    }
     // deletion events are kept too so other relays can learn about them
     // (NIP-09), bounded like everything else
     stored.push(event);
     if (stored.length > MAX_STORED) stored.splice(0, stored.length - MAX_STORED);
+    cachedViews = null;
     persist();
     sendToSubscribers(event);
     return true;
@@ -289,11 +512,12 @@ export async function startRelay(
   });
 
   await new Promise<void>((resolve, reject) => {
-    wss.once("listening", resolve);
-    wss.once("error", reject);
+    server.once("listening", resolve);
+    server.once("error", reject);
+    server.listen(port, host);
   });
 
-  const actualPort = (wss.address() as any).port as number;
+  const actualPort = (server.address() as any).port as number;
   return {
     port: actualPort,
     url: `ws://${host}:${actualPort}`,
@@ -309,7 +533,9 @@ export async function startRelay(
             /* ignore */
           }
         }
-        wss.close(() => resolve());
+        wss.close(() => {
+          server.close(() => resolve());
+        });
       }),
   };
 }
