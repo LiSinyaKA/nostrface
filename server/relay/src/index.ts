@@ -61,6 +61,7 @@ function matchesFilter(event: Event, filter: Record<string, any>): boolean {
   if (filter.ids && !filter.ids.includes(event.id)) return false;
   if (filter.kinds && !filter.kinds.includes(event.kind)) return false;
   if (filter.author && event.pubkey !== filter.author) return false;
+  if (Array.isArray(filter.authors) && filter.authors.length > 0 && !filter.authors.includes(event.pubkey)) return false;
   if (filter.since && event.created_at < filter.since) return false;
   if (filter.until && event.created_at > filter.until) return false;
   for (const [key, values] of Object.entries(filter)) {

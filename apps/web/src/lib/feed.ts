@@ -598,18 +598,51 @@ export function useSeedingStatus(infoHashHex: string): UseSeedingStatusResult {
 }
 
 // ---------------------------------------------------------------------------
-// Publisher lightning address (kind 0 profile → lud16)
+// Publisher profile & NIP-05 verification (kind 0 profile)
 // ---------------------------------------------------------------------------
 
 export interface PublisherLightning {
   lud16: string | null;
   name: string | null;
   displayName: string | null;
+  nip05: string | null;
+  /** Pretty display form (e.g. "nostrface.co" for "_@nostrface.co") when verified. */
+  nip05Display: string | null;
+  nip05Verified: boolean;
+  picture: string | null;
+}
+
+const profileCache = new Map<string, PublisherLightning | null>();
+
+async function verifyNip05(nip05: string, pubkey: string): Promise<boolean> {
+  if (typeof window !== "undefined" && window.location.hostname.endsWith(".onion")) {
+    return false;
+  }
+  const parts = nip05.trim().toLowerCase().split("@");
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return false;
+  const [name, domain] = parts;
+  if (!/^[a-z0-9._-]+$/i.test(name) || !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(domain)) {
+    return false;
+  }
+  try {
+    const res = await fetch(
+      `https://${domain}/.well-known/nostr.json?name=${encodeURIComponent(name)}`,
+      { headers: { Accept: "application/json" } },
+    );
+    if (!res.ok) return false;
+    const data = (await res.json()) as { names?: Record<string, string> };
+    return data?.names?.[name]?.toLowerCase() === pubkey.toLowerCase();
+  } catch {
+    return false;
+  }
 }
 
 export async function fetchPublisherLightning(
   pubkey: string,
 ): Promise<PublisherLightning | null> {
+  const key = pubkey.toLowerCase();
+  if (profileCache.has(key)) return profileCache.get(key) ?? null;
+
   const relays = loadRelays();
   const pool = new RelayPool(relays, { timeoutMs: 4000 });
   try {
@@ -623,16 +656,34 @@ export async function fetchPublisherLightning(
   }
   const events = await pool.query({ kinds: [0], authors: [pubkey] });
   pool.close();
-  const latest = events.sort((a, b) => b.created_at - a.created_at)[0];
-  if (!latest) return null;
+  const latest = events
+    .filter((e) => e.pubkey.toLowerCase() === key)
+    .sort((a, b) => b.created_at - a.created_at)[0];
+  if (!latest) {
+    profileCache.set(key, null);
+    return null;
+  }
   try {
     const profile = JSON.parse(latest.content);
-    return {
+    const nip05 = typeof profile.nip05 === "string" ? profile.nip05.trim() : null;
+    const nip05Verified = nip05 ? await verifyNip05(nip05, pubkey) : false;
+    const nip05Display = nip05
+      ? nip05.startsWith("_@")
+        ? nip05.slice(2)
+        : nip05
+      : null;
+    const result: PublisherLightning = {
       lud16: typeof profile.lud16 === "string" ? profile.lud16 : null,
       name: typeof profile.name === "string" ? profile.name : null,
       displayName:
         typeof profile.display_name === "string" ? profile.display_name : null,
+      nip05,
+      nip05Display,
+      nip05Verified,
+      picture: typeof profile.picture === "string" ? profile.picture : null,
     };
+    profileCache.set(key, result);
+    return result;
   } catch {
     return null;
   }

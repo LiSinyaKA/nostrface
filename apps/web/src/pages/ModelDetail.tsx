@@ -290,6 +290,25 @@ export default function ModelDetail() {
 
           <div className="flex items-center gap-2.5 flex-wrap font-mono text-xs">
             <span className="text-ink-faint">Publisher:</span>
+            {(lightning?.displayName || lightning?.name) && (
+              <span className="inline-flex items-center gap-1.5 font-sans text-xs font-semibold text-ink">
+                {lightning.picture &&
+                  /^https:\/\/nostrface\.co\//.test(lightning.picture) && (
+                    <img
+                      src={lightning.picture}
+                      alt=""
+                      className="w-4 h-4 rounded-[3px] border border-edge"
+                    />
+                  )}
+                <span>{lightning.displayName || lightning.name}</span>
+              </span>
+            )}
+            {lightning?.nip05Verified && lightning.nip05Display && (
+              <Badge tone="verified" className="normal-case tracking-normal">
+                <Check className="w-3 h-3" aria-hidden="true" />
+                {lightning.nip05Display}
+              </Badge>
+            )}
             <button
               type="button"
               onClick={() => copy("pub", publisherNpub)}
