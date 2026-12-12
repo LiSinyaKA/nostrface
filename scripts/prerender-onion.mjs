@@ -76,7 +76,7 @@ function injectIntoTemplate(tpl, { title, desc, innerHtml }) {
   if (!reRoot.test(html)) {
     throw new Error("Could not locate <div id=\"root\">...</div> before </body> in SPA template");
   }
-  return html.replace(reRoot, `<div id="root">${innerHtml}</div>$1`);
+  return html.replace(reRoot, `<div id="root"><noscript>${innerHtml}</noscript></div>$1`);
 }
 
 async function writePage(relPath, html) {

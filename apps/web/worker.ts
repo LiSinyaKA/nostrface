@@ -356,7 +356,7 @@ export default {
       })
       .on("div#root", {
         element(el) {
-          el.setInnerContent(fallbackHtml, { html: true });
+          el.setInnerContent(`<noscript>${fallbackHtml}</noscript>`, { html: true });
         },
       });
 
