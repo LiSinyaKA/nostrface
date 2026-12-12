@@ -79,6 +79,15 @@ export default function App() {
               GitHub
             </a>
             <a
+              href="https://app.ros.rip/nostr/p/npub14w4hlvvr3fa2v88dkyuczpm9r2azrxmeckp4avx8pdv2vak5vapq8fyd3c?chrome=0"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-primary transition-colors"
+              title="NostrFace Indexer on Nostr"
+            >
+              Nostr
+            </a>
+            <a
               href="https://x.com/xbtoshi"
               target="_blank"
               rel="noopener noreferrer"
