@@ -534,6 +534,25 @@ export default function Swarm() {
             <CopyCommand command={pledgeCmd} compact />
           </Panel>
 
+          {/* Zero-disk Hugging Face cache seeding */}
+          <Panel className="p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <HardDrive className="w-4 h-4 text-primary" aria-hidden="true" />
+                <h2 className="font-display text-sm font-bold text-ink">Seed HF cache</h2>
+              </div>
+              <Badge tone="verified">0 extra disk</Badge>
+            </div>
+            <p className="font-mono text-[11px] text-ink-dim leading-relaxed">
+              Already have models in <code className="text-ink">~/.cache/huggingface/hub</code>? Follow snapshot symlinks, verify SHA-256 digests, and seed matching swarms in one command — or pass{" "}
+              <code className="text-ink">--publish</code> to index unindexed snapshots.
+            </p>
+            <div className="space-y-1.5">
+              <CopyCommand command="nf seed-hf-cache" compact />
+              <CopyCommand command="nf seed-hf-cache --publish --nsec $NF_NSEC" compact />
+            </div>
+          </Panel>
+
           {/* Real format distribution (replaces static mock chart with live data) */}
           <Panel className="p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between">

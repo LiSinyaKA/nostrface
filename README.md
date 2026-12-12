@@ -153,6 +153,11 @@ nf download openweights/demo-model --dir ./models --no-p2p              # web se
 # matches the event's infohash, then announces)
 nf seed ./models --id openweights/demo-model [--torrent demo-model.torrent] [--seed-time 24h]
 
+# turn your local ~/.cache/huggingface/hub into live BitTorrent seeds (zero extra disk)
+nf seed-hf-cache --dry-run                                 # preview local HF snapshots vs relays
+nf seed-hf-cache                                           # verify & seed already-indexed snapshots
+nf seed-hf-cache --publish --nsec $NF_NSEC                 # index unindexed snapshots + seed all
+
 # swarm health: BEP-15 UDP / BEP-48 HTTP tracker scrape (max across trackers)
 nf scrape openweights/demo-model
 nf scrape --all --publish --nsec <scraper nsec>   # sign kind-2005 tracker-scrape events

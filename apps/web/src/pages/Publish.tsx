@@ -34,9 +34,11 @@ import {
 } from "@nostrface/core";
 import type { Event } from "nostr-tools";
 import { loadRelays } from "../lib/store";
+import { Link } from "react-router-dom";
 import {
   Badge,
   Button,
+  CopyCommand,
   MonoInput,
   Panel,
   Segmented,
@@ -354,6 +356,24 @@ export default function Publish() {
             : "Local WebCrypto hashing — bytes never leave your browser"}
         </div>
       </div>
+
+      {/* CLI shortcut for local Hugging Face caches */}
+      <Panel className="p-3.5 sm:px-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-panel-subtle">
+        <div className="space-y-0.5 min-w-0">
+          <div className="font-mono text-[10px] font-semibold uppercase tracking-widest text-primary">
+            CLI SHORTCUT // ZERO-COPY HUGGING FACE CACHE
+          </div>
+          <p className="font-mono text-xs text-ink-dim">
+            Publishing large weights already in <code className="text-ink">~/.cache/huggingface/hub</code>? Index &amp; seed them straight from disk with exact commit revisions:{" "}
+            <Link to="/cli" className="text-primary hover:underline">
+              CLI docs →
+            </Link>
+          </p>
+        </div>
+        <div className="shrink-0 lg:w-[430px]">
+          <CopyCommand command="nf seed-hf-cache --publish --nsec $NF_NSEC" compact />
+        </div>
+      </Panel>
 
       {/* 4-Step Progress Bar */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">

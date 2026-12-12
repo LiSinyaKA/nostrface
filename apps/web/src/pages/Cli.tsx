@@ -237,6 +237,10 @@ export default function Cli() {
                 </p>
                 <div className="space-y-2">
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                    Auto-index &amp; seed your entire Hugging Face cache
+                  </div>
+                  <CopyCommand command="nf seed-hf-cache --publish --nsec $NF_NSEC" />
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
                     Publish with Hugging Face revision pin + auto flat WebSeed
                   </div>
                   <CopyCommand command="nf publish ./model-dir --id org/model --from-hf org/model --nsec $NF_NSEC" />
