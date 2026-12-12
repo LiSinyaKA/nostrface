@@ -8,9 +8,20 @@ const RELAYS_KEY = "openweights:relays";
 const FOLLOWS_KEY = "openweights:follows";
 const MUTES_KEY = "openweights:mutes";
 
-export const DEFAULT_RELAYS = import.meta.env.DEV
-  ? ["ws://127.0.0.1:7777"]
-  : ["wss://relay.nostrface.co"];
+export const ONION_HOSTNAME =
+  "pwxvz4nnlzm42wvm6lc6onqwgm3gvevlyt6v4zwqbikx7qyctmtln7id.onion";
+export const ONION_URL = `http://${ONION_HOSTNAME}`;
+export const ONION_RELAY_URL = `ws://${ONION_HOSTNAME}/relay`;
+
+function isOnionOrigin(): boolean {
+  return typeof window !== "undefined" && window.location.hostname.endsWith(".onion");
+}
+
+export const DEFAULT_RELAYS: string[] = isOnionOrigin()
+  ? [`ws://${window.location.host}/relay`]
+  : import.meta.env.DEV
+    ? ["ws://127.0.0.1:7777"]
+    : ["wss://relay.nostrface.co"];
 
 /** Default Web-of-Trust follow list: NostrFace's primary swarm scraper/importer
  *  pubkey so fresh visitors see Trusted swarm health on first load (users can

@@ -4,6 +4,7 @@
 import { Link } from "react-router-dom";
 import { ExternalLink, EyeOff, HardDrive, Radio, ShieldCheck } from "lucide-react";
 import { Panel } from "../components/ui";
+import { ONION_URL } from "../lib/store";
 
 export default function Privacy() {
   return (
@@ -65,7 +66,11 @@ export default function Privacy() {
             <Link to="/cli" className="text-primary hover:underline">
               CLI &amp; Node guide
             </Link>
-            .
+            . Official Tor v3 mirror:{" "}
+            <a href={ONION_URL} className="font-mono text-xs text-primary hover:underline break-all">
+              {ONION_URL}
+            </a>{" "}
+            (connects exclusively to its co-hosted <code className="font-mono text-xs text-ink">.onion/relay</code> with zero clearnet requests).
           </p>
         </section>
 

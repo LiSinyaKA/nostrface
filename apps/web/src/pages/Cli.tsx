@@ -16,6 +16,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { Badge, Chip, CopyCommand, Panel, Tabs } from "../components/ui";
+import { ONION_RELAY_URL, ONION_URL } from "../lib/store";
 
 type CliTab = "install" | "pull" | "publish" | "relay" | "agents";
 
@@ -279,9 +280,18 @@ export default function Cli() {
                 </p>
                 <CopyCommand command="nf-relay --host=127.0.0.1 --port=7777 --data=/var/lib/nostrface/events.json --scrape-interval=15m" />
                 <div className="rounded border border-edge bg-panel-subtle p-3 font-mono text-[11px] text-ink-dim space-y-1">
-                  <div className="text-ink font-semibold">NostrFace primary relay &amp; scraper</div>
+                  <div className="text-ink font-semibold">NostrFace primary relay &amp; Tor .onion</div>
                   <div>
-                    Relay: <code className="text-primary">wss://relay.nostrface.co</code>
+                    Clearnet relay: <code className="text-primary">wss://relay.nostrface.co</code>
+                  </div>
+                  <div className="break-all">
+                    Tor .onion web:{" "}
+                    <a href={ONION_URL} className="text-primary hover:underline">
+                      {ONION_URL}
+                    </a>
+                  </div>
+                  <div className="break-all">
+                    Tor .onion relay: <code className="text-primary">{ONION_RELAY_URL}</code>
                   </div>
                   <div className="break-all">
                     Scraper npub:{" "}
@@ -309,12 +319,20 @@ export default function Cli() {
                       <code className="text-ink-dim">proxy_read_timeout 3600s</code>.
                     </div>
                   </li>
+                  <li className="rounded border border-edge bg-panel-subtle p-3 space-y-2">
+                    <div className="text-ink font-semibold">Query over Tor with torsocks</div>
+                    <div className="text-[11px] text-ink-faint">
+                      Route CLI relay queries through Tor against the official hidden-service relay (no clearnet DNS):
+                    </div>
+                    <CopyCommand
+                      command={`torsocks nf search "qwen" --relay ${ONION_RELAY_URL}`}
+                      compact
+                    />
+                  </li>
                   <li className="rounded border border-edge bg-panel-subtle p-3">
-                    <div className="text-ink font-semibold">Expose over Tor v3 (.onion)</div>
+                    <div className="text-ink font-semibold">Host your own Tor v3 (.onion) mirror</div>
                     <div className="text-[11px] text-ink-faint mt-1">
-                      Map <code className="text-ink-dim">HiddenServicePort 80 127.0.0.1:7777</code> in{" "}
-                      <code className="text-ink-dim">torrc</code> and add{" "}
-                      <code className="text-ink-dim">ws://your-address.onion</code> in Settings → Relays.
+                      Map <code className="text-ink-dim">HiddenServicePort 80 127.0.0.1:8088</code> (static web + <code className="text-ink-dim">/relay</code> WS) and <code className="text-ink-dim">HiddenServicePort 7777 127.0.0.1:7777</code> in <code className="text-ink-dim">torrc</code>.
                     </div>
                   </li>
                 </ul>

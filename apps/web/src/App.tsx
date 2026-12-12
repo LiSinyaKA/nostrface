@@ -13,6 +13,7 @@ import Cli from "./pages/Cli";
 import Privacy from "./pages/Privacy";
 import Terms from "./pages/Terms";
 import Donate from "./pages/Donate";
+import { ONION_URL } from "./lib/store";
 
 export default function App() {
   return (
@@ -61,6 +62,14 @@ export default function App() {
             <Link to="/terms" className="hover:text-primary transition-colors">
               Terms
             </Link>
+            <a
+              href={ONION_URL}
+              rel="noopener noreferrer"
+              className="hover:text-primary transition-colors"
+              title="Open NostrFace Tor v3 .onion mirror (requires Tor Browser)"
+            >
+              Tor .onion
+            </a>
             <a
               href="https://github.com/nostrface/nostrface"
               target="_blank"
