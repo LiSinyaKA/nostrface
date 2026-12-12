@@ -10,7 +10,13 @@
     "run_worker_first": [
       "/",
       "/discover",
+      "/search",
       "/swarm",
+      "/cli",
+      "/donate",
+      "/donation",
+      "/privacy",
+      "/terms",
       "/model/*",
       "/llms.txt",
       "/robots.txt",

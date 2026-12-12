@@ -14,6 +14,17 @@ interface AssetsBinding {
   fetch(request: Request): Promise<Response>;
 }
 
+import {
+  renderCliSsr,
+  renderDiscoverSsr,
+  renderDonateSsr,
+  renderHomeSsr,
+  renderModelSsr,
+  renderPrivacySsr,
+  renderSwarmSsr,
+  renderTermsSsr,
+} from "./ssr-html.mjs";
+
 interface Env {
   ASSETS: AssetsBinding;
 }
@@ -53,10 +64,9 @@ interface RelayStats {
 }
 
 const RELAY_ORIGIN = "https://relay.nostrface.co";
-const ONION_URL =
-  "http://pwxvz4nnlzm42wvm6lc6onqwgm3gvevlyt6v4zwqbikx7qyctmtln7id.onion/";
-const ONION_RELAY =
-  "ws://pwxvz4nnlzm42wvm6lc6onqwgm3gvevlyt6v4zwqbikx7qyctmtln7id.onion/relay";
+const ONION_HOST = "pwxvz4nnlzm42wvm6lc6onqwgm3gvevlyt6v4zwqbikx7qyctmtln7id.onion";
+const ONION_URL = `http://${ONION_HOST}/`;
+const ONION_RELAY = `ws://${ONION_HOST}/relay`;
 
 function humanSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
@@ -68,14 +78,6 @@ function humanSize(bytes: number): string {
     u++;
   }
   return `${v >= 100 || u === 0 ? Math.round(v) : v.toFixed(1)} ${units[u]}`;
-}
-
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }
 
 async function fetchRelayJson<T>(
@@ -173,38 +175,6 @@ function buildSitemapXml(stats: RelayStats | null): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
 }
 
-function renderCatalogFallbackHtml(stats: RelayStats, heading: string): string {
-  const featured = stats.topArchives.slice(0, 12);
-  const rows = featured
-    .map(
-      (a) =>
-        `<li><a href="/model/${encodeURIComponent(a.infoHashHex)}"><strong>${escapeHtml(a.title)}</strong></a> (${escapeHtml(a.modelId)}) — ${escapeHtml(a.type)}, ${escapeHtml(humanSize(a.totalSize))}, ${a.seeders} seeders · <code>${escapeHtml(a.pullCmd)}</code></li>`,
-    )
-    .join("");
-
-  return `<main style="max-width:960px;margin:0 auto;padding:32px 20px;font-family:monospace">
-<h1>${escapeHtml(heading)}</h1>
-<p>Uncensorable open-weight AI model and dataset archive indexed on decentralized Nostr relays (kind:2003) and distributed over BEP-52 hybrid BitTorrent v1+v2 swarms and HTTP WebSeeds.</p>
-<p><strong>Live Network Stats:</strong> ${stats.totalArchives} archives (${stats.models} models, ${stats.datasets} datasets) · ${escapeHtml(humanSize(stats.totalBytes))} indexed · ${stats.seeders} seeders / ${stats.leechers} leechers · ${stats.endangered} endangered (&lt;3 seeders) · Default relay: <code>wss://relay.nostrface.co</code></p>
-<p>Install CLI: <code>curl -fsSL https://nostrface.co/install.sh | sh</code> · API: <a href="/api/stats.json">/api/stats.json</a> · <a href="/llms.txt">/llms.txt</a></p>
-<h2>Featured Archives</h2>
-<ul>${rows}</ul>
-<nav><a href="/discover">Discover Catalog</a> · <a href="/swarm">Swarm Telemetry</a> · <a href="/cli">CLI &amp; Node</a> · <a href="/donate">Donate</a> · <a href="/privacy">Privacy</a> · <a href="/terms">Terms</a> · <a href="https://github.com/nostrface/nostrface">GitHub</a></nav>
-</main>`;
-}
-
-function renderModelFallbackHtml(a: ArchiveSummary): string {
-  const fmt = a.formats.length > 0 ? a.formats.join(", ") : a.type;
-  return `<main style="max-width:960px;margin:0 auto;padding:32px 20px;font-family:monospace">
-<p><a href="/discover">← Discover Archives</a></p>
-<h1>${escapeHtml(a.title)}</h1>
-<p>Model ID: <code>${escapeHtml(a.modelId)}</code> · Type: ${escapeHtml(a.type)} · Formats: ${escapeHtml(fmt)} · Size: ${escapeHtml(humanSize(a.totalSize))}${a.license ? ` · License: ${escapeHtml(a.license)}` : ""}</p>
-<p>Swarm Health: ${a.seeders} seeders / ${a.leechers} leechers · Files: ${a.filesCount}</p>
-<p>CLI Pull: <code>${escapeHtml(a.pullCmd)}</code></p>
-<p>BitTorrent v1 Infohash: <code>btih:${escapeHtml(a.infoHashHex)}</code>${a.infoHashV2 ? ` · v2: <code>btmh:1220${escapeHtml(a.infoHashV2)}</code>` : ""}</p>
-</main>`;
-}
-
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
@@ -298,41 +268,60 @@ export default {
     }
 
     const stats = await fetchRelayJson<RelayStats>("/stats.json", 60);
-    if (!stats) {
-      return new Response(assetRes.body, {
-        status: assetRes.status,
-        statusText: assetRes.statusText,
-        headers,
-      });
+    const ssrOpts = {
+      isOnion: false,
+      onionHost: ONION_HOST,
+      relayUrl: "wss://relay.nostrface.co",
+    };
+
+    const modelMatch = pathname.match(/^\/model\/([0-9a-f]{40,64})\/?$/i);
+    const matchedModel =
+      modelMatch && stats
+        ? stats.archives.find(
+            (a) =>
+              a.infoHashHex.toLowerCase() === modelMatch[1].toLowerCase() ||
+              a.infoHashV2?.toLowerCase() === modelMatch[1].toLowerCase(),
+          )
+        : undefined;
+
+    const cleanPath = pathname.replace(/\/+$/, "") || "/";
+    const query = url.searchParams.get("q") ?? "";
+
+    let pageTitle = stats
+      ? `NostrFace — ${stats.totalArchives} Uncensorable Open-Weight AI Archives (${humanSize(stats.totalBytes)})`
+      : "NostrFace — Uncensorable Open-Weight AI Archive";
+    let pageDesc = stats
+      ? `${stats.models} open models & ${stats.datasets} datasets (${humanSize(stats.totalBytes)}, ${stats.seeders} live seeders) indexed on Nostr relays — SHA-256 verified, zero central server, no takedowns.`
+      : "Uncensorable open-weight AI model & dataset archive on Nostr (kind:2003) + BitTorrent v1+v2.";
+    let fallbackHtml: string;
+
+    if (matchedModel) {
+      pageTitle = `${matchedModel.title} (${humanSize(matchedModel.totalSize)}) — NostrFace`;
+      pageDesc = `Download ${matchedModel.modelId} (${humanSize(matchedModel.totalSize)}, ${matchedModel.seeders} seeders) via BitTorrent v1+v2 & HTTP WebSeeds: ${matchedModel.pullCmd}`;
+      fallbackHtml = renderModelSsr(matchedModel, ssrOpts);
+    } else if (cleanPath === "/discover" || cleanPath === "/search") {
+      if (stats) {
+        pageTitle = `Discover ${stats.totalArchives} Open-Weight AI Archives (${humanSize(stats.totalBytes)}) — NostrFace`;
+      }
+      fallbackHtml = renderDiscoverSsr(stats, ssrOpts, query);
+    } else if (cleanPath === "/swarm") {
+      pageTitle = "Swarm Health & Seeding — NostrFace";
+      fallbackHtml = renderSwarmSsr(stats, ssrOpts);
+    } else if (cleanPath === "/cli") {
+      pageTitle = "nf CLI & Self-Hosted Relay — NostrFace";
+      fallbackHtml = renderCliSsr(ssrOpts);
+    } else if (cleanPath === "/donate" || cleanPath === "/donation") {
+      pageTitle = "Donate — NostrFace";
+      fallbackHtml = renderDonateSsr(ssrOpts);
+    } else if (cleanPath === "/privacy") {
+      pageTitle = "Privacy Policy — NostrFace";
+      fallbackHtml = renderPrivacySsr(ssrOpts);
+    } else if (cleanPath === "/terms") {
+      pageTitle = "Terms of Use — NostrFace";
+      fallbackHtml = renderTermsSsr(ssrOpts);
+    } else {
+      fallbackHtml = renderHomeSsr(stats, ssrOpts);
     }
-
-    const modelMatch = pathname.match(/^\/model\/([0-9a-f]{40,64})$/i);
-    const matchedModel = modelMatch
-      ? stats.archives.find(
-          (a) =>
-            a.infoHashHex.toLowerCase() === modelMatch[1].toLowerCase() ||
-            a.infoHashV2?.toLowerCase() === modelMatch[1].toLowerCase(),
-        )
-      : undefined;
-
-    const pageTitle = matchedModel
-      ? `${matchedModel.title} (${humanSize(matchedModel.totalSize)}) — NostrFace`
-      : pathname === "/discover"
-        ? `Discover ${stats.totalArchives} Open-Weight AI Archives (${humanSize(stats.totalBytes)}) — NostrFace`
-        : `NostrFace — ${stats.totalArchives} Uncensorable Open-Weight AI Archives (${humanSize(stats.totalBytes)})`;
-
-    const pageDesc = matchedModel
-      ? `Download ${matchedModel.modelId} (${humanSize(matchedModel.totalSize)}, ${matchedModel.seeders} seeders) via BitTorrent v1+v2 & HTTP WebSeeds: ${matchedModel.pullCmd}`
-      : `${stats.models} open models & ${stats.datasets} datasets (${humanSize(stats.totalBytes)}, ${stats.seeders} live seeders) indexed on Nostr relays — SHA-256 verified, zero central server, no takedowns.`;
-
-    const fallbackHtml = matchedModel
-      ? renderModelFallbackHtml(matchedModel)
-      : renderCatalogFallbackHtml(
-          stats,
-          pathname === "/discover"
-            ? "Discover Archives — NostrFace"
-            : "Uncensorable AI weights, verified by math.",
-        );
 
     const rewriter = new HTMLRewriter()
       .on("title", {
