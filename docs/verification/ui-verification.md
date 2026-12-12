@@ -24,7 +24,7 @@ Discover feed can show reported swarm stats.
 Servers started (background):
 - relay: `node server/relay/dist/index.js --port=7777 --data=/tmp/ow-verify/relay.json`
   → `ow-relay listening on ws://0.0.0.0:7777 (persisting to /tmp/ow-verify/relay.json)`
-- web seed: `node ow-static-server.mjs /tmp/ow-fixture 8099` (Range-capable)
+- web seed: `node scripts/ow-static-server.mjs /tmp/ow-fixture 8099` (Range-capable)
   → `ow-static listening on http://127.0.0.1:8099 root=/tmp/ow-fixture`
 
 Published 2 model events (different nsecs) + 1 comment + 1 seeding-status + 1 report:
@@ -93,7 +93,7 @@ data-URI favicon (commit `99199d0`). The remaining line is a verbose browser DOM
 pnpm install --frozen-lockfile && pnpm -r build
 pnpm --filter @openweights/core test && pnpm --filter @openweights/cli test && pnpm --filter @openweights/e2e test
 node server/relay/dist/index.js --port=7777 --data=/tmp/ow-verify/relay.json &
-node ow-static-server.mjs /tmp/ow-fixture 8099 &
+node scripts/ow-static-server.mjs /tmp/ow-fixture 8099 &
 node apps/cli/dist/cli.js publish /tmp/ow-fixture/demo-llama-8b --id demo-llama/demo-llama-8b \
   --title 'Demo Llama 8B' --license apache-2.0 --arch llama --quant Q4_K_M --params 8B \
   --nsec <64-hex> --relays ws://127.0.0.1:7777 --webseed http://127.0.0.1:8099/ --seeders 12 --leechers 3

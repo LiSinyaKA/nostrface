@@ -29,6 +29,8 @@ import { mkdirSync, readFileSync, renameSync, writeFileSync, existsSync } from "
 import path from "node:path";
 
 const MAX_STORED = 10_000;
+/** Reject oversized frames (ws default is ~100 MB). */
+const MAX_PAYLOAD_BYTES = 1024 * 1024;
 const DELETION_KIND = 5;
 
 function matchesFilter(event: Event, filter: Record<string, any>): boolean {
@@ -94,7 +96,8 @@ export async function startRelay(
       const raw = JSON.parse(readFileSync(options.dataPath, "utf8"));
       if (Array.isArray(raw)) {
         stored = raw.filter(
-          (e) => e && typeof e.id === "string" && typeof e.kind === "number",
+          (e) =>
+            e && typeof e.id === "string" && typeof e.kind === "number" && verifyEvent(e),
         );
       }
     } catch {
@@ -116,7 +119,7 @@ export async function startRelay(
   };
   persist(); // re-persist the loaded set (normalizes the file)
 
-  const wss = new WebSocketServer({ port, host });
+  const wss = new WebSocketServer({ port, host, maxPayload: MAX_PAYLOAD_BYTES });
   // connection -> subId -> filters
   const subs = new Map<WebSocket, Map<string, Record<string, any>[]>>();
 

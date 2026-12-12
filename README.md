@@ -134,7 +134,7 @@ tamper detection, missing-file detection) is committed at
 
 ```bash
 nohup node server/relay/dist/index.js --port=7777 > /tmp/ow-relay.log 2>&1 &
-nohup node ow-static-server.mjs /tmp/ow-fixture 8099 > /tmp/ow-http.log 2>&1 &
+nohup node scripts/ow-static-server.mjs /tmp/ow-fixture 8099 > /tmp/ow-http.log 2>&1 &
 
 node apps/cli/dist/cli.js publish /tmp/ow-fixture \
   --id openweights/demo-model --title 'OpenWeights Demo' \
