@@ -118,11 +118,18 @@ export async function walkFiles(root: string): Promise<DirEntry[]> {
         await walk(childAbs, childRel);
         continue;
       }
-      if (!ent.isFile()) continue;
+      if (!ent.isFile() && !ent.isSymbolicLink()) continue;
       if (childRel === rootName + ".torrent") continue;
       if (childRel.endsWith(".torrent.part")) continue;
       if (childRel.endsWith(".part")) continue;
-      const st = await stat(childAbs);
+      let st;
+      try {
+        st = await stat(childAbs);
+      } catch {
+        // broken symlink: skip
+        continue;
+      }
+      if (!st.isFile()) continue;
       out.push({ rel: childRel, size: st.size });
     }
   }

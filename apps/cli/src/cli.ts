@@ -45,6 +45,7 @@ import { resolveTrackers, type ModelType } from "@nostrface/core/node";
 import { runComment, runReport, runSeedStatus } from "./social.js";
 import { runTorznabServer } from "./torznab.js";
 import { runSeed } from "./seed.js";
+import { runSeedHfCache } from "./seed-hf-cache.js";
 import { runScrape } from "./scrape.js";
 import { runImport, type ImportSource } from "./import.js";
 import type { SeedPolicy } from "./download.js";
@@ -60,6 +61,7 @@ const USAGE = [
   "  nf pull|download <org/name> --dir ./models [--revision sha] [--author npub]... [--relay ws://a | --relays a,b]",
   "       [--no-p2p] [--no-dht] [--tracker url]... [--peer-timeout 15s] [--seed [--seed-ratio N] [--seed-time 1h]]",
   "  nf seed <dir> --id <org/name> [--torrent f.torrent] [--name N] [--piece-length N] [--seed-ratio N] [--seed-time 1h]",
+  "  nf seed-hf-cache [cacheDir] [--publish --nsec nsec1...] [--dry-run] [--filter substr] [--type model|dataset] [--limit N] [--seed-ratio N] [--seed-time 1h]",
   "  nf publish <dir> --id org/name [--type model|dataset] [meta flags] [--tracker url]... [--no-default-trackers] [--relays ws://...] [--nsec nsec1...]",
   "  nf search <query> [--relay ws://a | --relays a,b]",
   "  nf info <org/model> [--relay ws://a | --relays a,b]",
@@ -302,6 +304,41 @@ export async function main(argv: string[]): Promise<number> {
           pieceLength,
           trackers: flagAll(args, "tracker"),
           policy: seedPolicy(args, true)!,
+          engineOptions: engineOptions(args),
+          log: (s) => process.stderr.write(s),
+        },
+        (s) => process.stdout.write(s),
+      );
+    }
+    case "seed-hf-cache": {
+      const cacheDir = args.positional[0] ?? flag(args, "cache-dir");
+      const publish = hasFlag(args, "publish");
+      const dryRun = hasFlag(args, "dry-run");
+      const nsec = flag(args, "nsec") ?? envNsec();
+      const typeFlag = flag(args, "type") ?? (hasFlag(args, "dataset") ? "dataset" : undefined);
+      if (typeFlag !== undefined && typeFlag !== "model" && typeFlag !== "dataset") {
+        throw new Error("seed-hf-cache: --type must be model or dataset");
+      }
+      const limitStr = flag(args, "limit");
+      const limit = limitStr !== undefined ? Number(limitStr) : undefined;
+      if (limit !== undefined && (!Number.isInteger(limit) || limit <= 0)) {
+        throw new Error("seed-hf-cache: --limit must be a positive integer");
+      }
+      const relays = relayList(args);
+      return await runSeedHfCache(
+        {
+          cacheDir,
+          relays: relays.length > 0 ? relays : envRelays(),
+          publish,
+          nsec,
+          dryRun,
+          filter: flag(args, "filter"),
+          type: typeFlag,
+          limit,
+          authors: trustedAuthors(args),
+          trackers: flagAll(args, "tracker"),
+          noDefaultTrackers: hasFlag(args, "no-default-trackers"),
+          policy: seedPolicy(args, true),
           engineOptions: engineOptions(args),
           log: (s) => process.stderr.write(s),
         },

@@ -227,11 +227,13 @@ describe("relay --scrape-interval (in-process)", () => {
     });
     cleanups.push(() => relay.close());
     const m = await publishTo(relay.url, "acme/relay-scraped", [tr.udp]);
-    for (let i = 0; i < 3; i++) await fakeAnnounce(tr.http, m.infoHash, { seeder: true, port: 7600 + i });
+    for (let i = 0; i < 2; i++) await fakeAnnounce(tr.http, m.infoHash, { seeder: true, port: 7600 + i });
 
-    // timer-driven first cycle
+    // timer-driven first cycle (2 seeders)
     expect(await cycled).toBe(1);
-    // explicit cycle
+    // add a 3rd seeder and run an explicit cycle; relay compacts tracker-scrape
+    // kind-2005 per (pubkey, infohash) so the newer scrape replaces the older one
+    await fakeAnnounce(tr.http, m.infoHash, { seeder: true, port: 7602 });
     const r = await relay.scrapeNow();
     expect(r).toMatchObject({ models: 1, published: 1 });
     expect(r.reports[0]).toMatchObject({ modelId: "acme/relay-scraped", seeders: 3, health: "vulnerable" });
@@ -240,7 +242,7 @@ describe("relay --scrape-interval (in-process)", () => {
     await pool.connect();
     const evs = await pool.query({ kinds: [SWARM_HEALTH_KIND], "#x": [m.infoHash] });
     pool.close();
-    expect(evs.length).toBe(2);
+    expect(evs.length).toBe(1);
     expect(evs.every((e) => e.pubkey === getPublicKey(sk))).toBe(true);
     expect(parseSwarmHealthEvent(evs[0])!.seeders).toBe(3);
   });

@@ -402,7 +402,7 @@ export async function startRelay(
     if (scrapeKey) {
       const idx = stored.findIndex((e) => trackerScrapeKey(e) === scrapeKey);
       if (idx !== -1) {
-        if (stored[idx].created_at >= event.created_at) return true;
+        if (stored[idx].created_at > event.created_at) return true;
         stored.splice(idx, 1);
       }
     }

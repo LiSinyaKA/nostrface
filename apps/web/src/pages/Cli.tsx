@@ -205,15 +205,19 @@ export default function Cli() {
                   Already downloaded a model? Rebuilds its hybrid torrent locally, verifies the infohash matches the Nostr event, and announces to the swarm — refusing tampered or partial files.
                 </p>
                 <div className="space-y-2">
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                    Auto-seed your Hugging Face cache (zero extra disk)
+                  </div>
+                  <CopyCommand command="nf seed-hf-cache --dry-run" />
+                  <CopyCommand command="nf seed-hf-cache --publish --nsec $NF_NSEC" />
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
+                    Seed a single local model directory
+                  </div>
                   <CopyCommand command="nf seed ./models/Llama-3.1-8B-Instruct --id meta-llama/Llama-3.1-8B-Instruct" />
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
                     Verify a downloaded directory offline
                   </div>
                   <CopyCommand command="nf verify --event-file ./model.event.json --dir ./models" />
-                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
-                    Inspect event metadata + hashes
-                  </div>
-                  <CopyCommand command="nf info Qwen/Qwen4-35B-A3B" />
                 </div>
               </div>
             </div>
