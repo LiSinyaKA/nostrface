@@ -6,7 +6,7 @@
  * and caches results in localStorage (TTL + stale-while-revalidate) so the
  * pages keep working when the relay pool is unreachable (PRD §6 offline-first).
  */
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { finalizeEvent, type Event, type EventTemplate } from "nostr-tools";
 import {
   RelayPool,
@@ -19,6 +19,8 @@ import {
   COMMENT_EVENT_KIND,
   SEEDING_STATUS_KIND,
   REPORT_EVENT_KIND,
+  SWARM_HEALTH_KIND,
+  TRACKER_SCRAPE_SOURCE,
   isNip07Available,
   signWithNip07,
   loadOrCreateLocalKey,
@@ -30,7 +32,8 @@ import {
   type ReportInput,
   type PublishResult,
 } from "@openweights/core";
-import { loadRelays } from "./store";
+import { loadFollows, loadRelays } from "./store";
+import { buildHealthIndex, EMPTY_HEALTH_INDEX, type HealthIndex } from "./health";
 import { cacheGet, cacheSet } from "./cache";
 
 export type FeedStatus = "connecting" | "open" | "degraded" | "closed" | "error";
@@ -41,9 +44,54 @@ export function getCachedModel(infoHashHex: string): ParsedModelEvent | undefine
   return cache.get(infoHashHex.toLowerCase());
 }
 
+/**
+ * Feed cache schema version. v1 stored ParsedModelEvent objects, which lack
+ * the P2P-slice fields (type/formats/totalSize/trackers/webSeedEntries…).
+ * v2 stores the raw signed events and re-parses them on read with the
+ * current core parser, so new fields always exist and cached events are
+ * re-verified (a tampered localStorage entry fails the signature check).
+ */
+const FEED_CACHE_VERSION = "v2";
+
+/** Initial REQ `limit`; older events are fetched with an `until` cursor. */
+export const FEED_PAGE_LIMIT = 500;
+
+/** Per-page REQ limit; `localStorage["openweights:feedLimit"]` overrides it
+ *  (handy for exercising the `until` cursor against a small relay). */
+function feedPageLimit(): number {
+  try {
+    const n = Number(globalThis.localStorage?.getItem("openweights:feedLimit"));
+    if (Number.isInteger(n) && n > 0) return n;
+  } catch {
+    /* no storage */
+  }
+  return FEED_PAGE_LIMIT;
+}
+
+function parseAll(events: Event[]): ParsedModelEvent[] {
+  const seen = new Set<string>();
+  const out: ParsedModelEvent[] = [];
+  for (const ev of events) {
+    if (!ev || seen.has(ev.id)) continue;
+    seen.add(ev.id);
+    let p: ParsedModelEvent | null = null;
+    try {
+      p = parseModelEvent(ev);
+    } catch {
+      p = null;
+    }
+    if (p) out.push(p);
+  }
+  // Recency sort (newest first) — PRD §5.2 Discover.
+  out.sort((a, b) => b.event.created_at - a.event.created_at);
+  return out;
+}
+
 export interface UseModelFeedOptions {
   /** narrow the REQ by a tag, e.g. { x: [infohashHex] } */
   tagFilter?: Record<string, string[]>;
+  /** REQ limit per page (default FEED_PAGE_LIMIT) */
+  limit?: number;
 }
 
 export interface UseModelFeedResult {
@@ -51,6 +99,11 @@ export interface UseModelFeedResult {
   status: FeedStatus;
   connectedRelays: number;
   error: string | null;
+  /** the last relay page was full, so older events probably exist */
+  hasMore: boolean;
+  loadingOlder: boolean;
+  /** fetch the next page of older events (`until` = oldest cached created_at) */
+  loadOlder: () => Promise<number>;
 }
 
 export function useModelFeed(
@@ -60,15 +113,37 @@ export function useModelFeed(
   const [status, setStatus] = useState<FeedStatus>("connecting");
   const [connectedRelays, setConnectedRelays] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const rawRef = useRef<Event[]>([]);
 
+  const limit = options.limit ?? feedPageLimit();
   const tagKey = JSON.stringify(options.tagFilter ?? null);
-  const cacheKey = `models:${tagKey}`;
+  const cacheKey = `models:${FEED_CACHE_VERSION}:${tagKey}`;
+
+  const baseFilter = (): Record<string, unknown> => {
+    const filter: Record<string, unknown> = { kinds: [2003] };
+    const tf = options.tagFilter ?? {};
+    for (const [name, values] of Object.entries(tf)) filter[`#${name}`] = values;
+    return filter;
+  };
+
+  const commit = (raw: Event[]) => {
+    const parsed = parseAll(raw);
+    rawRef.current = parsed.map((p) => p.event);
+    for (const p of parsed) cache.set(p.infoHashHex.toLowerCase(), p);
+    cacheSet(cacheKey, rawRef.current);
+    setModels(parsed);
+    return parsed;
+  };
 
   useEffect(() => {
     let cancelled = false;
     setStatus("connecting");
     setError(null);
     setModels([]);
+    setHasMore(false);
+    rawRef.current = [];
 
     const relays = loadRelays();
     const pool = new RelayPool(relays, { timeoutMs: 4000 });
@@ -85,14 +160,17 @@ export function useModelFeed(
       const opened = pool.connectedRelays.length;
       setConnectedRelays(opened);
       if (opened === 0) {
-        // Offline-first: serve the cached snapshot when stale.
-        const cached = cacheGet<ParsedModelEvent[]>(cacheKey);
-        if (cached && cached.data.length > 0) {
-          setModels(cached.data);
+        // Offline-first: serve the cached snapshot (re-parsed + re-verified).
+        const cached = cacheGet<Event[]>(cacheKey);
+        const parsed = cached && Array.isArray(cached.data) ? parseAll(cached.data) : [];
+        if (parsed.length > 0) {
+          rawRef.current = parsed.map((p) => p.event);
+          for (const p of parsed) cache.set(p.infoHashHex.toLowerCase(), p);
+          setModels(parsed);
           setStatus("degraded");
           setError(
             connectErr ??
-              `relay unreachable — showing cached snapshot (${cached.data.length} events)`,
+              `relay unreachable — showing cached snapshot (${parsed.length} events)`,
           );
         } else {
           setStatus("error");
@@ -106,21 +184,10 @@ export function useModelFeed(
       }
       setStatus(opened < relays.length ? "degraded" : "open");
 
-      const filter: Record<string, unknown> = { kinds: [2003] };
-      const tf = options.tagFilter ?? {};
-      for (const [name, values] of Object.entries(tf)) filter[`#${name}`] = values;
-
-      const events = await pool.query(filter);
+      const events = await pool.query({ ...baseFilter(), limit });
       if (cancelled) return;
-
-      const parsed = events
-        .map(parseModelEvent)
-        .filter((e): e is ParsedModelEvent => e !== null);
-      // Recency sort (newest first) — PRD §5.2 Discover.
-      parsed.sort((a, b) => b.event.created_at - a.event.created_at);
-      for (const p of parsed) cache.set(p.infoHashHex, p);
-      cacheSet(cacheKey, parsed);
-      setModels(parsed);
+      setHasMore(events.length >= limit);
+      commit(events);
     })();
 
     return () => {
@@ -128,9 +195,111 @@ export function useModelFeed(
       pool.close();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tagKey]);
+  }, [tagKey, limit]);
 
-  return { models, status, connectedRelays, error };
+  const loadOlder = async (): Promise<number> => {
+    if (loadingOlder) return 0;
+    const raw = rawRef.current;
+    if (raw.length === 0) return 0;
+    const oldest = raw.reduce((min, e) => Math.min(min, e.created_at), Infinity);
+    setLoadingOlder(true);
+    const relays = loadRelays();
+    const pool = new RelayPool(relays, { timeoutMs: 4000 });
+    try {
+      try {
+        await pool.connect();
+      } catch {
+        /* partial connect ok */
+      }
+      if (pool.connectedRelays.length === 0) {
+        setHasMore(false);
+        return 0;
+      }
+      // `until` is inclusive, so events sharing the oldest timestamp come back
+      // again; they are de-duplicated by id in parseAll.
+      const events = await pool.query({ ...baseFilter(), until: oldest, limit });
+      const known = new Set(raw.map((e) => e.id));
+      const fresh = events.filter((e) => !known.has(e.id));
+      if (fresh.length === 0 || events.length < limit) setHasMore(false);
+      const before = raw.length;
+      const merged = commit([...raw, ...fresh]);
+      return merged.length - before;
+    } finally {
+      pool.close();
+      setLoadingOlder(false);
+    }
+  };
+
+  return { models, status, connectedRelays, error, hasMore, loadingOlder, loadOlder };
+}
+
+// ---------------------------------------------------------------------------
+// Swarm health (kind 2005 tracker-scrape reports)
+// ---------------------------------------------------------------------------
+
+const HEALTH_CACHE_KEY = "health:v1";
+const HEALTH_LIMIT = 5000;
+
+export interface UseSwarmHealthResult {
+  index: HealthIndex;
+  status: FeedStatus;
+}
+
+/**
+ * Latest tracker-scrape reports per infohash. Reports are trusted only when
+ * the trust classifier rates the reporter "verified" (followed pubkey);
+ * everything else is kept as "claimed".
+ */
+export function useSwarmHealth(): UseSwarmHealthResult {
+  const [events, setEvents] = useState<Event[]>([]);
+  const [status, setStatus] = useState<FeedStatus>("connecting");
+  const [follows] = useState<string[]>(() => loadFollows());
+
+  useEffect(() => {
+    let cancelled = false;
+    const relays = loadRelays();
+    const pool = new RelayPool(relays, { timeoutMs: 4000 });
+    (async () => {
+      let opened = 0;
+      try {
+        await pool.connect();
+      } catch {
+        /* partial */
+      }
+      opened = pool.connectedRelays.length;
+      if (cancelled) return;
+      if (opened === 0) {
+        const cached = cacheGet<Event[]>(HEALTH_CACHE_KEY);
+        if (cached && Array.isArray(cached.data)) {
+          setEvents(cached.data);
+          setStatus("degraded");
+        } else {
+          setStatus("error");
+        }
+        pool.close();
+        return;
+      }
+      const raw = await pool.query({ kinds: [SWARM_HEALTH_KIND], limit: HEALTH_LIMIT });
+      if (cancelled) return;
+      const reports = raw.filter((e) =>
+        e.tags.some((t) => t[0] === "source" && t[1] === TRACKER_SCRAPE_SOURCE),
+      );
+      cacheSet(HEALTH_CACHE_KEY, reports);
+      setEvents(reports);
+      setStatus(opened < relays.length ? "degraded" : "open");
+      pool.close();
+    })();
+    return () => {
+      cancelled = true;
+      pool.close();
+    };
+  }, []);
+
+  const index = useMemo(
+    () => (events.length > 0 ? buildHealthIndex(events, follows) : EMPTY_HEALTH_INDEX),
+    [events, follows],
+  );
+  return { index, status };
 }
 
 // ---------------------------------------------------------------------------
@@ -275,7 +444,7 @@ export function useSeedingStatus(infoHashHex: string): UseSeedingStatusResult {
   useEffect(() => {
     if (!infoHashHex) return;
     let cancelled = false;
-    const cacheKey = `seeding:${infoHashHex}`;
+    const cacheKey = `seeding:v2:${infoHashHex}`;
     const relays = loadRelays();
     const pool = new RelayPool(relays, { timeoutMs: 4000 });
 
@@ -305,6 +474,9 @@ export function useSeedingStatus(infoHashHex: string): UseSeedingStatusResult {
       });
       if (cancelled) return;
       const parsed = events
+        .filter(
+          (e) => !e.tags.some((t) => t[0] === "source" && t[1] === TRACKER_SCRAPE_SOURCE),
+        )
         .map(parseSeedingStatusEvent)
         .filter((e): e is ParsedSeedingStatus => e !== null);
       parsed.sort((a, b) => b.event.created_at - a.event.created_at);

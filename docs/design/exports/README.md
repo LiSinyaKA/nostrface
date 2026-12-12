@@ -26,3 +26,26 @@ Download with the Stitch OAuth bearer token:
 `curl -H "Authorization: Bearer <access_token>" <url> -o <file>`
 
 The implementation-ready design contract is in `../design-spec.md`.
+
+## P2P slice: Swarm page (2026-12-12)
+
+No Stitch MCP/tool was available in the implementing agent's environment
+(only REA reverse-engineering tools were connected), so **no Stitch screen
+was generated** for the Swarm page. It was designed directly from
+`../design-spec.md` tokens, reusing the existing components:
+
+- Page header (Space Grotesk 24px bold) + relay status dot + `Segmented`
+  control ("Trusted + claimed" / "Trusted only").
+- 4 stat cards (Items, Total size, Live seeders in Secondary `#4ADE80`,
+  Live leechers in Warning `#F59E0B`), card radius 8px, `#111827` surface.
+- Survival breakdown: stacked 12px bar + 4 tiles. Immortal = Secondary,
+  Vulnerable = Warning, Endangered = Error `#EF4444`, Unknown = placeholder
+  `#6B7280`. Thresholds from core `HEALTH_THRESHOLDS` (OpenFace: ≥10 / 3–9 / <3).
+- Most-endangered table: Space Mono for sizes/infohashes, type badge,
+  health badge (solid = trusted scrape, outlined + "claimed" = untrusted
+  reporter or publisher self-report).
+
+Rendered result: `../../verification/screenshots/07-swarm.png`.
+To add it to the Stitch project later, generate a screen in
+`projects/3750911581138476134` with design system
+`assets/14324656414286634672` from that screenshot and record the IDs here.

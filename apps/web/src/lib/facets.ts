@@ -1,0 +1,233 @@
+/**
+ * Faceted search: filter / sort / paginate the cached kind-2003 feed.
+ *
+ * All state lives in the URL query string so result links are shareable:
+ *   q, type (model|dataset), format, size, license, health, arch, quant
+ *   (comma-separated, OR within a facet, AND across facets), sort, per, page.
+ */
+import type { ModelType, ParsedModelEvent } from "@openweights/core";
+import { healthBucket, type HealthBucket, type ModelHealth } from "./health";
+
+export const GIB = 1024 ** 3;
+
+export type SizeBucket = "lt10" | "10-50" | "50-250" | "250+";
+export const SIZE_BUCKETS: { value: SizeBucket; label: string }[] = [
+  { value: "lt10", label: "< 10 GB" },
+  { value: "10-50", label: "10–50 GB" },
+  { value: "50-250", label: "50–250 GB" },
+  { value: "250+", label: "250+ GB" },
+];
+
+export function sizeBucket(bytes: number): SizeBucket {
+  const gb = bytes / GIB;
+  if (gb < 10) return "lt10";
+  if (gb < 50) return "10-50";
+  if (gb < 250) return "50-250";
+  return "250+";
+}
+
+/** Format facet values: the three common payload formats + multimodal + other. */
+export const FORMAT_FACETS = ["safetensors", "gguf", "parquet", "multimodal", "other"] as const;
+export type FormatFacet = (typeof FORMAT_FACETS)[number];
+const MAIN_FORMATS = new Set(["safetensors", "gguf", "parquet"]);
+const MULTIMODAL_RE = /multimodal|vision|image|audio|video|speech|vlm/i;
+
+export function formatFacets(m: ParsedModelEvent): FormatFacet[] {
+  const out = new Set<FormatFacet>();
+  for (const f of m.formats) {
+    if (MAIN_FORMATS.has(f)) out.add(f as FormatFacet);
+    else out.add("other");
+  }
+  if (m.categories.some((c) => MULTIMODAL_RE.test(c))) out.add("multimodal");
+  return [...out];
+}
+
+export const HEALTH_FACETS: HealthBucket[] = ["immortal", "vulnerable", "endangered", "unknown"];
+
+export type SortKey = "relevance" | "newest" | "largest" | "smallest" | "seeded" | "name";
+export const SORTS: { value: SortKey; label: string }[] = [
+  { value: "relevance", label: "Relevance" },
+  { value: "newest", label: "Newest" },
+  { value: "largest", label: "Largest" },
+  { value: "smallest", label: "Smallest" },
+  { value: "seeded", label: "Most seeded" },
+  { value: "name", label: "Name A–Z" },
+];
+
+export const PAGE_SIZES = [25, 50, 100] as const;
+
+export interface FacetState {
+  q: string;
+  type: ModelType;
+  format: string[];
+  size: string[];
+  license: string[];
+  health: string[];
+  arch: string[];
+  quant: string[];
+  sort: SortKey;
+  per: number;
+  page: number;
+}
+
+const LIST_KEYS = ["format", "size", "license", "health", "arch", "quant"] as const;
+export type ListFacetKey = (typeof LIST_KEYS)[number];
+
+function list(params: URLSearchParams, key: string): string[] {
+  const raw = params.get(key);
+  if (!raw) return [];
+  return raw.split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+export function readFacetState(params: URLSearchParams): FacetState {
+  const sortRaw = params.get("sort") as SortKey | null;
+  const perRaw = Number(params.get("per"));
+  const pageRaw = Number(params.get("page"));
+  return {
+    q: params.get("q") ?? "",
+    type: params.get("type") === "dataset" ? "dataset" : "model",
+    format: list(params, "format"),
+    size: list(params, "size"),
+    license: list(params, "license"),
+    health: list(params, "health"),
+    arch: list(params, "arch"),
+    quant: list(params, "quant"),
+    sort: sortRaw && SORTS.some((s) => s.value === sortRaw) ? sortRaw : "relevance",
+    per: (PAGE_SIZES as readonly number[]).includes(perRaw) ? perRaw : 25,
+    page: Number.isInteger(pageRaw) && pageRaw > 0 ? pageRaw : 1,
+  };
+}
+
+/** Serialize, omitting defaults so URLs stay short. */
+export function writeFacetState(s: FacetState): URLSearchParams {
+  const p = new URLSearchParams();
+  if (s.q.trim()) p.set("q", s.q);
+  if (s.type !== "model") p.set("type", s.type);
+  for (const k of LIST_KEYS) if (s[k].length > 0) p.set(k, s[k].join(","));
+  if (s.sort !== "relevance") p.set("sort", s.sort);
+  if (s.per !== 25) p.set("per", String(s.per));
+  if (s.page !== 1) p.set("page", String(s.page));
+  return p;
+}
+
+export interface Row {
+  m: ParsedModelEvent;
+  health: ModelHealth;
+}
+
+/** Value(s) a row contributes to each facet. */
+export function facetValues(r: Row, key: ListFacetKey): string[] {
+  const m = r.m;
+  switch (key) {
+    case "format":
+      return formatFacets(m);
+    case "size":
+      return [sizeBucket(m.totalSize)];
+    case "license":
+      return m.license ? [m.license] : [];
+    case "health":
+      return [healthBucket(r.health)];
+    case "arch":
+      return m.architecture ? [m.architecture] : [];
+    case "quant":
+      return m.quantization ? [m.quantization] : [];
+  }
+}
+
+function tokens(q: string): string[] {
+  return q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+/** Text score: 0 = no match. Title/id hits weigh more than description. */
+export function textScore(m: ParsedModelEvent, q: string): number {
+  const toks = tokens(q);
+  if (toks.length === 0) return 1;
+  const title = m.title.toLowerCase();
+  const id = m.modelId.toLowerCase();
+  const meta = [m.architecture, m.quantization, m.params, m.license, ...m.formats, ...m.categories]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  const desc = (m.description ?? "").toLowerCase();
+  let score = 0;
+  for (const t of toks) {
+    let s = 0;
+    if (title.includes(t)) s += 4;
+    if (id.includes(t)) s += 3;
+    if (meta.includes(t)) s += 2;
+    if (desc.includes(t)) s += 1;
+    if (s === 0) return 0;
+    score += s;
+  }
+  return score;
+}
+
+function matchesFacets(r: Row, s: FacetState, skip?: ListFacetKey): boolean {
+  for (const k of LIST_KEYS) {
+    if (k === skip) continue;
+    const want = s[k];
+    if (want.length === 0) continue;
+    const have = facetValues(r, k);
+    if (!have.some((v) => want.includes(v))) return false;
+  }
+  return true;
+}
+
+/** Rows of the selected type that match the text query (pre-facet). */
+export function baseRows(rows: Row[], s: FacetState): Row[] {
+  return rows.filter((r) => r.m.type === s.type && textScore(r.m, s.q) > 0);
+}
+
+export function applyFacets(rows: Row[], s: FacetState): Row[] {
+  const out = baseRows(rows, s).filter((r) => matchesFacets(r, s));
+  return sortRows(out, s);
+}
+
+export function sortRows(rows: Row[], s: FacetState): Row[] {
+  const byNewest = (a: Row, b: Row) => b.m.event.created_at - a.m.event.created_at;
+  const out = [...rows];
+  switch (s.sort) {
+    case "relevance":
+      if (!s.q.trim()) return out.sort(byNewest);
+      return out.sort((a, b) => textScore(b.m, s.q) - textScore(a.m, s.q) || byNewest(a, b));
+    case "newest":
+      return out.sort(byNewest);
+    case "largest":
+      return out.sort((a, b) => b.m.totalSize - a.m.totalSize || byNewest(a, b));
+    case "smallest":
+      return out.sort((a, b) => a.m.totalSize - b.m.totalSize || byNewest(a, b));
+    case "seeded":
+      return out.sort(
+        (a, b) =>
+          // trusted numbers outrank claimed ones at equal seeders
+          b.health.seeders - a.health.seeders ||
+          Number(b.health.source === "trusted") - Number(a.health.source === "trusted") ||
+          byNewest(a, b),
+      );
+    case "name":
+      return out.sort((a, b) => a.m.title.localeCompare(b.m.title) || byNewest(a, b));
+  }
+}
+
+/**
+ * Option counts for one facet, computed with every OTHER facet applied
+ * (standard disjunctive faceting), so counts show what a click would yield.
+ */
+export function facetCounts(
+  rows: Row[],
+  s: FacetState,
+  key: ListFacetKey,
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const r of baseRows(rows, s)) {
+    if (!matchesFacets(r, s, key)) continue;
+    for (const v of new Set(facetValues(r, key))) counts.set(v, (counts.get(v) ?? 0) + 1);
+  }
+  return counts;
+}
+
+export function paginate<T>(items: T[], per: number, page: number): { slice: T[]; pages: number; page: number } {
+  const pages = Math.max(1, Math.ceil(items.length / per));
+  const p = Math.min(Math.max(1, page), pages);
+  return { slice: items.slice((p - 1) * per, p * per), pages, page: p };
+}

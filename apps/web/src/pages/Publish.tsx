@@ -16,10 +16,15 @@ import {
   RelayPool,
   buildTorrentAsync,
   sha256Blob,
+  createMagnet,
+  detectFormats,
+  resolveTrackers,
+  DEFAULT_TRACKERS,
+  type ModelType,
 } from "@openweights/core";
 import type { Event } from "nostr-tools";
 import { loadRelays } from "../lib/store";
-import { Badge, Button, Card, MonoInput, inputClass } from "../components/ui";
+import { Badge, Button, Card, MonoInput, Segmented, inputClass } from "../components/ui";
 import { humanSize } from "../lib/format";
 
 interface HashedFile {
@@ -36,6 +41,7 @@ export default function Publish() {
   const [hashing, setHashing] = useState(false);
   const [hashError, setHashError] = useState<string | null>(null);
 
+  const [itemType, setItemType] = useState<ModelType>("model");
   const [title, setTitle] = useState("");
   const [modelId, setModelId] = useState("");
   const [license, setLicense] = useState("MIT");
@@ -44,6 +50,9 @@ export default function Publish() {
   const [params, setParams] = useState("");
   const [webSeedsText, setWebSeedsText] = useState("");
   const [description, setDescription] = useState("");
+  const [trackersText, setTrackersText] = useState(DEFAULT_TRACKERS.join("\n"));
+  const [revision, setRevision] = useState("");
+  const [upstream, setUpstream] = useState("");
 
   const [metainfo, setMetainfo] = useState<{
     infoHashHex: string;
@@ -66,6 +75,15 @@ export default function Publish() {
         .filter(Boolean),
     [webSeedsText],
   );
+  const trackers = useMemo(
+    () => resolveTrackers({ trackers: trackersText.split(/[\s,]+/), noDefaultTrackers: true }),
+    [trackersText],
+  );
+  const formats = useMemo(
+    () => detectFormats(hashed.map((h) => h.name), itemType),
+    [hashed, itemType],
+  );
+  const totalSize = useMemo(() => hashed.reduce((n, h) => n + h.size, 0), [hashed]);
 
   const onFiles = async (list: FileList | null) => {
     if (!list || list.length === 0) return;
@@ -105,9 +123,21 @@ export default function Publish() {
         urlList: webSeeds.length > 0 ? webSeeds : undefined,
         comment: `OpenWeights publish: ${modelId || title}`,
       });
+      let magnet = built.magnet;
+      try {
+        magnet = createMagnet({
+          infoHashHex: built.infoHashHex,
+          name: modelId || title || files[0].name,
+          trackers: trackers.length > 0 ? trackers : undefined,
+          webSeeds: webSeeds.length > 0 ? webSeeds : undefined,
+          length: files.reduce((n, f) => n + f.size, 0),
+        });
+      } catch {
+        /* keep the tracker-less magnet */
+      }
       setMetainfo({
         infoHashHex: built.infoHashHex,
-        magnet: built.magnet,
+        magnet,
         torrentBytes: built.metainfo,
       });
     } catch (err) {
@@ -122,15 +152,21 @@ export default function Publish() {
       title: title || modelId || "untitled",
       modelId: modelId || "unknown/unknown",
       infoHashHex: metainfo?.infoHashHex ?? "",
+      type: itemType,
+      formats: formats.length > 0 ? formats : undefined,
+      totalSize: totalSize > 0 ? totalSize : undefined,
+      trackers: trackers.length > 0 ? trackers : undefined,
+      revision: revision.trim() || undefined,
+      upstream: upstream.trim() || undefined,
       license,
-      architecture,
-      quantization,
-      params: params || undefined,
+      architecture: itemType === "model" ? architecture || undefined : undefined,
+      quantization: itemType === "model" ? quantization || undefined : undefined,
+      params: itemType === "model" ? params || undefined : undefined,
       files: hashed.map((h) => ({ name: h.name, size: h.size, sha256: h.sha256 })),
       webSeeds: webSeeds.length > 0 ? webSeeds : undefined,
       description,
     }),
-    [title, modelId, metainfo, license, architecture, quantization, params, hashed, webSeeds, description],
+    [title, modelId, metainfo, itemType, formats, totalSize, trackers, revision, upstream, license, architecture, quantization, params, hashed, webSeeds, description],
   );
 
   const canPublish =
@@ -220,7 +256,7 @@ export default function Publish() {
   return (
     <main className="mx-auto max-w-5xl px-6 py-8 space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold">Publish a model</h1>
+        <h1 className="font-display text-2xl font-bold">Publish a model or dataset</h1>
         <p className="text-sm text-ink-dim mt-1">
           Hash your files locally, build the BEP-3 metainfo + v1 infohash in your
           browser, sign a kind-2003 event, and publish it to the relay pool.
@@ -275,14 +311,29 @@ export default function Publish() {
 
       {/* Step 2: metadata */}
       <Card className="p-5 space-y-3">
-        <h2 className="text-sm font-semibold">2 · Metadata</h2>
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <h2 className="text-sm font-semibold">2 · Metadata</h2>
+          <Segmented<ModelType>
+            value={itemType}
+            onChange={setItemType}
+            options={[
+              { value: "model", label: "Model" },
+              { value: "dataset", label: "Dataset" },
+            ]}
+          />
+        </div>
+        {hashed.length > 0 && (
+          <p className="font-mono text-[11px] text-ink-faint">
+            type={itemType} · formats={formats.join(", ") || "—"} · size={humanSize(totalSize)}
+          </p>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <label className="text-xs text-ink-dim space-y-1">
             title
             <input className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} />
           </label>
           <label className="text-xs text-ink-dim space-y-1">
-            model id (org/model)
+            {itemType === "dataset" ? "dataset id (org/name)" : "model id (org/model)"}
             <MonoInput
               value={modelId}
               onChange={(e) => setModelId(e.target.value)}
@@ -301,6 +352,8 @@ export default function Publish() {
               ))}
             </select>
           </label>
+          {itemType === "model" && (
+            <>
           <label className="text-xs text-ink-dim space-y-1">
             architecture
             <input
@@ -326,6 +379,8 @@ export default function Publish() {
               placeholder="70B"
             />
           </label>
+            </>
+          )}
         </div>
         <label className="block text-xs text-ink-dim space-y-1">
           webseed URLs (BEP-19, one per line, optional)
@@ -335,6 +390,29 @@ export default function Publish() {
             value={webSeedsText}
             onChange={(e) => setWebSeedsText(e.target.value)}
             placeholder="https://mirror.example.com/model.gguf"
+          />
+        </label>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <label className="text-xs text-ink-dim space-y-1">
+            upstream revision (optional, e.g. HF commit sha)
+            <MonoInput value={revision} onChange={(e) => setRevision(e.target.value)} placeholder="a1b2c3d…" />
+          </label>
+          <label className="text-xs text-ink-dim space-y-1">
+            upstream URL (optional)
+            <MonoInput
+              value={upstream}
+              onChange={(e) => setUpstream(e.target.value)}
+              placeholder="https://huggingface.co/org/name"
+            />
+          </label>
+        </div>
+        <label className="block text-xs text-ink-dim space-y-1">
+          trackers (one per line; defaults pre-filled — trackers see announcing IPs)
+          <textarea
+            className={`${inputClass} font-mono text-xs`}
+            rows={3}
+            value={trackersText}
+            onChange={(e) => setTrackersText(e.target.value)}
           />
         </label>
         <label className="block text-xs text-ink-dim space-y-1">

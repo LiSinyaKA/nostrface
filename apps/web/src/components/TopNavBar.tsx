@@ -61,6 +61,9 @@ export default function TopNavBar() {
         <NavLink to="/search" className={navCls}>
           Search
         </NavLink>
+        <NavLink to="/swarm" className={navCls}>
+          Swarm
+        </NavLink>
         <NavLink to="/publish" className={navCls}>
           Publish
         </NavLink>
