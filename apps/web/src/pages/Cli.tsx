@@ -78,6 +78,15 @@ export default function Cli() {
           <span>
             Default relay: <code className="text-primary">wss://relay.nostrface.co</code>
           </span>
+          <span>·</span>
+          <a
+            href="https://github.com/xbtoshi/nostrface"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-primary hover:underline"
+          >
+            github.com/xbtoshi/nostrface →
+          </a>
         </div>
       </Panel>
 

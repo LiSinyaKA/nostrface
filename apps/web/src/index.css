@@ -38,7 +38,7 @@
   --ow-ink-light: #0d1512;
   --ow-ink-dim-light: #44554d;
   --ow-ink-faint-light: #5c6e65;
-  --ow-grid-light: rgba(13, 21, 18, 0.05);
+  --ow-grid-light: rgba(13, 21, 18, 0.028);
   --ow-scroll-track-light: #ecefe9;
   --ow-scroll-thumb-light: #9aa89f;
 
@@ -64,7 +64,7 @@
   --ow-ink-dark: #e6ede8;
   --ow-ink-dim-dark: #9db1a4;
   --ow-ink-faint-dark: #758c7e;
-  --ow-grid-dark: rgba(57, 255, 136, 0.048);
+  --ow-grid-dark: rgba(57, 255, 136, 0.032);
   --ow-scroll-track-dark: #0b0f12;
   --ow-scroll-thumb-dark: #2d4237;
 
@@ -209,8 +209,32 @@ body {
   animation: ow-pulse 1.5s ease-in-out infinite;
 }
 
+@keyframes ow-wire-flow {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -276;
+  }
+}
+
+.ow-wire-flow {
+  animation: ow-wire-flow 9s linear infinite;
+}
+
+.ow-wire-flow-slow {
+  animation: ow-wire-flow 14s linear infinite;
+}
+
+.ow-wire-flow-rev {
+  animation: ow-wire-flow 11s linear infinite reverse;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .ow-pulse {
+  .ow-pulse,
+  .ow-wire-flow,
+  .ow-wire-flow-slow,
+  .ow-wire-flow-rev {
     animation: none;
   }
 }

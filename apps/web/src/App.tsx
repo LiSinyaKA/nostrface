@@ -62,6 +62,14 @@ export default function App() {
               Terms
             </Link>
             <a
+              href="https://github.com/xbtoshi/nostrface"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-primary transition-colors"
+            >
+              GitHub
+            </a>
+            <a
               href="https://x.com/xbtoshi"
               target="_blank"
               rel="noopener noreferrer"

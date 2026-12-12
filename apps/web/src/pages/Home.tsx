@@ -21,6 +21,7 @@ import {
   Panel,
   StatusDot,
 } from "../components/ui";
+import HeroSwarmBackdrop from "../components/HeroSwarmBackdrop";
 
 type HeroTab = "search" | "install";
 
@@ -173,120 +174,123 @@ export default function Home() {
           : "connecting";
 
   return (
-    <main className="mx-auto max-w-[1080px] px-4 sm:px-6 pb-16 space-y-16 sm:space-y-20">
-      {/* Section 1 — Minimal Hero + Single Tabbed Terminal Widget */}
-      <section className="pt-12 sm:pt-20 space-y-8 text-center">
-        <div className="space-y-4 max-w-2xl mx-auto">
-          <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-ink leading-[1.08]">
-            Uncensorable AI weights,{" "}
-            <span className="text-primary">verified by math.</span>
-          </h1>
-          <p className="text-sm sm:text-base text-ink-dim leading-relaxed max-w-xl mx-auto">
-            An open-weight model and dataset archive indexed on decentralized Nostr relays and distributed over BitTorrent v1+v2.
-          </p>
-        </div>
-
-        {/* Single centered terminal widget: Search Catalog | Install nf CLI */}
-        <Panel className="max-w-[660px] mx-auto text-left overflow-hidden">
-          <div className="flex items-center justify-between gap-2 px-4 border-b border-edge bg-panel-subtle/60">
-            <div role="tablist" aria-label="Quickstart mode" className="flex items-center gap-4">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={heroTab === "search"}
-                onClick={() => setHeroTab("search")}
-                className={`ow-tab py-2.5 font-mono text-xs font-semibold transition-colors cursor-pointer ${
-                  heroTab === "search" ? "text-primary" : "text-ink-dim hover:text-ink"
-                }`}
-              >
-                Search Catalog
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={heroTab === "install"}
-                onClick={() => setHeroTab("install")}
-                className={`ow-tab py-2.5 font-mono text-xs font-semibold transition-colors cursor-pointer ${
-                  heroTab === "install" ? "text-primary" : "text-ink-dim hover:text-ink"
-                }`}
-              >
-                Install nf CLI
-              </button>
-            </div>
-            <span className="font-mono text-[11px] text-ink-faint">kind:2003</span>
+    <main className="pb-16">
+      {/* Section 1 — Full-bleed Hero with P2P Swarm Backdrop & Crisp Reading Spotlight */}
+      <section className="relative overflow-hidden border-b border-edge/80">
+        <HeroSwarmBackdrop />
+        <div className="relative z-10 mx-auto max-w-[1080px] px-4 sm:px-6 pt-14 sm:pt-20 pb-14 sm:pb-18 space-y-8 text-center">
+          <div className="space-y-4 max-w-2xl mx-auto">
+            <h1 className="font-display text-4xl sm:text-5xl font-bold tracking-tight text-ink leading-[1.08]">
+              Uncensorable AI weights,{" "}
+              <span className="text-primary">verified by math.</span>
+            </h1>
+            <p className="text-sm sm:text-base text-ink-dim leading-relaxed max-w-xl mx-auto">
+              An open-weight model and dataset archive indexed on decentralized Nostr relays and distributed over BitTorrent v1+v2.
+            </p>
           </div>
 
-          <div className="p-4">
-            {heroTab === "search" ? (
-              <form onSubmit={submitSearch} className="flex items-stretch gap-2" role="search">
-                <div className="flex-1 flex items-center gap-2.5 rounded border border-edge-strong bg-panel-subtle px-3 focus-within:border-primary transition-colors min-w-0">
-                  <span className="font-mono text-sm font-bold text-primary select-none">&gt;</span>
-                  <input
-                    ref={searchRef}
-                    value={queryText}
-                    onChange={(e) => setQueryText(e.target.value)}
-                    placeholder="search models, datasets, infohashes..."
-                    aria-label="Search open-weight models and datasets"
-                    className="flex-1 min-w-0 bg-transparent py-2.5 font-mono text-xs sm:text-sm text-ink placeholder:text-ink-faint focus:outline-none"
-                  />
-                  <kbd className="hidden sm:inline-flex items-center justify-center rounded border border-edge-strong bg-panel px-1.5 py-0.5 font-mono text-[10px] text-ink-faint">
-                    /
-                  </kbd>
-                </div>
-                <Button type="submit" variant="primary" className="px-4">
-                  <SearchIcon className="w-3.5 h-3.5" aria-hidden="true" />
-                  Search
-                </Button>
-              </form>
-            ) : (
-              <div className="space-y-2.5">
-                <div className="flex items-center gap-2 rounded border border-edge-strong bg-panel-subtle px-3 py-2.5 font-mono text-xs sm:text-sm">
-                  <span className="text-primary select-none shrink-0">$</span>
-                  <code className="flex-1 min-w-0 overflow-x-auto whitespace-nowrap text-ink">
-                    {INSTALL_CMD}
-                  </code>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => copyText("install", INSTALL_CMD)}
-                    aria-label="Copy install command"
-                  >
-                    {copiedId === "install" ? (
-                      <Check className="w-3.5 h-3.5 text-ok" aria-hidden="true" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                    )}
-                    {copiedId === "install" ? "Copied" : "Copy"}
-                  </Button>
-                </div>
-                <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-ink-faint">
-                  <span>macOS &amp; Linux · Node.js 22+ · Zero accounts</span>
-                  <Link to="/cli" className="text-primary hover:underline">
-                    CLI &amp; Relay Docs →
-                  </Link>
-                </div>
+          {/* Single centered terminal widget: Search Catalog | Install nf CLI */}
+          <Panel className="max-w-[660px] mx-auto text-left overflow-hidden shadow-sm">
+            <div className="flex items-center justify-between gap-2 px-4 border-b border-edge bg-panel-subtle/60">
+              <div role="tablist" aria-label="Quickstart mode" className="flex items-center gap-4">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={heroTab === "search"}
+                  onClick={() => setHeroTab("search")}
+                  className={`ow-tab py-2.5 font-mono text-xs font-semibold transition-colors cursor-pointer ${
+                    heroTab === "search" ? "text-primary" : "text-ink-dim hover:text-ink"
+                  }`}
+                >
+                  Search Catalog
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={heroTab === "install"}
+                  onClick={() => setHeroTab("install")}
+                  className={`ow-tab py-2.5 font-mono text-xs font-semibold transition-colors cursor-pointer ${
+                    heroTab === "install" ? "text-primary" : "text-ink-dim hover:text-ink"
+                  }`}
+                >
+                  Install nf CLI
+                </button>
               </div>
-            )}
-          </div>
+              <span className="font-mono text-[11px] text-ink-faint">kind:2003</span>
+            </div>
 
-          <div className="px-4 py-2.5 border-t border-edge bg-panel-subtle/40 flex items-center justify-between gap-3 flex-wrap font-mono text-[11px] text-ink-faint tabular-nums">
-            <span className="inline-flex items-center gap-2">
-              <StatusDot state={dot} />
-              <span>
-                {kpi.total.toLocaleString()} archives · {humanSize(kpi.bytes)} ·{" "}
-                {kpi.seeders.toLocaleString()} seeders
+            <div className="p-4">
+              {heroTab === "search" ? (
+                <form onSubmit={submitSearch} className="flex items-stretch gap-2" role="search">
+                  <div className="flex-1 flex items-center gap-2.5 rounded border border-edge-strong bg-panel-subtle px-3 focus-within:border-primary transition-colors min-w-0">
+                    <span className="font-mono text-sm font-bold text-primary select-none">&gt;</span>
+                    <input
+                      ref={searchRef}
+                      value={queryText}
+                      onChange={(e) => setQueryText(e.target.value)}
+                      placeholder="search models, datasets, infohashes..."
+                      aria-label="Search open-weight models and datasets"
+                      className="flex-1 min-w-0 bg-transparent py-2.5 font-mono text-xs sm:text-sm text-ink placeholder:text-ink-faint focus:outline-none"
+                    />
+                    <kbd className="hidden sm:inline-flex items-center justify-center rounded border border-edge-strong bg-panel px-1.5 py-0.5 font-mono text-[10px] text-ink-faint">
+                      /
+                    </kbd>
+                  </div>
+                  <Button type="submit" variant="primary" className="px-4">
+                    <SearchIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                    Search
+                  </Button>
+                </form>
+              ) : (
+                <div className="space-y-2.5">
+                  <div className="flex items-center gap-2 rounded border border-edge-strong bg-panel-subtle px-3 py-2.5 font-mono text-xs sm:text-sm">
+                    <span className="text-primary select-none shrink-0">$</span>
+                    <code className="flex-1 min-w-0 overflow-x-auto whitespace-nowrap text-ink">
+                      {INSTALL_CMD}
+                    </code>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => copyText("install", INSTALL_CMD)}
+                      aria-label="Copy install command"
+                    >
+                      {copiedId === "install" ? (
+                        <Check className="w-3.5 h-3.5 text-ok" aria-hidden="true" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      {copiedId === "install" ? "Copied" : "Copy"}
+                    </Button>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 font-mono text-[11px] text-ink-faint">
+                    <span>macOS &amp; Linux · Node.js 22+ · Zero accounts</span>
+                    <Link to="/cli" className="text-primary hover:underline">
+                      CLI &amp; Relay Docs →
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="px-4 py-2.5 border-t border-edge bg-panel-subtle/40 flex items-center justify-between gap-3 flex-wrap font-mono text-[11px] text-ink-faint tabular-nums">
+              <span className="inline-flex items-center gap-2">
+                <StatusDot state={dot} />
+                <span>
+                  {kpi.total.toLocaleString()} archives · {humanSize(kpi.bytes)} ·{" "}
+                  {kpi.seeders.toLocaleString()} seeders
+                </span>
               </span>
-            </span>
-            <span className="truncate">{primaryRelay}</span>
-          </div>
-        </Panel>
+              <span className="truncate">{primaryRelay}</span>
+            </div>
+          </Panel>
 
-        {error && (
-          <p className="font-mono text-xs text-danger max-w-xl mx-auto">{error}</p>
-        )}
+          {error && (
+            <p className="font-mono text-xs text-danger max-w-xl mx-auto">{error}</p>
+          )}
+        </div>
       </section>
 
-      <hr className="border-edge" />
+      <div className="mx-auto max-w-[1080px] px-4 sm:px-6 pt-14 sm:pt-16 space-y-16 sm:space-y-20">
 
       {/* Section 2 — Featured Models (calm 3-card showcase) */}
       <section aria-label="Featured models" className="space-y-6">
@@ -589,6 +593,7 @@ export default function Home() {
           )}
         </div>
       </section>
+      </div>
     </main>
   );
 }
