@@ -12,6 +12,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./scrape": {
+      "types": "./dist/scrape.d.ts",
+      "import": "./dist/scrape.js"
     }
   },
   "scripts": {
@@ -19,6 +23,7 @@
     "test": "echo \"(relay exercised via scripts/e2e)\" && exit 0"
   },
   "dependencies": {
+    "@openweights/core": "workspace:*",
     "nostr-tools": "^2.10.4",
     "ws": "^8.18.0"
   },

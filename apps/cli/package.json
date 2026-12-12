@@ -2,7 +2,7 @@
   "name": "@openweights/cli",
   "version": "0.2.0",
   "type": "module",
-  "description": "OpenWeights CLI — publish/search/info/verify/download kind-2003 model events (PRD §5.5)",
+  "description": "OpenWeights CLI \u2014 publish/search/info/verify/download kind-2003 model events (PRD \u00a75.5)",
   "bin": {
     "ow": "./dist/cli.js"
   },
@@ -13,11 +13,14 @@
   },
   "dependencies": {
     "@openweights/core": "workspace:*",
-    "nostr-tools": "^2.10.4"
+    "@openweights/relay": "workspace:*",
+    "nostr-tools": "^2.10.4",
+    "webtorrent": "^3.0.21"
   },
   "devDependencies": {
     "@types/node": "^22.9.0",
     "@types/ws": "^8.5.13",
+    "bittorrent-tracker": "^11.2.3",
     "typescript": "^5.6.3",
     "vitest": "^2.1.8",
     "ws": "^8.18.0"

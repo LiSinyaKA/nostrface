@@ -19,6 +19,11 @@ export function parseArgs(
     "dataset",
     "no-default-trackers",
     "no-hf-webseed",
+    "no-p2p",
+    "no-dht",
+    "seed",
+    "all",
+    "publish",
   ]),
 ): ParsedArgs {
   const positional: string[] = [];

@@ -6,3 +6,5 @@ packages:
 
 onlyBuiltDependencies:
   - esbuild
+  - node-datachannel
+  - utp-native

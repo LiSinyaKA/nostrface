@@ -14,7 +14,12 @@
  *   ow info <org/model> [--relay ws://a | --relays a,b]
  *   ow verify --event-file ev.json --dir ./downloads
  *   ow download <org/name> --dir ./models [--revision sha] [--author npub]...
- *        [--relay ws://a | --relays a,b]
+ *        [--relay ws://a | --relays a,b] [--no-p2p] [--no-dht] [--tracker url]...
+ *        [--peer-timeout 15s] [--stall-timeout 60s]
+ *        [--seed [--seed-ratio N] [--seed-time 1h]]
+ *   ow seed <dir> --id <org/name> [--torrent f.torrent] [--name N] [--piece-length N]
+ *        [--revision sha] [--author npub]... [--tracker url]... [--no-dht]
+ *        [--seed-ratio N] [--seed-time 1h] [--relay ...]
  *   ow hf-import <org/name> [--dataset] [--revision rev] [--out dir]
  *   ow publish ... [--from-hf <org/name> [--dataset] [--no-hf-webseed]]
  *   ow comment <modelId> --content ... [--relay ws://a | --relays a,b]
@@ -24,7 +29,8 @@
  *
  * Env: OW_NSEC (nsec1... or hex), OW_RELAYS (comma-separated ws:// URLs),
  *      HF_TOKEN (gated/private HF repos; API + huggingface.co web seeds),
- *      OW_TRUSTED_AUTHORS (comma-separated npub/hex for ow download).
+ *      OW_TRUSTED_AUTHORS (comma-separated npub/hex for ow download/seed/scrape),
+ *      OW_ENGINE=none (disable the BitTorrent engine; web seeds only).
  */
 
 import { runPublish } from "./publish.js";
@@ -36,9 +42,13 @@ import { fetchHfRepo, type HfImport } from "./hf.js";
 import { resolveTrackers, type ModelType } from "@openweights/core/node";
 import { runComment, runReport, runSeedStatus } from "./social.js";
 import { runTorznabServer } from "./torznab.js";
+import { runSeed } from "./seed.js";
+import type { SeedPolicy } from "./download.js";
+import type { EngineOptions } from "./engine/types.js";
+import { parseDuration } from "@openweights/relay/scrape";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
-import { parseArgs, flag, flagAll, hasFlag, relayList } from "./args.js";
+import { parseArgs, flag, flagAll, hasFlag, relayList, type ParsedArgs } from "./args.js";
 
 const USAGE = [
   "usage:",
@@ -47,6 +57,8 @@ const USAGE = [
   "  ow info <org/model> [--relay ws://a | --relays a,b]",
   "  ow verify --event-file ev.json --dir ./downloads",
   "  ow download <org/name> --dir ./models [--revision sha] [--author npub]... [--relay ws://a | --relays a,b]",
+  "       [--no-p2p] [--no-dht] [--tracker url]... [--peer-timeout 15s] [--seed [--seed-ratio N] [--seed-time 1h]]",
+  "  ow seed <dir> --id <org/name> [--torrent f.torrent] [--name N] [--piece-length N] [--seed-ratio N] [--seed-time 1h]",
   "  ow hf-import <org/name> [--dataset] [--revision rev] [--out dir]",
   "  ow publish <dir> --from-hf <org/name> [--dataset] [meta flags]   (HF prefill + revision pin + flat webseed)",
   "  ow comment <modelId> --content ... [--relay ws://a | --relays a,b]",
@@ -54,6 +66,39 @@ const USAGE = [
   "  ow report <modelId> --type spam|mislabeled|malware|scam|other [--relay ws://a | --relays a,b]",
   "  ow torznab --port 9117 --relay ws://a [--json]   (Torznab indexer at /api)",
 ].join("\n");
+
+function trustedAuthors(args: ParsedArgs): string[] {
+  return [
+    ...flagAll(args, "author"),
+    ...(process.env.OW_TRUSTED_AUTHORS ?? "").split(",").map((x) => x.trim()).filter(Boolean),
+  ];
+}
+
+function durationFlag(args: ParsedArgs, name: string): number | undefined {
+  const v = flag(args, name);
+  if (v === undefined) return undefined;
+  if (v === "true") throw new Error(`--${name} needs a value (e.g. 30s, 15m, 1h)`);
+  return parseDuration(v);
+}
+
+/** --seed / --seed-ratio N / --seed-time D → policy (undefined = no seeding). */
+function seedPolicy(args: ParsedArgs, always = false): SeedPolicy | undefined {
+  const ratioFlag = flag(args, "seed-ratio");
+  const timeMs = durationFlag(args, "seed-time");
+  if (!always && !hasFlag(args, "seed") && ratioFlag === undefined && timeMs === undefined) return undefined;
+  const policy: SeedPolicy = {};
+  if (ratioFlag !== undefined) {
+    const r = Number(ratioFlag);
+    if (!Number.isFinite(r) || r <= 0) throw new Error("--seed-ratio must be a positive number");
+    policy.ratio = r;
+  }
+  if (timeMs !== undefined) policy.timeMs = timeMs;
+  return policy;
+}
+
+function engineOptions(args: ParsedArgs): EngineOptions {
+  return { dht: !hasFlag(args, "no-dht") };
+}
 
 function envRelays(): string[] {
   return (process.env.OW_RELAYS ?? "")
@@ -198,17 +243,48 @@ export async function main(argv: string[]): Promise<number> {
       if (!modelId) throw new Error(USAGE);
       const dir = flag(args, "dir") ?? ".";
       const relays = relayList(args);
-      const authors = [
-        ...flagAll(args, "author"),
-        ...(process.env.OW_TRUSTED_AUTHORS ?? "").split(",").map((x) => x.trim()).filter(Boolean),
-      ];
       return await runDownload(
         {
           modelId,
           dir,
           relays: relays.length > 0 ? relays : envRelays(),
           revision: flag(args, "revision"),
-          authors,
+          authors: trustedAuthors(args),
+          p2p: !hasFlag(args, "no-p2p"),
+          peerTimeoutMs: durationFlag(args, "peer-timeout"),
+          stallTimeoutMs: durationFlag(args, "stall-timeout"),
+          trackers: flagAll(args, "tracker"),
+          seed: seedPolicy(args),
+          engineOptions: engineOptions(args),
+          log: (s) => process.stderr.write(s),
+        },
+        (s) => process.stdout.write(s),
+      );
+    }
+    case "seed": {
+      const dir = args.positional[0];
+      const modelId = flag(args, "id");
+      if (!dir || !modelId) throw new Error("seed: usage: ow seed <dir> --id <org/name>");
+      const pl = flag(args, "piece-length");
+      const pieceLength = pl !== undefined ? Number(pl) : undefined;
+      if (pieceLength !== undefined && (!Number.isInteger(pieceLength) || pieceLength < 16384 || (pieceLength & (pieceLength - 1)) !== 0)) {
+        throw new Error("seed: --piece-length must be a power of two >= 16384");
+      }
+      const relays = relayList(args);
+      return await runSeed(
+        {
+          dir,
+          modelId,
+          relays: relays.length > 0 ? relays : envRelays(),
+          revision: flag(args, "revision"),
+          authors: trustedAuthors(args),
+          torrentPath: flag(args, "torrent"),
+          name: flag(args, "name"),
+          pieceLength,
+          trackers: flagAll(args, "tracker"),
+          policy: seedPolicy(args, true)!,
+          engineOptions: engineOptions(args),
+          log: (s) => process.stderr.write(s),
         },
         (s) => process.stdout.write(s),
       );

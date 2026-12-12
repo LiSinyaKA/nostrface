@@ -1,11 +1,23 @@
 /**
  * ow download <org/name> --dir ./models --relay ws://... [--revision <sha>]
- *        [--author <npub|hex>]...
+ *        [--author <npub|hex>]... [--no-p2p] [--peer-timeout 15s]
+ *        [--seed [--seed-ratio N | --seed-time 1h]]
  *
  * Resolves the kind-2003 event (newest matching; `--revision` pins an
- * upstream commit, `--author` restricts to trusted publishers), builds the
- * magnet, and downloads over HTTP(S) web seeds with resume (Range against a
- * .part file) and streaming SHA-256 verification.
+ * upstream commit, `--author` restricts to trusted publishers), then:
+ *
+ *   1. BitTorrent engine (webtorrent; peers via trackers/DHT, magnet-only):
+ *      fetches the hybrid torrent through its v1 view straight into --dir
+ *      (BEP-47 pad files are virtual, never written).
+ *   2. HTTP(S) web seeds for anything the engine didn't deliver (no peers →
+ *      metadata timeout, stall, engine unavailable): resume via Range against
+ *      a .part file. Flat HF seeds and legacy/BEP-19 seeds are served here,
+ *      not by the engine (webtorrent's BEP-19 client would request pad files).
+ *   3. Trust boundary (unchanged): every file is re-hashed and compared with
+ *      the event's `sha256` tags; tampered/missing files fail the download.
+ *
+ * If the engine can't load (native addon failure) the download falls back to
+ * web seeds with a warning. `--seed` keeps seeding the verified files.
  *
  * Web seed URL semantics:
  *   ["webseed", base, "flat"]  → base + path   (HF resolve layout)
@@ -23,11 +35,20 @@ import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 
 import { nip19 } from "nostr-tools";
-import { RelayPool, parseModelEvent } from "@openweights/core/node";
+import { RelayPool, createMagnet, parseModelEvent, sha256File } from "@openweights/core/node";
 import type { ParsedModelEvent, WebSeed } from "@openweights/core/node";
 
 import { hfToken } from "./hf.js";
 import { magnetForEvent } from "./magnet.js";
+import {
+  loadEngine,
+  type EngineFactory,
+  type EngineOptions,
+  type FetchResult,
+  type Progress,
+  type SeedSession,
+  type TorrentEngine,
+} from "./engine/index.js";
 
 export interface DownloadFileResult {
   name: string;
@@ -37,6 +58,15 @@ export interface DownloadFileResult {
   size?: number;
   error?: string;
   url?: string;
+  /** where the verified bytes came from */
+  source?: "p2p" | "http";
+}
+
+export interface SeedPolicy {
+  /** stop once uploaded >= ratio * payload size */
+  ratio?: number;
+  /** stop after this long */
+  timeMs?: number;
 }
 
 export interface DownloadInput {
@@ -47,6 +77,23 @@ export interface DownloadInput {
   revision?: string;
   /** trusted publisher pubkeys (hex or npub); empty = any */
   authors?: string[];
+  /** use the BitTorrent engine (default true; `--no-p2p` disables) */
+  p2p?: boolean;
+  /** metadata/peer timeout (default 15 s with web seeds, 120 s without) */
+  peerTimeoutMs?: number;
+  /** abort the engine after this long without progress (default 60 s) */
+  stallTimeoutMs?: number;
+  /** extra trackers announced besides the event's `tracker` tags */
+  trackers?: string[];
+  /** keep seeding after verification (undefined = don't seed) */
+  seed?: SeedPolicy;
+  engineOptions?: EngineOptions;
+  /** test hook: alternate engine factory */
+  engineFactory?: EngineFactory;
+  /** human progress/warnings (stderr in the CLI) */
+  log?: (s: string) => void;
+  /** test hook: resolves when seeding should stop (in addition to the policy) */
+  seedStop?: Promise<void>;
 }
 
 /** Hosts that receive `Authorization: Bearer $HF_TOKEN` (gated repos). */
@@ -228,12 +275,19 @@ export function selectModelEvent(
   return { selected, revisions };
 }
 
-export async function runDownload(
-  input: DownloadInput,
-  write: (s: string) => void = (s) => process.stdout.write(s),
-): Promise<number> {
+export interface ResolveEventInput {
+  modelId: string;
+  relays: string[];
+  revision?: string;
+  authors?: string[];
+}
+
+/** Query relays for kind-2003 events of modelId and pick one (see selectModelEvent). */
+export async function resolveModelEvent(
+  input: ResolveEventInput,
+): Promise<{ selected: ParsedModelEvent | null; revisions: string[] }> {
   if (input.relays.length === 0) {
-    throw new Error("download: no relays configured (use --relay or --relays)");
+    throw new Error("no relays configured (use --relay or --relays)");
   }
   const pool = new RelayPool(input.relays, { timeoutMs: 8000 });
   await pool.connect();
@@ -243,22 +297,140 @@ export async function runDownload(
   } finally {
     pool.close();
   }
-
   const parsedAll = events
     .map((ev) => parseModelEvent(ev))
     .filter((p): p is ParsedModelEvent => p !== null);
-  const { selected: parsed, revisions } = selectModelEvent(parsedAll, {
+  return selectModelEvent(parsedAll, {
     modelId: input.modelId,
     revision: input.revision,
     authors: input.authors,
   });
+}
+
+/** Re-hash every event file under dir against its `sha256` tag. */
+export async function verifyAgainstEvent(
+  files: { name: string; size: number; sha256?: string }[],
+  dir: string,
+): Promise<DownloadFileResult[]> {
+  const out: DownloadFileResult[] = [];
+  for (const f of files) {
+    if (!f.sha256) {
+      out.push({ name: f.name, status: "no-hash-published" });
+      continue;
+    }
+    const dest = safeJoin(dir, f.name);
+    if (!dest) {
+      out.push({ name: f.name, status: "missing", expected: f.sha256, error: "unsafe path in event" });
+      continue;
+    }
+    let size: number;
+    try {
+      const st = await stat(dest);
+      if (!st.isFile()) throw new Error("not a file");
+      size = st.size;
+    } catch {
+      out.push({ name: f.name, status: "missing", expected: f.sha256 });
+      continue;
+    }
+    const actual = await sha256File(dest);
+    out.push({
+      name: f.name,
+      status: actual === f.sha256.toLowerCase() ? "verified" : "tampered",
+      expected: f.sha256,
+      actual,
+      size,
+    });
+  }
+  return out;
+}
+
+const v1Of = (p: ParsedModelEvent): string | undefined => {
+  const x = p.infoHashHex.toLowerCase();
+  return /^[0-9a-f]{40}$/.test(x) ? x : undefined;
+};
+
+function fmtBytes(n: number): string {
+  if (n < 1024) return n + " B";
+  const u = ["KiB", "MiB", "GiB", "TiB"];
+  let v = n;
+  let i = -1;
+  do {
+    v /= 1024;
+    i++;
+  } while (v >= 1024 && i < u.length - 1);
+  return v.toFixed(1) + " " + u[i];
+}
+
+function progressLogger(log: ((s: string) => void) | undefined, label: string): (p: Progress) => void {
+  let last = 0;
+  return (p) => {
+    if (!log) return;
+    const now = Date.now();
+    if (now - last < 1000 && p.progress < 1) return;
+    last = now;
+    log(
+      `[${label}] ${(p.progress * 100).toFixed(1)}% ${fmtBytes(p.downloaded)}/${fmtBytes(p.total)} ` +
+        `peers=${p.peers} down=${fmtBytes(p.downloadSpeed)}/s up=${fmtBytes(p.uploaded)}\n`,
+    );
+  };
+}
+
+/** Seed until the policy (ratio/time) or `stop` fires; `{}` = until stop/SIGINT. */
+export async function seedUntil(
+  session: SeedSession,
+  totalBytes: number,
+  policy: SeedPolicy,
+  stop?: Promise<void>,
+  log?: (s: string) => void,
+): Promise<{ reason: "ratio" | "time" | "stopped" | "signal"; uploaded: number; ratio: number; seededMs: number }> {
+  const started = Date.now();
+  const reason = await new Promise<"ratio" | "time" | "stopped" | "signal">((resolve) => {
+    const timers: NodeJS.Timeout[] = [];
+    const onSig = (): void => done("signal");
+    const done = (r: "ratio" | "time" | "stopped" | "signal"): void => {
+      timers.forEach((t) => clearTimeout(t));
+      process.off("SIGINT", onSig);
+      process.off("SIGTERM", onSig);
+      resolve(r);
+    };
+    process.once("SIGINT", onSig);
+    process.once("SIGTERM", onSig);
+    if (policy.timeMs !== undefined) timers.push(setTimeout(() => done("time"), policy.timeMs));
+    const logp = progressLogger(log, "seed");
+    timers.push(
+      setInterval(() => {
+        const s = session.stats();
+        logp(s);
+        if (policy.ratio !== undefined && totalBytes > 0 && s.uploaded / totalBytes >= policy.ratio) {
+          done("ratio");
+        }
+      }, 500),
+    );
+    stop?.then(() => done("stopped"));
+  });
+  const s = session.stats();
+  await session.stop();
+  return {
+    reason,
+    uploaded: s.uploaded,
+    ratio: totalBytes > 0 ? s.uploaded / totalBytes : 0,
+    seededMs: Date.now() - started,
+  };
+}
+
+export async function runDownload(
+  input: DownloadInput,
+  write: (s: string) => void = (s) => process.stdout.write(s),
+): Promise<number> {
+  if (input.relays.length === 0) {
+    throw new Error("download: no relays configured (use --relay or --relays)");
+  }
+  const { selected: parsed, revisions } = await resolveModelEvent(input);
   if (!parsed) {
     const why = input.revision
       ? `no kind-2003 event for ${input.modelId} at revision ${input.revision}`
       : "no kind-2003 event found for " + input.modelId;
-    write(
-      JSON.stringify({ ok: false, error: why, availableRevisions: revisions }) + "\n",
-    );
+    write(JSON.stringify({ ok: false, error: why, availableRevisions: revisions }) + "\n");
     return 1;
   }
 
@@ -271,15 +443,39 @@ export async function runDownload(
     infoHashV2: parsed.infoHashV2,
     magnet,
   };
+  const warnings: string[] = [];
+  const log = input.log;
+  const httpSeeds = parsed.webSeedEntries;
+  const v1 = v1Of(parsed);
+  const trackers = [...new Set([...(parsed.trackers ?? []), ...(input.trackers ?? [])])];
 
-  if (parsed.webSeedEntries.length === 0) {
+  // ---- 1. BitTorrent engine ----
+  let engine: TorrentEngine | null = null;
+  let fetchRes: FetchResult | null = null;
+  let engineReport: Record<string, unknown> = { used: false };
+  if (input.p2p !== false && v1) {
+    const loaded = await loadEngine(input.engineOptions, input.engineFactory);
+    if (!loaded.engine) {
+      const msg = `torrent engine unavailable (${loaded.error}); falling back to web seeds`;
+      warnings.push(msg);
+      log?.("warning: " + msg + "\n");
+      engineReport = { used: false, error: loaded.error };
+    } else {
+      engine = loaded.engine;
+    }
+  } else if (input.p2p !== false && !v1) {
+    warnings.push("event has no v1 infohash; BitTorrent engine skipped");
+  }
+
+  if (!engine && httpSeeds.length === 0) {
     write(
       JSON.stringify({
         ok: true,
         needs_torrent_client: true,
         ...common,
         files: parsed.files,
-        reason: "no web seeds published; use a torrent client with the magnet",
+        warnings,
+        reason: "no web seeds published and no BitTorrent engine; use a torrent client with the magnet",
       }) + "\n",
     );
     return 0;
@@ -287,18 +483,124 @@ export async function runDownload(
 
   const dir = path.resolve(input.dir);
   await mkdir(dir, { recursive: true });
-  const results = await downloadModelFiles(parsed.files, parsed.webSeedEntries, dir);
-  const allVerified = results.every((r) => r.status === "verified");
-  write(
-    JSON.stringify(
-      {
-        ok: allVerified,
-        ...common,
-        results,
-      },
-      null,
-      2,
-    ) + "\n",
-  );
-  return allVerified ? 0 : 1;
+
+  try {
+    if (engine && v1) {
+      // peers only: HTTP seeds are served by step 2 (see header)
+      const engineMagnet = createMagnet({ infoHashHex: v1, name: input.modelId, trackers });
+      const metadataTimeoutMs = input.peerTimeoutMs ?? (httpSeeds.length > 0 ? 15_000 : 120_000);
+      log?.(`p2p: ${engine.name} [${engine.transports.join(",")}] looking for peers (${metadataTimeoutMs / 1000}s)\n`);
+      fetchRes = await engine.fetch({
+        magnet: engineMagnet,
+        dir,
+        seed: input.seed !== undefined,
+        announce: input.trackers,
+        metadataTimeoutMs,
+        stallTimeoutMs: input.stallTimeoutMs,
+        onProgress: progressLogger(log, "p2p"),
+      });
+      engineReport = {
+        used: true,
+        engine: engine.name,
+        transports: engine.transports,
+        complete: fetchRes.complete,
+        ...(fetchRes.reason ? { reason: fetchRes.reason } : {}),
+        ...(fetchRes.error ? { error: fetchRes.error } : {}),
+        downloaded: fetchRes.stats.downloaded,
+        peers: fetchRes.stats.peers,
+      };
+      if (!fetchRes.complete) {
+        const msg = `p2p incomplete (${fetchRes.reason ?? "unknown"}${fetchRes.error ? ": " + fetchRes.error : ""})`;
+        warnings.push(msg + (httpSeeds.length > 0 ? "; using web seeds" : ""));
+        log?.(msg + "\n");
+      }
+      if (fetchRes.files.length > 0) {
+        const known = new Set(parsed.files.map((f) => f.name));
+        const extra = fetchRes.files.filter((f) => !known.has(f.path)).map((f) => f.path);
+        if (extra.length > 0) {
+          warnings.push(`torrent contains files not listed in the event: ${extra.join(", ")}`);
+        }
+      }
+    }
+
+    // ---- 3a. verify what the engine produced ----
+    let results: DownloadFileResult[] = fetchRes
+      ? (await verifyAgainstEvent(parsed.files, dir)).map((r) =>
+          r.status === "verified" ? { ...r, source: "p2p" as const } : r,
+        )
+      : parsed.files.map((f) => ({ name: f.name, status: "missing" as const, expected: f.sha256 }));
+
+    // ---- 2. web seeds for everything still unverified ----
+    const pending = results.filter((r) => r.status === "missing" || r.status === "tampered");
+    if (pending.length > 0 && httpSeeds.length > 0) {
+      if (fetchRes) log?.(`http: fetching ${pending.length} file(s) from web seeds\n`);
+      const names = new Set(pending.map((r) => r.name));
+      const httpResults = await downloadModelFiles(
+        parsed.files.filter((f) => names.has(f.name)),
+        httpSeeds,
+        dir,
+      );
+      const byName = new Map(
+        httpResults.map((r) => [r.name, r.status === "verified" ? { ...r, source: "http" as const } : r]),
+      );
+      results = results.map((r) => byName.get(r.name) ?? r);
+    }
+
+    const allVerified = results.every((r) => r.status === "verified");
+    const total = parsed.files.reduce((s, f) => s + f.size, 0);
+
+    // ---- seeding ----
+    let session: SeedSession | null = null;
+    if (fetchRes?.session) {
+      if (allVerified) session = fetchRes.session;
+      else await fetchRes.session.stop(); // never seed unverified bytes
+    }
+    if (!session && allVerified && input.seed !== undefined) {
+      if (engine && fetchRes?.torrent) {
+        const s = await engine.seed({ torrent: fetchRes.torrent, dir, announce: input.trackers });
+        if (s.complete) session = s;
+        else {
+          await s.stop();
+          warnings.push(`cannot seed: ${s.missingPieces} piece(s) failed verification`);
+        }
+      } else {
+        warnings.push(
+          engine
+            ? "cannot seed: torrent metadata unavailable (no peers); run `ow seed <dir> --id " +
+                input.modelId + "` to rebuild it from the files"
+            : "cannot seed: BitTorrent engine unavailable",
+        );
+      }
+    }
+
+    write(
+      JSON.stringify(
+        {
+          ok: allVerified,
+          ...common,
+          p2p: engineReport,
+          ...(session ? { seeding: true } : {}),
+          ...(warnings.length > 0 ? { warnings } : {}),
+          results,
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+
+    if (session) {
+      log?.(
+        `seeding ${input.modelId}` +
+          (input.seed?.ratio !== undefined ? ` until ratio ${input.seed.ratio}` : "") +
+          (input.seed?.timeMs !== undefined ? ` for ${Math.round(input.seed.timeMs / 1000)}s` : "") +
+          (input.seed?.ratio === undefined && input.seed?.timeMs === undefined ? " (Ctrl-C to stop)" : "") +
+          "\n",
+      );
+      const r = await seedUntil(session, total, input.seed ?? {}, input.seedStop, log);
+      write(JSON.stringify({ ok: true, seeded: true, infoHash: v1, ...r }) + "\n");
+    }
+    return allVerified ? 0 : 1;
+  } finally {
+    await engine?.destroy();
+  }
 }
