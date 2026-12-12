@@ -13,6 +13,7 @@ import Cli from "./pages/Cli";
 import Privacy from "./pages/Privacy";
 import Terms from "./pages/Terms";
 import Donate from "./pages/Donate";
+import Profile from "./pages/Profile";
 import { ONION_URL } from "./lib/store";
 
 export default function App() {
@@ -25,6 +26,7 @@ export default function App() {
           <Route path="/discover" element={<Discover />} />
           <Route path="/search" element={<Search />} />
           <Route path="/model/:infohash" element={<ModelDetail />} />
+          <Route path="/p/:id" element={<Profile />} />
           <Route path="/swarm" element={<Swarm />} />
           <Route path="/publish" element={<Publish />} />
           <Route path="/cli" element={<Cli />} />

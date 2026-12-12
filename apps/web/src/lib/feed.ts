@@ -605,6 +605,8 @@ export interface PublisherLightning {
   lud16: string | null;
   name: string | null;
   displayName: string | null;
+  about: string | null;
+  website: string | null;
   nip05: string | null;
   /** Pretty display form (e.g. "nostrface.co" for "_@nostrface.co") when verified. */
   nip05Display: string | null;
@@ -677,6 +679,8 @@ export async function fetchPublisherLightning(
       name: typeof profile.name === "string" ? profile.name : null,
       displayName:
         typeof profile.display_name === "string" ? profile.display_name : null,
+      about: typeof profile.about === "string" ? profile.about : null,
+      website: typeof profile.website === "string" ? profile.website : null,
       nip05,
       nip05Display,
       nip05Verified,

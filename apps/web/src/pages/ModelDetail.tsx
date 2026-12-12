@@ -291,7 +291,10 @@ export default function ModelDetail() {
           <div className="flex items-center gap-2.5 flex-wrap font-mono text-xs">
             <span className="text-ink-faint">Publisher:</span>
             {(lightning?.displayName || lightning?.name) && (
-              <span className="inline-flex items-center gap-1.5 font-sans text-xs font-semibold text-ink">
+              <Link
+                to={`/p/${publisherNpub}`}
+                className="inline-flex items-center gap-1.5 font-sans text-xs font-semibold text-ink hover:text-primary transition-colors"
+              >
                 {lightning.picture &&
                   /^https:\/\/nostrface\.co\//.test(lightning.picture) && (
                     <img
@@ -301,13 +304,15 @@ export default function ModelDetail() {
                     />
                   )}
                 <span>{lightning.displayName || lightning.name}</span>
-              </span>
+              </Link>
             )}
             {lightning?.nip05Verified && lightning.nip05Display && (
-              <Badge tone="verified" className="normal-case tracking-normal">
-                <Check className="w-3 h-3" aria-hidden="true" />
-                {lightning.nip05Display}
-              </Badge>
+              <Link to={`/p/${publisherNpub}`}>
+                <Badge tone="verified" className="normal-case tracking-normal hover:border-primary">
+                  <Check className="w-3 h-3" aria-hidden="true" />
+                  {lightning.nip05Display}
+                </Badge>
+              </Link>
             )}
             <button
               type="button"
@@ -322,6 +327,14 @@ export default function ModelDetail() {
                 <Copy className="w-3 h-3 text-ink-faint" aria-hidden="true" />
               )}
             </button>
+            {!(lightning?.displayName || lightning?.name) && (
+              <Link
+                to={`/p/${publisherNpub}`}
+                className="text-primary hover:underline"
+              >
+                Profile →
+              </Link>
+            )}
             <span className={followed ? "text-ok" : "text-ink-faint"}>
               · {followed ? "WoT: Followed publisher" : "Not in follow list"}
             </span>
