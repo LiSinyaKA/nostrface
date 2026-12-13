@@ -4,10 +4,18 @@
  * tabbed usage guides (Install, Pull & Seed, Publish & Import, Run a Relay, Torznab/Agents),
  * and full environment variable reference.
  */
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
+import { nip19 } from "nostr-tools";
+import { loadOrCreateLocalKey } from "@nostrface/core";
 import {
+  BadgeCheck,
+  Check,
+  Copy,
   Download,
+  ExternalLink,
   HardDrive,
+  KeyRound,
   Radio,
   Server,
   ShieldCheck,
@@ -15,15 +23,78 @@ import {
   Upload,
   Wrench,
 } from "lucide-react";
-import { Badge, Chip, CopyCommand, Panel, Tabs } from "../components/ui";
+import { Badge, Chip, CopyCommand, MonoInput, Panel, Tabs } from "../components/ui";
 import { ONION_RELAY_URL, ONION_URL } from "../lib/store";
 
-type CliTab = "install" | "pull" | "publish" | "relay" | "agents";
+type CliTab = "install" | "pull" | "publish" | "verify" | "relay" | "agents";
 
 const INSTALL_CMD = "curl -fsSL https://nostrface.co/install.sh | sh";
 
+function toHexPubkey(raw: string): string | null {
+  const s = raw.trim();
+  if (/^[0-9a-f]{64}$/i.test(s)) return s.toLowerCase();
+  if (/^npub1[0-9a-z]+$/i.test(s)) {
+    try {
+      const dec = nip19.decode(s);
+      if (dec.type === "npub" && typeof dec.data === "string") return dec.data.toLowerCase();
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export default function Cli() {
-  const [tab, setTab] = useState<CliTab>("install");
+  const location = useLocation();
+  const [tab, setTab] = useState<CliTab>(() =>
+    location.hash === "#verify" ? "verify" : "install",
+  );
+  const [handleInput, setHandleInput] = useState("yourlab");
+  const [keyInput, setKeyInput] = useState(() => {
+    try {
+      const { pubkey } = loadOrCreateLocalKey();
+      return nip19.npubEncode(pubkey);
+    } catch {
+      return "";
+    }
+  });
+  const [copiedJson, setCopiedJson] = useState(false);
+
+  useEffect(() => {
+    if (location.hash === "#verify") setTab("verify");
+  }, [location.hash]);
+
+  const cleanHandle = useMemo(
+    () => handleInput.trim().toLowerCase().replace(/[^a-z0-9._-]/g, "") || "yourlab",
+    [handleInput],
+  );
+  const resolvedHex = useMemo(() => toHexPubkey(keyInput), [keyInput]);
+  const sampleNostrJson = useMemo(
+    () =>
+      JSON.stringify(
+        {
+          names: {
+            [cleanHandle]: resolvedHex ?? "<64-char-hex-pubkey>",
+          },
+          relays: {
+            [resolvedHex ?? "<64-char-hex-pubkey>"]: ["wss://relay.nostrface.co"],
+          },
+        },
+        null,
+        2,
+      ),
+    [cleanHandle, resolvedHex],
+  );
+
+  const copyNostrJson = async () => {
+    try {
+      await navigator.clipboard.writeText(sampleNostrJson);
+      setCopiedJson(true);
+      setTimeout(() => setCopiedJson(false), 1500);
+    } catch {
+      /* denied */
+    }
+  };
 
   return (
     <main className="mx-auto max-w-[1440px] px-4 sm:px-6 py-6 space-y-5">
@@ -102,6 +173,7 @@ export default function Cli() {
               { value: "install", label: "Install CLI" },
               { value: "pull", label: "Pull & Seed" },
               { value: "publish", label: "Publish & Import" },
+              { value: "verify", label: "Verify Identity (NIP-05)" },
               { value: "relay", label: "Run a Relay" },
               { value: "agents", label: "Torznab & Agents" },
             ]}
@@ -274,6 +346,131 @@ export default function Cli() {
                   <CopyCommand command="nf import pirateface --limit 25 --with-health --nsec $NF_NSEC" />
                   <CopyCommand command="nf scrape --all --publish --nsec $NF_NSEC" />
                 </div>
+              </div>
+            </div>
+          )}
+
+          {tab === "verify" && (
+            <div role="tabpanel" id="verify" className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="space-y-4">
+                <div className="flex items-center gap-2">
+                  <BadgeCheck className="w-4 h-4 text-primary" aria-hidden="true" />
+                  <h2 className="font-display text-base font-bold text-ink">
+                    Verified Publisher Badges (Zero Nostr Expertise Needed)
+                  </h2>
+                </div>
+                <p className="font-mono text-xs text-ink-dim leading-relaxed">
+                  New to Nostr? Think of a Nostr keypair like an <code className="text-ink">SSH / GPG</code> key: <code className="text-ink">npub1…</code> is your public ID (safe to share) and <code className="text-ink">nsec1…</code> signs your model releases.{" "}
+                  <strong className="text-ink">NIP-05</strong> is simply DNS domain verification — a tiny static JSON file at{" "}
+                  <code className="text-ink">/.well-known/nostr.json</code> proving a human-readable handle like{" "}
+                  <code className="text-primary">qwen@your-lab.org</code> or{" "}
+                  <code className="text-primary">yourlab@nostrface.co</code> belongs to your public key.
+                </p>
+
+                <div className="space-y-2.5 font-mono text-xs">
+                  <div className="rounded border border-edge bg-panel-subtle p-3.5 space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-ink font-semibold">Option A — Verify on your own domain (self-serve, 2 min)</span>
+                      <Badge tone="verified">Permissionless</Badge>
+                    </div>
+                    <ol className="list-decimal list-inside space-y-1 text-[11px] text-ink-dim">
+                      <li>Paste your <code className="text-ink">npub1…</code> on the right to get your 64-char hex pubkey + <code className="text-ink">nostr.json</code>.</li>
+                      <li>Upload it to <code className="text-ink">https://your-domain/.well-known/nostr.json</code> with header <code className="text-ink">Access-Control-Allow-Origin: *</code>.</li>
+                      <li>Set <code className="text-ink">nip05: "{cleanHandle}@your-domain"</code> in your Nostr profile (<code className="text-ink">kind:0</code>) — every model you sign immediately gets a verified green checkmark.</li>
+                    </ol>
+                  </div>
+
+                  <div className="rounded border border-edge bg-panel-subtle p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-ink font-semibold">Option B — Claim {cleanHandle}@nostrface.co + /p/{cleanHandle}</span>
+                      <Badge tone="info">GitHub PR</Badge>
+                    </div>
+                    <p className="text-[11px] text-ink-dim">
+                      Don&apos;t want to host your own domain? Open a 1-line PR adding your handle + hex pubkey to{" "}
+                      <code className="text-ink">apps/web/public/.well-known/nostr.json</code>. Once merged, your models show{" "}
+                      <code className="text-primary">{cleanHandle}@nostrface.co</code> and unlock a clean profile URL at{" "}
+                      <code className="text-ink">nostrface.co/p/{cleanHandle}</code>.
+                    </p>
+                    <a
+                      href="https://github.com/nostrface/nostrface/edit/main/apps/web/public/.well-known/nostr.json"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="ow-btn-primary inline-flex items-center gap-1.5 rounded bg-primary px-3 py-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover"
+                    >
+                      Edit nostr.json on GitHub
+                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                    </a>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <KeyRound className="w-4 h-4 text-primary" aria-hidden="true" />
+                    <h2 className="font-display text-base font-bold text-ink">
+                      NIP-05 Config Generator
+                    </h2>
+                  </div>
+                  <Badge tone={resolvedHex ? "verified" : "claimed"}>
+                    {resolvedHex ? "Valid pubkey" : "Enter npub / hex"}
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <label className="space-y-1 font-mono text-[11px]">
+                    <span className="text-ink-faint uppercase tracking-wider">Handle name</span>
+                    <MonoInput
+                      value={handleInput}
+                      onChange={(e) => setHandleInput(e.target.value)}
+                      placeholder="yourlab"
+                      aria-label="Desired NIP-05 handle name"
+                    />
+                  </label>
+                  <label className="sm:col-span-2 space-y-1 font-mono text-[11px]">
+                    <span className="text-ink-faint uppercase tracking-wider">Your npub1… or 64-hex pubkey</span>
+                    <MonoInput
+                      value={keyInput}
+                      onChange={(e) => setKeyInput(e.target.value)}
+                      placeholder="npub1..."
+                      aria-label="Nostr public key (npub or hex)"
+                    />
+                  </label>
+                </div>
+
+                {resolvedHex && (
+                  <div className="rounded border border-edge bg-panel-subtle px-3 py-2 font-mono text-[11px] text-ink-dim break-all">
+                    <span className="text-ink-faint uppercase tracking-wider mr-2">Hex pubkey:</span>
+                    <span className="text-primary">{resolvedHex}</span>
+                  </div>
+                )}
+
+                <div className="rounded border border-edge bg-panel-subtle overflow-hidden">
+                  <div className="flex items-center justify-between px-3 py-2 border-b border-edge bg-panel">
+                    <span className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                      /.well-known/nostr.json
+                    </span>
+                    <button
+                      type="button"
+                      onClick={copyNostrJson}
+                      className="inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-dim hover:text-primary hover:bg-panel-elevated transition-colors cursor-pointer"
+                    >
+                      {copiedJson ? <Check className="w-3 h-3 text-ok" /> : <Copy className="w-3 h-3" />}
+                      {copiedJson ? "Copied" : "Copy JSON"}
+                    </button>
+                  </div>
+                  <pre className="p-3 font-mono text-[11px] text-ink overflow-x-auto leading-relaxed">
+                    {sampleNostrJson}
+                  </pre>
+                </div>
+
+                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
+                  Test any verified handle with curl
+                </div>
+                <CopyCommand
+                  command={`curl -fsSL "https://nostrface.co/.well-known/nostr.json?name=${cleanHandle}"`}
+                  compact
+                />
               </div>
             </div>
           )}

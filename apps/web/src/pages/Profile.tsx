@@ -275,6 +275,15 @@ export default function Profile() {
                     <ExternalLink className="w-3 h-3" aria-hidden="true" />
                   </a>
                 )}
+                {!profile?.nip05Verified && (
+                  <Link
+                    to="/cli#verify"
+                    className="inline-flex items-center gap-1 text-[11px] text-ink-faint hover:text-primary transition-colors"
+                    title="Verify this publisher key with your domain or claim an @nostrface.co handle"
+                  >
+                    Verify this key (NIP-05) →
+                  </Link>
+                )}
               </div>
 
               {profile?.about && (
