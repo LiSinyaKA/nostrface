@@ -53,6 +53,11 @@ import {
   Tabs,
 } from "../components/ui";
 import { HealthBadge, TrustBadge, TypeBadge } from "../components/HealthBadge";
+import {
+  CodeFileViewer,
+  ModelCardViewer,
+  isPreviewableFile,
+} from "../components/FilePreview";
 import { resolveHealth } from "../lib/health";
 import {
   downloadCommandFor,
@@ -63,7 +68,7 @@ import {
   truncPubkey,
 } from "../lib/format";
 
-type DetailTab = "files" | "comments" | "seeding" | "reports";
+type DetailTab = "card" | "files" | "comments" | "seeding" | "reports";
 type DownloadTab = "cli" | "bittorrent" | "webseeds";
 
 function resolveFromCache(infoHash: string): ParsedModelEvent | null {
@@ -73,13 +78,15 @@ function resolveFromCache(infoHash: string): ParsedModelEvent | null {
 export default function ModelDetail() {
   const { infohash = "" } = useParams();
   const [copied, setCopied] = useState<string | null>(null);
-  const [tab, setTab] = useState<DetailTab>("files");
+  const [tab, setTab] = useState<DetailTab>("card");
   const [downloadTab, setDownloadTab] = useState<DownloadTab>("cli");
   const [autoSeed, setAutoSeed] = useState(true);
   const [resolved, setResolved] = useState<ParsedModelEvent | null>(null);
+  const [previewFile, setPreviewFile] = useState<{ name: string; size: number; sha256?: string } | null>(null);
 
   useEffect(() => {
     setResolved(resolveFromCache(infohash));
+    setPreviewFile(null);
   }, [infohash]);
 
   const { models, status } = useModelFeed(
@@ -834,7 +841,7 @@ export default function ModelDetail() {
         </Panel>
       </div>
 
-      {/* Tabs: Files | Comments | Seeding | Reports & Event */}
+      {/* Tabs: Model Card | Files | Comments | Seeding | Reports & Event */}
       <Panel className="overflow-hidden">
         <div className="px-4 sm:px-5 pt-2">
           <Tabs<DetailTab>
@@ -842,6 +849,7 @@ export default function ModelDetail() {
             value={tab}
             onChange={setTab}
             options={[
+              { value: "card", label: "Model Card" },
               { value: "files", label: `Files (${m.files.length})` },
               { value: "comments", label: `Comments (${comments.length})` },
               { value: "seeding", label: `Seeding (${statuses.length})` },
@@ -851,8 +859,27 @@ export default function ModelDetail() {
         </div>
 
         <div className="p-4 sm:p-5">
+          {tab === "card" && (
+            <div role="tabpanel">
+              <ModelCardViewer
+                model={m}
+                onSelectFile={(f) => {
+                  setPreviewFile(f);
+                  setTab("files");
+                }}
+              />
+            </div>
+          )}
+
           {tab === "files" && (
             <div role="tabpanel" className="space-y-4">
+              {previewFile && (
+                <CodeFileViewer
+                  model={m}
+                  file={previewFile}
+                  onClose={() => setPreviewFile(null)}
+                />
+              )}
               {m.files.length === 0 ? (
                 <p className="font-mono text-xs text-ink-dim">No file entries published in this event.</p>
               ) : (
@@ -863,48 +890,77 @@ export default function ModelDetail() {
                         <th scope="col" className="py-2 pr-3">Path</th>
                         <th scope="col" className="py-2 px-3 text-right">Size</th>
                         <th scope="col" className="py-2 px-3">SHA-256</th>
-                        <th scope="col" className="py-2 pl-3 text-right">Status</th>
+                        <th scope="col" className="py-2 pl-3 text-right">Status / Preview</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-edge/70 font-mono text-xs">
-                      {m.files.map((f) => (
-                        <tr key={f.name} className="hover:bg-panel-elevated/50">
-                          <th scope="row" className="py-2.5 pr-3 font-normal text-ink break-all">
-                            {f.name}
-                          </th>
-                          <td className="py-2.5 px-3 text-right text-ink-dim whitespace-nowrap tabular-nums">
-                            {humanSize(f.size)}
-                          </td>
-                          <td className="py-2.5 px-3 text-ink-dim whitespace-nowrap">
-                            {f.sha256 ? (
-                              <span className="inline-flex items-center gap-1.5">
-                                <span title={f.sha256}>{truncHex(f.sha256, 10, 8)}</span>
+                      {m.files.map((f) => {
+                        const canPreview = isPreviewableFile(f.name, f.size);
+                        const isOpen = previewFile?.name === f.name;
+                        return (
+                          <tr key={f.name} className="hover:bg-panel-elevated/50">
+                            <th scope="row" className="py-2.5 pr-3 font-normal text-ink break-all">
+                              {canPreview ? (
                                 <button
                                   type="button"
-                                  onClick={() => copy(`sha:${f.name}`, f.sha256!)}
-                                  className="text-ink-faint hover:text-primary cursor-pointer"
-                                  aria-label={`Copy SHA-256 for ${f.name}`}
+                                  onClick={() => setPreviewFile(isOpen ? null : f)}
+                                  className="text-left hover:text-primary hover:underline cursor-pointer"
                                 >
-                                  {copied === `sha:${f.name}` ? (
-                                    <Check className="w-3 h-3 text-ok" />
-                                  ) : (
-                                    <Copy className="w-3 h-3" />
-                                  )}
+                                  {f.name}
                                 </button>
+                              ) : (
+                                f.name
+                              )}
+                            </th>
+                            <td className="py-2.5 px-3 text-right text-ink-dim whitespace-nowrap tabular-nums">
+                              {humanSize(f.size)}
+                            </td>
+                            <td className="py-2.5 px-3 text-ink-dim whitespace-nowrap">
+                              {f.sha256 ? (
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span title={f.sha256}>{truncHex(f.sha256, 10, 8)}</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => copy(`sha:${f.name}`, f.sha256!)}
+                                    className="text-ink-faint hover:text-primary cursor-pointer"
+                                    aria-label={`Copy SHA-256 for ${f.name}`}
+                                  >
+                                    {copied === `sha:${f.name}` ? (
+                                      <Check className="w-3 h-3 text-ok" />
+                                    ) : (
+                                      <Copy className="w-3 h-3" />
+                                    )}
+                                  </button>
+                                </span>
+                              ) : (
+                                <span className="text-ink-faint">not published</span>
+                              )}
+                            </td>
+                            <td className="py-2.5 pl-3 text-right whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1.5 justify-end">
+                                {canPreview && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setPreviewFile(isOpen ? null : f)}
+                                    className={`rounded border px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider transition-colors cursor-pointer ${
+                                      isOpen
+                                        ? "border-primary bg-primary-tint text-primary"
+                                        : "border-edge-strong bg-panel-subtle text-ink-dim hover:border-primary hover:text-primary"
+                                    }`}
+                                  >
+                                    {isOpen ? "Close" : "Preview"}
+                                  </button>
+                                )}
+                                {f.sha256 ? (
+                                  <Badge tone="verified">SHA-256</Badge>
+                                ) : (
+                                  <Badge tone="unverified">No hash</Badge>
+                                )}
                               </span>
-                            ) : (
-                              <span className="text-ink-faint">not published</span>
-                            )}
-                          </td>
-                          <td className="py-2.5 pl-3 text-right whitespace-nowrap">
-                            {f.sha256 ? (
-                              <Badge tone="verified">SHA-256</Badge>
-                            ) : (
-                              <Badge tone="unverified">No hash</Badge>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>

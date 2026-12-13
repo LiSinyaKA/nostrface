@@ -81,7 +81,7 @@ export function getCachedModel(infoHashHex: string): ParsedModelEvent | undefine
 const FEED_CACHE_VERSION = "v2";
 
 /** Initial REQ `limit`; older events are fetched with an `until` cursor. */
-export const FEED_PAGE_LIMIT = 500;
+export const FEED_PAGE_LIMIT = 2500;
 
 /** Per-page REQ limit; `localStorage["openweights:feedLimit"]` overrides it
  *  (handy for exercising the `until` cursor against a small relay). */
@@ -313,7 +313,7 @@ export function useModelFeed(
 // ---------------------------------------------------------------------------
 
 const HEALTH_CACHE_KEY = "health:v1";
-const HEALTH_LIMIT = 400;
+const HEALTH_LIMIT = 2500;
 
 export interface UseSwarmHealthResult {
   index: HealthIndex;

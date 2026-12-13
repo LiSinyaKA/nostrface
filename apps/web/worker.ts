@@ -493,6 +493,72 @@ export default {
       });
     }
 
+    // Edge-cached, SSRF-locked text/code preview proxy for Model Card (README.md) & config files.
+    // Strictly allowlists huggingface.co /resolve/ URLs and caps payload at 512 KiB.
+    if (pathname === "/api/file-preview") {
+      const targetRaw = url.searchParams.get("url") ?? "";
+      let targetUrl: URL;
+      try {
+        targetUrl = new URL(targetRaw);
+      } catch {
+        return new Response(JSON.stringify({ error: "invalid_url" }), {
+          status: 400,
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+        });
+      }
+      const allowedHost =
+        targetUrl.protocol === "https:" &&
+        (targetUrl.hostname === "huggingface.co" || targetUrl.hostname === "hf.co") &&
+        targetUrl.pathname.includes("/resolve/");
+      if (!allowedHost) {
+        return new Response(JSON.stringify({ error: "host_not_allowed" }), {
+          status: 403,
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+        });
+      }
+
+      const MAX_PREVIEW_BYTES = 524_288; // 512 KiB
+      try {
+        const upstream = await fetch(targetUrl.toString(), {
+          cf: { cacheTtl: 3600, cacheEverything: true },
+          headers: { "User-Agent": "NostrFace-Preview/1.0" },
+          redirect: "follow",
+        } as RequestInit);
+        if (!upstream.ok) {
+          return new Response(JSON.stringify({ error: `upstream_${upstream.status}` }), {
+            status: upstream.status === 404 ? 404 : 502,
+            headers: { "Content-Type": "application/json; charset=utf-8" },
+          });
+        }
+        const cl = Number(upstream.headers.get("content-length") ?? "0");
+        if (Number.isFinite(cl) && cl > MAX_PREVIEW_BYTES) {
+          return new Response(JSON.stringify({ error: "file_too_large", maxBytes: MAX_PREVIEW_BYTES }), {
+            status: 413,
+            headers: { "Content-Type": "application/json; charset=utf-8" },
+          });
+        }
+        const buf = await upstream.arrayBuffer();
+        if (buf.byteLength > MAX_PREVIEW_BYTES) {
+          return new Response(JSON.stringify({ error: "file_too_large", maxBytes: MAX_PREVIEW_BYTES }), {
+            status: 413,
+            headers: { "Content-Type": "application/json; charset=utf-8" },
+          });
+        }
+        return new Response(buf, {
+          headers: {
+            "Content-Type": "text/plain; charset=utf-8",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
+          },
+        });
+      } catch {
+        return new Response(JSON.stringify({ error: "upstream_fetch_failed" }), {
+          status: 502,
+          headers: { "Content-Type": "application/json; charset=utf-8" },
+        });
+      }
+    }
+
     // Dynamic 1200x630 PNG OG image for models/datasets (/og/model/:hash.png)
     const ogModelMatch = pathname.match(/^\/og\/model\/([0-9a-f]{40,64})\.png$/i);
     if (ogModelMatch) {
