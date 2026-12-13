@@ -64,7 +64,7 @@ interface RelayStats {
 }
 
 const RELAY_ORIGIN = "https://relay.nostrface.co";
-const ONION_HOST = "pwxvz4nnlzm42wvm6lc6onqwgm3gvevlyt6v4zwqbikx7qyctmtln7id.onion";
+const ONION_HOST = "nostrfacer765mwwdv5rktad4zxdbs33x3d2bbnxpkd4juk4f6v5ityd.onion";
 const ONION_URL = `http://${ONION_HOST}/`;
 const ONION_RELAY = `ws://${ONION_HOST}/relay`;
 

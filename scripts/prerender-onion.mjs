@@ -46,7 +46,7 @@ const ROOT = path.resolve(arg("--root", "/var/www/nostrface"));
 const RELAY_HTTP = arg("--relay-http", "http://127.0.0.1:7777").replace(/\/+$/, "");
 const ONION_HOST = arg(
   "--onion",
-  "pwxvz4nnlzm42wvm6lc6onqwgm3gvevlyt6v4zwqbikx7qyctmtln7id.onion",
+  "nostrfacer765mwwdv5rktad4zxdbs33x3d2bbnxpkd4juk4f6v5ityd.onion",
 );
 
 const opts = {

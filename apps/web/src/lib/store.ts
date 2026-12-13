@@ -9,7 +9,7 @@ const FOLLOWS_KEY = "openweights:follows";
 const MUTES_KEY = "openweights:mutes";
 
 export const ONION_HOSTNAME =
-  "pwxvz4nnlzm42wvm6lc6onqwgm3gvevlyt6v4zwqbikx7qyctmtln7id.onion";
+  "nostrfacer765mwwdv5rktad4zxdbs33x3d2bbnxpkd4juk4f6v5ityd.onion";
 export const ONION_URL = `http://${ONION_HOSTNAME}`;
 export const ONION_RELAY_URL = `ws://${ONION_HOSTNAME}/relay`;
 
