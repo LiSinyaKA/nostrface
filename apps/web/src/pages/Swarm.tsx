@@ -214,12 +214,12 @@ export default function Swarm() {
   }, [endangeredAll, pledgeGb]);
 
   const pledgeCmd = useMemo(() => {
-    if (pledged.picked.length === 0) return "nf scrape --all";
-    return pledged.picked
-      .slice(0, 3)
-      .map((r) => downloadCommandFor(r.m, true))
-      .join(" && ");
-  }, [pledged.picked]);
+    const budget =
+      pledgeGb >= 1024
+        ? `${(pledgeGb / 1024).toFixed(pledgeGb % 1024 === 0 ? 0 : 1)}T`
+        : `${pledgeGb}G`;
+    return `nf pledge --disk ${budget} --upload-limit 5M`;
+  }, [pledgeGb]);
 
   const copySeed = async (id: string, cmd: string) => {
     try {

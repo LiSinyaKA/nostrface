@@ -197,9 +197,9 @@ export default function Cli() {
                 </p>
                 <CopyCommand command={INSTALL_CMD} />
                 <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-2">
-                  Verify install &amp; query the live relay
+                  Verify install or launch the autopilot seeder wizard
                 </div>
-                <CopyCommand command="nf --help" />
+                <CopyCommand command="nf pledge" />
                 <CopyCommand command='nf search "qwen"' />
               </div>
 
@@ -211,11 +211,11 @@ export default function Cli() {
                   </h2>
                 </div>
                 <p className="font-mono text-xs text-ink-dim leading-relaxed">
-                  Multi-arch (<code className="text-ink">amd64</code> + <code className="text-ink">arm64</code>) container with <code className="text-ink">nf</code> and BitTorrent transports pre-built. Mount your existing model folders read-only to cross-seed with 0 extra disk:
+                  Multi-arch (<code className="text-ink">amd64</code> + <code className="text-ink">arm64</code>) container with <code className="text-ink">nf</code> and BitTorrent transports pre-built. Pledge disk to auto-rescue endangered swarms, or mount existing caches read-only:
                 </p>
-                <CopyCommand command="docker run -d --name nostrface-seeder -p 51413:51413/tcp -p 51413:51413/udp -v ~/.cache/huggingface:/models/hf:ro -v ~/.ollama/models:/models/ollama:ro ghcr.io/nostrface/nf" />
+                <CopyCommand command="docker run -d --name nostrface-seeder -p 51413:51413/tcp -p 51413:51413/udp -v nf-data:/data ghcr.io/nostrface/nf pledge --disk 50G --upload-limit 5M --yes" />
                 <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
-                  Or via docker compose (from the repo root)
+                  Or cross-seed existing local caches (0 extra disk) via docker compose
                 </div>
                 <CopyCommand command="docker compose -f docker-compose.seeder.yml up -d" />
                 <ul className="space-y-2 font-mono text-xs text-ink-dim pt-1">
@@ -282,6 +282,11 @@ export default function Cli() {
                 </p>
                 <div className="space-y-2">
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                    Autopilot seeder wizard (auto-picks endangered swarms, disk &amp; upload caps, boot autostart)
+                  </div>
+                  <CopyCommand command="nf pledge --disk 50G --upload-limit 5M" />
+                  <CopyCommand command="nf pledge --dry-run --disk 50G   # preview models before downloading" />
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
                     Cross-seed Ollama, LM Studio, ModelScope, HF &amp; NAS (0 extra disk)
                   </div>
                   <CopyCommand command="nf cross-seed --auto --dry-run" />

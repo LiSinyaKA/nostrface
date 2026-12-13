@@ -32,6 +32,12 @@ export function parseArgs(
     "auto",
     "daemon",
     "chat",
+    "yes",
+    "reconfigure",
+    "startup",
+    "no-startup",
+    "no-cross-seed",
+    "uninstall",
   ]),
 ): ParsedArgs {
   const positional: string[] = [];

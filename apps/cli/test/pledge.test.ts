@@ -1,0 +1,148 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { rm, mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+
+import { parseDiskSize, pickPledgeModels, runPledge, type StatsArchiveEntry } from "../src/pledge.js";
+import { makeFixtureDir } from "./helpers.js";
+
+const cleanups: (() => Promise<void>)[] = [];
+afterEach(async () => {
+  while (cleanups.length > 0) {
+    const fn = cleanups.pop();
+    if (fn) await fn();
+  }
+});
+
+describe("nf pledge", () => {
+  it("parses human disk sizes cleanly", () => {
+    expect(parseDiskSize("50G")).toBe(50 * 1024 ** 3);
+    expect(parseDiskSize("200GB")).toBe(200 * 1024 ** 3);
+    expect(parseDiskSize("1.5T")).toBe(Math.round(1.5 * 1024 ** 4));
+    expect(parseDiskSize("512M")).toBe(512 * 1024 ** 2);
+    expect(parseDiskSize("4096B")).toBe(4096);
+    expect(() => parseDiskSize("nope")).toThrow(/invalid disk size/);
+  });
+
+  it("prioritizes active endangered swarms then high-leecher 0-seeder swarms within disk cap", () => {
+    const GiB = 1024 ** 3;
+    const archives: StatsArchiveEntry[] = [
+      {
+        modelId: "org/healthy-huge",
+        infoHashHex: "1111111111111111111111111111111111111111",
+        totalSize: 10 * GiB,
+        seeders: 25,
+        leechers: 100,
+        hashesPublished: true,
+      },
+      {
+        modelId: "org/endangered-hot",
+        infoHashHex: "2222222222222222222222222222222222222222",
+        totalSize: 15 * GiB,
+        seeders: 1,
+        leechers: 44,
+        hashesPublished: true,
+      },
+      {
+        modelId: "org/dead-hot",
+        infoHashHex: "3333333333333333333333333333333333333333",
+        totalSize: 12 * GiB,
+        seeders: 0,
+        leechers: 30,
+        hashesPublished: true,
+      },
+      {
+        modelId: "org/unverified-skip",
+        infoHashHex: "4444444444444444444444444444444444444444",
+        totalSize: 5 * GiB,
+        seeders: 1,
+        leechers: 99,
+        hashesPublished: false,
+      },
+      {
+        modelId: "org/already-seeded",
+        infoHashHex: "5555555555555555555555555555555555555555",
+        totalSize: 4 * GiB,
+        seeders: 1,
+        leechers: 80,
+        hashesPublished: true,
+      },
+      {
+        modelId: "org/too-big",
+        infoHashHex: "6666666666666666666666666666666666666666",
+        totalSize: 40 * GiB,
+        seeders: 1,
+        leechers: 60,
+        hashesPublished: true,
+      },
+    ];
+
+    const { picked, usedBytes } = pickPledgeModels(
+      archives,
+      30 * GiB,
+      new Set(["org/already-seeded"]),
+    );
+
+    expect(picked.map((a) => a.modelId)).toEqual(["org/endangered-hot", "org/dead-hot"]);
+    expect(usedBytes).toBe(27 * GiB);
+  });
+
+  it("supports --dry-run planning against a mocked stats endpoint", async () => {
+    const tmp = await makeFixtureDir("pledge");
+    cleanups.push(() => rm(tmp, { recursive: true, force: true }));
+    const modelDir = path.join(tmp, "seeded");
+    const cfgPath = path.join(tmp, "seeder.json");
+    await mkdir(modelDir, { recursive: true });
+    await writeFile(path.join(modelDir, "existing.bin"), Buffer.alloc(1024));
+
+    const GiB = 1024 ** 3;
+    const mockFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          archives: [
+            {
+              modelId: "BAAI/bge-m3",
+              infoHashHex: "dd37a285d8ac9b8be22ba8034ee25ba94fef8e5c",
+              totalSize: 4 * GiB,
+              seeders: 1,
+              leechers: 12,
+              hashesPublished: true,
+            },
+            {
+              modelId: "Qwen/Qwen3-8B",
+              infoHashHex: "71fc4a625b810000000000000000000000000000",
+              totalSize: 16 * GiB,
+              seeders: 2,
+              leechers: 8,
+              hashesPublished: true,
+            },
+          ],
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      )) as unknown as typeof fetch;
+
+    let out = "";
+    const code = await runPledge(
+      {
+        diskBudgetBytes: 10 * GiB,
+        uploadLimitBytes: 5 * 1024 * 1024,
+        dir: modelDir,
+        configPath: cfgPath,
+        relays: [],
+        dryRun: true,
+        yes: true,
+        includeCrossSeed: false,
+        fetchImpl: mockFetch,
+      },
+      (s) => {
+        out += s;
+      },
+    );
+
+    expect(code).toBe(0);
+    const parsed = JSON.parse(out);
+    expect(parsed.ok).toBe(true);
+    expect(parsed.dryRun).toBe(true);
+    expect(parsed.plannedDownloads).toHaveLength(1);
+    expect(parsed.plannedDownloads[0].modelId).toBe("BAAI/bge-m3");
+  });
+});

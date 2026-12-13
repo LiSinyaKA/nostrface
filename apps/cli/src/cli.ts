@@ -47,6 +47,7 @@ import { runTorznabServer } from "./torznab.js";
 import { runSeed } from "./seed.js";
 import { runSeedHfCache } from "./seed-hf-cache.js";
 import { runCrossSeed } from "./cross-seed.js";
+import { parseDiskSize, runPledge } from "./pledge.js";
 import { runModel, type RuntimeChoice } from "./run.js";
 import { runScrape } from "./scrape.js";
 import { runImport, type ImportSource } from "./import.js";
@@ -65,6 +66,7 @@ const USAGE = [
   "  nf run <org/name|infohash> [--dir ./models] [--runtime auto|llama-server|llama-cli|mlx-lm|vllm|ollama] [--file quant.gguf] [--port 8080] [--chat] [--dry-run] [-- <runtime args>]",
   "  nf seed <dir> --id <org/name> [--torrent f.torrent] [--name N] [--piece-length N] [--upload-limit 10M] [--bt-port 51413] [--max-conns 55] [--seed-ratio N] [--seed-time 1h]",
   "  nf seed-hf-cache [cacheDir] [--publish --nsec nsec1...] [--dry-run] [--filter substr] [--type model|dataset] [--limit N] [--upload-limit 10M] [--bt-port 51413] [--seed-ratio N] [--seed-time 1h]",
+  "  nf pledge [--disk 50G] [--upload-limit 5M] [--dir <path>] [--bt-port 51413] [--max-conns 40] [--yes] [--dry-run] [--reconfigure] [--startup | --no-startup] [--no-cross-seed] [--uninstall]",
   "  nf cross-seed [--auto] [--dir <path>]... [--staging-dir <path>] [--dry-run] [--watch 30m | --daemon] [--filter substr] [--type model|dataset] [--limit N] [--upload-limit 10M] [--bt-port 51413] [--max-conns 55] [--seed-ratio N] [--seed-time 1h]",
   "  nf publish <dir> --id org/name [--type model|dataset] [meta flags] [--tracker url]... [--no-default-trackers] [--relays ws://...] [--nsec nsec1...]",
   "  nf search <query> [--relay ws://a | --relays a,b]",
@@ -438,6 +440,52 @@ export async function main(argv: string[]): Promise<number> {
           noDefaultTrackers: hasFlag(args, "no-default-trackers"),
           policy: seedPolicy(args, true),
           engineOptions: engineOptions(args),
+          log: (s) => process.stderr.write(s),
+        },
+        (s) => process.stdout.write(s),
+      );
+    }
+    case "pledge":
+    case "auto-seed": {
+      const relays = relayList(args);
+      const diskRaw = flag(args, "disk") ?? process.env.NF_DISK_BUDGET;
+      const diskBudgetBytes = diskRaw !== undefined ? parseDiskSize(diskRaw) : undefined;
+      const upRaw = flag(args, "upload-limit") ?? process.env.NF_UPLOAD_LIMIT;
+      const uploadLimitBytes = upRaw !== undefined ? parseByteRate(upRaw, "upload-limit") : undefined;
+      const downRaw = flag(args, "download-limit") ?? process.env.NF_DOWNLOAD_LIMIT;
+      const downloadLimitBytes =
+        downRaw !== undefined ? parseByteRate(downRaw, "download-limit") : undefined;
+      const btPortRaw = flag(args, "bt-port");
+      const btPort = btPortRaw !== undefined ? Number(btPortRaw) : undefined;
+      if (btPort !== undefined && (!Number.isInteger(btPort) || btPort <= 0 || btPort > 65535)) {
+        throw new Error("pledge: --bt-port must be an integer between 1 and 65535");
+      }
+      const maxConnsRaw = flag(args, "max-conns");
+      const maxConns = maxConnsRaw !== undefined ? Number(maxConnsRaw) : undefined;
+      if (maxConns !== undefined && (!Number.isInteger(maxConns) || maxConns < 1 || maxConns > 500)) {
+        throw new Error("pledge: --max-conns must be an integer between 1 and 500");
+      }
+      const startup = hasFlag(args, "no-startup")
+        ? false
+        : hasFlag(args, "startup")
+          ? true
+          : undefined;
+      return await runPledge(
+        {
+          diskBudgetBytes,
+          uploadLimitBytes,
+          downloadLimitBytes,
+          dir: flag(args, "dir"),
+          btPort,
+          maxConns,
+          relays: relays.length > 0 ? relays : envRelays(),
+          statsUrl: flag(args, "stats-url"),
+          yes: hasFlag(args, "yes"),
+          reconfigure: hasFlag(args, "reconfigure"),
+          dryRun: hasFlag(args, "dry-run"),
+          startup,
+          includeCrossSeed: hasFlag(args, "no-cross-seed") ? false : undefined,
+          uninstall: hasFlag(args, "uninstall"),
           log: (s) => process.stderr.write(s),
         },
         (s) => process.stdout.write(s),

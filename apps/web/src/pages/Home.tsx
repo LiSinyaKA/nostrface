@@ -28,9 +28,9 @@ import Swarm3DPreviewCard from "../components/Swarm3DPreviewCard";
 type HeroTab = "search" | "seed" | "install";
 
 const INSTALL_CMD = "curl -fsSL https://nostrface.co/install.sh | sh";
-const CROSS_SEED_CMD = "nf cross-seed --auto --daemon --upload-limit 5M";
-const DOCKER_SEED_CMD =
-  "docker run -d --name nostrface-seeder -p 51413:51413/tcp -p 51413:51413/udp -v ~/.cache/huggingface:/models/hf:ro ghcr.io/nostrface/nf";
+const AUTO_SEED_CMD = "nf pledge";
+const DOCKER_PLEDGE_CMD =
+  "docker run -d --name nostrface-seeder -p 51413:51413/tcp -p 51413:51413/udp -v nf-data:/data ghcr.io/nostrface/nf pledge --disk 50G --upload-limit 5M --yes";
 
 const COMPARISON_ROWS = [
   {
@@ -265,7 +265,7 @@ export default function Home() {
                     heroTab === "seed" ? "text-primary" : "text-ink-dim hover:text-ink"
                   }`}
                 >
-                  Cross-Seed (0 GB)
+                  Auto-Seed
                 </button>
                 <button
                   type="button"
@@ -330,13 +330,13 @@ export default function Home() {
                   >
                     <span className="text-primary select-none shrink-0">$</span>
                     <code className="flex-1 min-w-0 overflow-x-auto whitespace-nowrap text-ink">
-                      {CROSS_SEED_CMD}
+                      {AUTO_SEED_CMD}
                     </code>
                     <Button
                       variant="secondary"
                       size="sm"
-                      onClick={() => copyText("cross-seed", CROSS_SEED_CMD)}
-                      aria-label="Copy cross-seed command"
+                      onClick={() => copyText("cross-seed", AUTO_SEED_CMD)}
+                      aria-label="Copy autopilot seed command"
                     >
                       {copiedId === "cross-seed" ? (
                         <Check className="w-3.5 h-3.5 text-ok" aria-hidden="true" />
@@ -347,13 +347,13 @@ export default function Home() {
                     </Button>
                   </div>
                   <div className="flex items-center justify-between gap-2 flex-wrap font-mono text-[11px] text-ink-faint">
-                    <span>Seeds existing HF / Ollama / LM Studio weights · 0 extra disk</span>
+                    <span>Guided setup · Disk &amp; speed caps · Auto-rescues endangered models</span>
                     <div className="inline-flex items-center gap-3">
                       <button
                         type="button"
-                        onClick={() => copyText("docker-seed", DOCKER_SEED_CMD)}
+                        onClick={() => copyText("docker-seed", DOCKER_PLEDGE_CMD)}
                         className="text-info hover:underline cursor-pointer"
-                        title={DOCKER_SEED_CMD}
+                        title={DOCKER_PLEDGE_CMD}
                       >
                         {copiedId === "docker-seed" ? "Copied Docker cmd" : "Copy Docker 1-liner"}
                       </button>

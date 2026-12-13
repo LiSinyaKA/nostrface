@@ -64,4 +64,5 @@ esac
 say ""
 say "Try it now:"
 say "  nf search \"qwen\""
+say "  nf pledge                   # interactive autopilot seeder (capped disk + upload)"
 say "  nf pull Qwen/Qwen4-35B-A3B --dir ./models --seed"

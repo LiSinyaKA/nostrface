@@ -1,0 +1,698 @@
+/**
+ * nf pledge [--disk 50G] [--upload-limit 5M] [--dir <path>] [--bt-port 51413]
+ *           [--max-conns 40] [--yes] [--reconfigure] [--dry-run]
+ *           [--startup | --no-startup] [--no-cross-seed] [--uninstall]
+ *           [--stats-url https://nostrface.co/api/stats.json] [--relay ws://...]
+ *
+ * Autopilot community seeder wizard:
+ *   1. First run (interactive TTY, unless --yes): guides the user through safe
+ *      defaults (disk cap, upload cap, existing cache cross-seeding, start on
+ *      boot via macOS LaunchAgent or Linux systemd user service) and persists
+ *      ~/.config/nostrface/seeder.json.
+ *   2. Queries live swarm health to greedily pick the highest-impact endangered
+ *      (1–2 seeder) and high-leecher 0-seeder SHA-256 verified models that fit
+ *      inside the remaining disk budget.
+ *   3. Pulls chosen models sequentially via pinned HTTPS WebSeeds (with SHA-256
+ *      verification + Byzantine mirror failover, never draining the 1–2 seeders
+ *      we're trying to rescue).
+ *   4. Hands the pledged directory + any local HF/Ollama/LM Studio stores straight
+ *      into a single rate-limited `nf cross-seed --daemon` BitTorrent engine.
+ */
+
+import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile, stat, statfs, unlink, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import os from "node:os";
+import path from "node:path";
+import { createInterface } from "node:readline/promises";
+
+import { runDownload } from "./download.js";
+import { runCrossSeed, discoverDefaultModelDirs } from "./cross-seed.js";
+import type { EngineFactory, EngineOptions } from "./engine/index.js";
+
+const execFileAsync = promisify(execFile);
+
+export const DEFAULT_STATS_URL = "https://nostrface.co/api/stats.json";
+export const DEFAULT_DISK_BUDGET_BYTES = 50 * 1024 * 1024 * 1024; // 50 GiB
+export const DEFAULT_UPLOAD_LIMIT_BYTES = 5 * 1024 * 1024; // 5 MiB/s
+export const DEFAULT_BT_PORT = 51413;
+export const DEFAULT_MAX_CONNS = 40;
+
+export interface PledgeConfig {
+  diskBudgetBytes: number;
+  uploadLimitBytes: number;
+  downloadLimitBytes?: number;
+  dir: string;
+  btPort: number;
+  maxConns: number;
+  includeCrossSeed: boolean;
+  autoStart: boolean;
+  relays: string[];
+}
+
+export interface StatsArchiveEntry {
+  modelId: string;
+  title?: string;
+  type?: "model" | "dataset";
+  infoHashHex: string;
+  totalSize: number;
+  seeders: number;
+  leechers: number;
+  hashesPublished?: boolean;
+  revision?: string | null;
+}
+
+export interface PledgeInput {
+  diskBudgetBytes?: number;
+  uploadLimitBytes?: number;
+  downloadLimitBytes?: number;
+  dir?: string;
+  btPort?: number;
+  maxConns?: number;
+  relays: string[];
+  statsUrl?: string;
+  yes?: boolean;
+  reconfigure?: boolean;
+  dryRun?: boolean;
+  startup?: boolean; // explicit true/false from --startup / --no-startup
+  includeCrossSeed?: boolean;
+  uninstall?: boolean;
+  configPath?: string;
+  fetchImpl?: typeof fetch;
+  engineFactory?: EngineFactory;
+  log?: (s: string) => void;
+  /** test hook: stop seeding once resolved */
+  seedStop?: Promise<void>;
+}
+
+/** Parse human disk sizes like `50G`, `200GB`, `1.5T`, `500M` into bytes. */
+export function parseDiskSize(raw: string): number {
+  const m = raw.trim().match(/^(\d+(?:\.\d+)?)\s*(b|k|kb|kib|m|mb|mib|g|gb|gib|t|tb|tib)?$/i);
+  if (!m) throw new Error(`invalid disk size "${raw}" (e.g. 20G, 50GB, 500G, 1T)`);
+  const n = Number(m[1]);
+  const u = (m[2] ?? "g").toLowerCase();
+  const mult =
+    u === "b"
+      ? 1
+      : u === "k" || u === "kb" || u === "kib"
+        ? 1024
+        : u === "m" || u === "mb" || u === "mib"
+          ? 1024 ** 2
+          : u === "t" || u === "tb" || u === "tib"
+            ? 1024 ** 4
+            : 1024 ** 3;
+  const bytes = Math.round(n * mult);
+  if (!Number.isFinite(bytes) || bytes < 0) throw new Error(`invalid disk size "${raw}"`);
+  return bytes;
+}
+
+export function fmtSize(bytes: number): string {
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  const units = ["KiB", "MiB", "GiB", "TiB"];
+  let v = bytes;
+  let i = -1;
+  do {
+    v /= 1024;
+    i++;
+  } while (v >= 1024 && i < units.length - 1);
+  return `${v.toFixed(v >= 100 ? 0 : 1)} ${units[i]}`;
+}
+
+export function defaultConfigPath(): string {
+  const xdg = process.env.XDG_CONFIG_HOME;
+  const base = xdg && xdg.trim() ? xdg : path.join(os.homedir(), ".config");
+  return path.join(base, "nostrface", "seeder.json");
+}
+
+export function defaultPledgeDir(): string {
+  // Inside our official Docker image, /data is the mounted volume
+  if (existsSync("/data") && process.env.HOME === "/home/node") {
+    return "/data/models";
+  }
+  return path.join(os.homedir(), ".local", "share", "nostrface", "seeded");
+}
+
+/** Recursively sum real file bytes inside a directory (ignores symlinks so cross-seed trees don't double count). */
+export async function dirUsageBytes(dir: string): Promise<number> {
+  if (!existsSync(dir)) return 0;
+  let total = 0;
+  async function walk(d: string): Promise<void> {
+    let ents;
+    try {
+      ents = await readdir(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const ent of ents) {
+      if (ent.isSymbolicLink()) continue;
+      const p = path.join(d, ent.name);
+      if (ent.isDirectory()) {
+        await walk(p);
+      } else if (ent.isFile()) {
+        try {
+          total += (await stat(p)).size;
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+  await walk(dir);
+  return total;
+}
+
+async function freeDiskBytes(dir: string): Promise<number | null> {
+  let probe = path.resolve(dir);
+  while (!existsSync(probe)) {
+    const parent = path.dirname(probe);
+    if (parent === probe) break;
+    probe = parent;
+  }
+  try {
+    const fsStats = await statfs(probe);
+    return Number(fsStats.bavail) * Number(fsStats.bsize);
+  } catch {
+    return null;
+  }
+}
+
+export function safeModelFolder(modelId: string): string {
+  return modelId.replace(/[^a-zA-Z0-9._-]+/g, "__").replace(/^_+|_+$/g, "") || "model";
+}
+
+/**
+ * Greedily select the highest-impact endangered / high-leecher SHA-256 verified
+ * archives that fit inside `budgetBytes` (skipping models already present on disk).
+ */
+export function pickPledgeModels(
+  archives: StatsArchiveEntry[],
+  budgetBytes: number,
+  alreadySeededIds: Set<string> = new Set(),
+): { picked: StatsArchiveEntry[]; usedBytes: number } {
+  if (budgetBytes <= 0) return { picked: [], usedBytes: 0 };
+
+  const seen = new Set<string>();
+  const eligible = archives.filter((a) => {
+    if (!a.modelId || !a.infoHashHex) return false;
+    if (a.hashesPublished === false) return false;
+    if (!Number.isFinite(a.totalSize) || a.totalSize < 50 * 1024 * 1024) return false; // skip tiny stubs (<50 MiB)
+    if (a.totalSize > budgetBytes) return false;
+    const key = a.infoHashHex.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    if (alreadySeededIds.has(a.modelId.toLowerCase()) || alreadySeededIds.has(key)) return false;
+    return true;
+  });
+
+  const tierOf = (a: StatsArchiveEntry): number => {
+    if (a.seeders >= 1 && a.seeders <= 2) return 0; // Active endangered swarm (highest rescue priority)
+    if (a.seeders === 0 && a.leechers >= 2) return 1; // Dead swarm with active waiting leechers
+    if (a.seeders === 0) return 2; // WebSeed-only archive awaiting first P2P seeder
+    if (a.seeders <= 5) return 3; // Vulnerable swarm
+    return 4;
+  };
+
+  eligible.sort((a, b) => {
+    const ta = tierOf(a);
+    const tb = tierOf(b);
+    if (ta !== tb) return ta - tb;
+    if (b.leechers !== a.leechers) return b.leechers - a.leechers;
+    if (a.seeders !== b.seeders) return a.seeders - b.seeders;
+    return a.totalSize - b.totalSize;
+  });
+
+  const picked: StatsArchiveEntry[] = [];
+  let usedBytes = 0;
+  for (const a of eligible) {
+    if (usedBytes + a.totalSize <= budgetBytes) {
+      picked.push(a);
+      usedBytes += a.totalSize;
+    }
+  }
+  return { picked, usedBytes };
+}
+
+async function fetchStatsArchives(
+  statsUrl: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<StatsArchiveEntry[]> {
+  const res = await fetchImpl(statsUrl, {
+    headers: { accept: "application/json", "user-agent": "nostrface-cli/0.2" },
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status} fetching ${statsUrl}`);
+  const body = (await res.json()) as {
+    archives?: StatsArchiveEntry[];
+    topArchives?: StatsArchiveEntry[];
+  };
+  return Array.isArray(body.archives) && body.archives.length > 0
+    ? body.archives
+    : Array.isArray(body.topArchives)
+      ? body.topArchives
+      : [];
+}
+
+function resolveNfBinary(): string {
+  const localBin = path.join(os.homedir(), ".local", "bin", "nf");
+  if (existsSync(localBin)) return localBin;
+  if (existsSync("/usr/local/bin/nf")) return "/usr/local/bin/nf";
+  return process.argv[1] || "nf";
+}
+
+function xmlEscape(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+
+/** Generate & install a low-priority boot autostart service (macOS LaunchAgent or Linux systemd user unit). */
+export async function installAutostart(
+  cfg: PledgeConfig,
+  log?: (s: string) => void,
+): Promise<{ installed: boolean; platform: string; path?: string; note?: string }> {
+  const platform = process.platform;
+  const nfBin = resolveNfBinary();
+  const useNodeWrapper = nfBin.endsWith(".js");
+  const args = [
+    ...(useNodeWrapper ? [process.execPath, nfBin] : [nfBin]),
+    "pledge",
+    "--yes",
+    "--no-startup",
+    "--dir",
+    cfg.dir,
+    "--disk",
+    String(cfg.diskBudgetBytes) + "B",
+    "--upload-limit",
+    String(cfg.uploadLimitBytes) + "B",
+    "--bt-port",
+    String(cfg.btPort),
+    "--max-conns",
+    String(cfg.maxConns),
+    ...(cfg.includeCrossSeed ? [] : ["--no-cross-seed"]),
+  ];
+
+  if (platform === "darwin") {
+    const plistDir = path.join(os.homedir(), "Library", "LaunchAgents");
+    const logDir = path.join(os.homedir(), "Library", "Logs");
+    await mkdir(plistDir, { recursive: true });
+    await mkdir(logDir, { recursive: true });
+    const plistPath = path.join(plistDir, "co.nostrface.seeder.plist");
+    const logPath = path.join(logDir, "nostrface-seeder.log");
+    const plist = [
+      `<?xml version="1.0" encoding="UTF-8"?>`,
+      `<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">`,
+      `<plist version="1.0">`,
+      `<dict>`,
+      `  <key>Label</key><string>co.nostrface.seeder</string>`,
+      `  <key>ProgramArguments</key>`,
+      `  <array>`,
+      ...args.map((a) => `    <string>${xmlEscape(a)}</string>`),
+      `  </array>`,
+      `  <key>EnvironmentVariables</key>`,
+      `  <dict>`,
+      `    <key>PATH</key><string>${xmlEscape(process.env.PATH ?? "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin")}</string>`,
+      `  </dict>`,
+      `  <key>RunAtLoad</key><true/>`,
+      `  <key>KeepAlive</key><true/>`,
+      `  <key>LowPriorityIO</key><true/>`,
+      `  <key>Nice</key><integer>15</integer>`,
+      `  <key>StandardOutPath</key><string>${xmlEscape(logPath)}</string>`,
+      `  <key>StandardErrorPath</key><string>${xmlEscape(logPath)}</string>`,
+      `</dict>`,
+      `</plist>`,
+      "",
+    ].join("\n");
+    await writeFile(plistPath, plist, "utf8");
+    const uid = typeof process.getuid === "function" ? process.getuid() : 501;
+    try {
+      await execFileAsync("launchctl", ["bootout", `gui/${uid}/co.nostrface.seeder`]).catch(() => {});
+      await execFileAsync("launchctl", ["bootstrap", `gui/${uid}`, plistPath]);
+      log?.(`pledge: installed macOS LaunchAgent (${plistPath}) — logs at ${logPath}\n`);
+      return { installed: true, platform, path: plistPath };
+    } catch {
+      log?.(`pledge: wrote LaunchAgent (${plistPath}); load with: launchctl load -w "${plistPath}"\n`);
+      return {
+        installed: true,
+        platform,
+        path: plistPath,
+        note: `Run: launchctl load -w "${plistPath}"`,
+      };
+    }
+  }
+
+  if (platform === "linux") {
+    const unitDir = path.join(os.homedir(), ".config", "systemd", "user");
+    await mkdir(unitDir, { recursive: true });
+    const unitPath = path.join(unitDir, "nostrface-seeder.service");
+    const execStart = args.map((a) => (/[\s"'\\]/.test(a) ? JSON.stringify(a) : a)).join(" ");
+    const unit = [
+      "[Unit]",
+      "Description=NostrFace Autopilot Open-Weight Seeder (nf pledge)",
+      "After=network-online.target",
+      "Wants=network-online.target",
+      "",
+      "[Service]",
+      "Type=simple",
+      `ExecStart=${execStart}`,
+      "Restart=always",
+      "RestartSec=20",
+      "Nice=15",
+      "IOSchedulingClass=idle",
+      "",
+      "[Install]",
+      "WantedBy=default.target",
+      "",
+    ].join("\n");
+    await writeFile(unitPath, unit, "utf8");
+    try {
+      await execFileAsync("systemctl", ["--user", "daemon-reload"]);
+      await execFileAsync("systemctl", ["--user", "enable", "nostrface-seeder.service"]);
+      log?.(`pledge: enabled systemd user unit (${unitPath})\n`);
+      return {
+        installed: true,
+        platform,
+        path: unitPath,
+        note: "For headless servers, run `loginctl enable-linger $USER` so it starts on boot without login.",
+      };
+    } catch {
+      log?.(`pledge: wrote systemd user unit (${unitPath}); enable with: systemctl --user enable --now nostrface-seeder.service\n`);
+      return {
+        installed: true,
+        platform,
+        path: unitPath,
+        note: "Enable with: systemctl --user enable --now nostrface-seeder.service",
+      };
+    }
+  }
+
+  return {
+    installed: false,
+    platform,
+    note: `Automatic boot setup not supported on ${platform}; run \`nf pledge --yes\` from your task scheduler.`,
+  };
+}
+
+export async function uninstallAutostart(configPath: string): Promise<{ removed: string[] }> {
+  const removed: string[] = [];
+  if (process.platform === "darwin") {
+    const plistPath = path.join(os.homedir(), "Library", "LaunchAgents", "co.nostrface.seeder.plist");
+    if (existsSync(plistPath)) {
+      const uid = typeof process.getuid === "function" ? process.getuid() : 501;
+      await execFileAsync("launchctl", ["bootout", `gui/${uid}/co.nostrface.seeder`]).catch(() => {});
+      await unlink(plistPath).catch(() => {});
+      removed.push(plistPath);
+    }
+  } else if (process.platform === "linux") {
+    const unitPath = path.join(os.homedir(), ".config", "systemd", "user", "nostrface-seeder.service");
+    if (existsSync(unitPath)) {
+      await execFileAsync("systemctl", ["--user", "disable", "--now", "nostrface-seeder.service"]).catch(() => {});
+      await unlink(unitPath).catch(() => {});
+      await execFileAsync("systemctl", ["--user", "daemon-reload"]).catch(() => {});
+      removed.push(unitPath);
+    }
+  }
+  if (existsSync(configPath)) {
+    await unlink(configPath).catch(() => {});
+    removed.push(configPath);
+  }
+  return { removed };
+}
+
+async function loadSavedConfig(configPath: string): Promise<Partial<PledgeConfig> | null> {
+  if (!existsSync(configPath)) return null;
+  try {
+    return JSON.parse(await readFile(configPath, "utf8")) as Partial<PledgeConfig>;
+  } catch {
+    return null;
+  }
+}
+
+async function runFirstRunWizard(
+  defaults: PledgeConfig,
+  freeBytes: number | null,
+  localStoresCount: number,
+): Promise<PledgeConfig> {
+  const rl = createInterface({ input: process.stdin, output: process.stderr });
+  const w = (s: string) => process.stderr.write(s);
+  try {
+    w("\n");
+    w("┌─────────────────────────────────────────────────────────────┐\n");
+    w("│  NostrFace Autopilot Seeder — First-Run Setup (nf pledge)   │\n");
+    w("│  Zero accounts · Zero telemetry · SHA-256 verified weights  │\n");
+    w("└─────────────────────────────────────────────────────────────┘\n");
+    if (freeBytes !== null) {
+      w(`  Available disk space: ${fmtSize(freeBytes)}\n`);
+    }
+    if (localStoresCount > 0) {
+      w(`  Detected ${localStoresCount} existing local model store(s) (HF / Ollama / LM Studio) for 0-disk cross-seeding.\n`);
+    } else {
+      w("  No local HF / Ollama / LM Studio caches found — nf will automatically rescue endangered swarms up to your disk cap.\n");
+    }
+    w("  Press Enter to accept any default in [brackets].\n\n");
+
+    const defaultDiskLabel = `${Math.max(5, Math.round(defaults.diskBudgetBytes / 1024 ** 3))}G`;
+    const diskAns = (await rl.question(`  1. Max disk space to pledge [${defaultDiskLabel}]: `)).trim();
+    const diskBudgetBytes = diskAns ? parseDiskSize(diskAns) : defaults.diskBudgetBytes;
+
+    const defaultUpLabel = `${Math.max(1, Math.round(defaults.uploadLimitBytes / 1024 ** 2))}M`;
+    const upAns = (
+      await rl.question(`  2. Max upload speed cap so your internet stays fast [${defaultUpLabel}]: `)
+    ).trim();
+    let uploadLimitBytes = defaults.uploadLimitBytes;
+    if (upAns) {
+      const m = upAns.match(/^(\d+(?:\.\d+)?)\s*(k|kb|m|mb|g|gb)?(?:\/s)?$/i);
+      if (m) {
+        const u = (m[2] ?? "m").toLowerCase();
+        const mult = u.startsWith("k") ? 1024 : u.startsWith("g") ? 1024 ** 3 : 1024 ** 2;
+        uploadLimitBytes = Math.max(64 * 1024, Math.round(Number(m[1]) * mult));
+      }
+    }
+
+    const dirAns = (await rl.question(`  3. Directory to store seeded models [${defaults.dir}]: `)).trim();
+    const dir = dirAns ? path.resolve(dirAns.replace(/^~(?=\/|$)/, os.homedir())) : defaults.dir;
+
+    const bootAns = (
+      await rl.question(
+        `  4. Auto-start silently in background on boot (${process.platform === "darwin" ? "macOS LaunchAgent" : "systemd user service"})? [Y/n]: `,
+      )
+    ).trim();
+    const autoStart = bootAns === "" || /^y(es)?$/i.test(bootAns);
+
+    w("\n");
+    return {
+      ...defaults,
+      diskBudgetBytes,
+      uploadLimitBytes,
+      dir,
+      autoStart,
+    };
+  } finally {
+    rl.close();
+  }
+}
+
+export async function runPledge(
+  input: PledgeInput,
+  write: (s: string) => void = (s) => process.stdout.write(s),
+): Promise<number> {
+  const configPath = input.configPath ?? defaultConfigPath();
+
+  if (input.uninstall) {
+    const res = await uninstallAutostart(configPath);
+    write(JSON.stringify({ ok: true, uninstalled: true, removed: res.removed }, null, 2) + "\n");
+    return 0;
+  }
+
+  const saved = await loadSavedConfig(configPath);
+  const baseDir = input.dir ? path.resolve(input.dir) : saved?.dir ?? defaultPledgeDir();
+  const freeBytes = await freeDiskBytes(baseDir);
+
+  // Suggest 50 GiB by default, or cap safely to ~40% of free space on smaller disks
+  const suggestedDisk =
+    freeBytes !== null && freeBytes < 120 * 1024 ** 3
+      ? Math.max(5 * 1024 ** 3, Math.floor((freeBytes * 0.4) / 1024 ** 3) * 1024 ** 3)
+      : DEFAULT_DISK_BUDGET_BYTES;
+
+  let cfg: PledgeConfig = {
+    diskBudgetBytes: input.diskBudgetBytes ?? saved?.diskBudgetBytes ?? suggestedDisk,
+    uploadLimitBytes: input.uploadLimitBytes ?? saved?.uploadLimitBytes ?? DEFAULT_UPLOAD_LIMIT_BYTES,
+    downloadLimitBytes: input.downloadLimitBytes ?? saved?.downloadLimitBytes,
+    dir: baseDir,
+    btPort: input.btPort ?? saved?.btPort ?? DEFAULT_BT_PORT,
+    maxConns: input.maxConns ?? saved?.maxConns ?? DEFAULT_MAX_CONNS,
+    includeCrossSeed: input.includeCrossSeed ?? saved?.includeCrossSeed ?? true,
+    autoStart: input.startup ?? saved?.autoStart ?? false,
+    relays: input.relays.length > 0 ? input.relays : saved?.relays ?? [],
+  };
+
+  const isInteractive = Boolean(process.stdin.isTTY && process.stderr.isTTY);
+  const shouldPrompt =
+    isInteractive &&
+    !input.yes &&
+    !input.dryRun &&
+    (input.reconfigure || (!saved && input.diskBudgetBytes === undefined));
+
+  const localStores = cfg.includeCrossSeed ? discoverDefaultModelDirs() : [];
+
+  if (shouldPrompt) {
+    cfg = await runFirstRunWizard(cfg, freeBytes, localStores.length);
+  }
+
+  // Persist config unless dry-run
+  if (!input.dryRun) {
+    await mkdir(path.dirname(configPath), { recursive: true });
+    await writeFile(configPath, JSON.stringify(cfg, null, 2) + "\n", "utf8");
+    await mkdir(cfg.dir, { recursive: true });
+  }
+
+  let startupResult: { installed: boolean; platform: string; path?: string; note?: string } | undefined;
+  if (cfg.autoStart && !input.dryRun && input.startup !== false) {
+    startupResult = await installAutostart(cfg, input.log);
+  }
+
+  // Check current disk usage inside cfg.dir and compute remaining budget
+  const usedBytes = await dirUsageBytes(cfg.dir);
+  const remainingBudget = Math.max(0, cfg.diskBudgetBytes - usedBytes);
+
+  // Discover folders already downloaded inside cfg.dir
+  const alreadyFolders = new Set<string>();
+  if (existsSync(cfg.dir)) {
+    try {
+      for (const ent of await readdir(cfg.dir, { withFileTypes: true })) {
+        if (ent.isDirectory()) alreadyFolders.add(ent.name.toLowerCase());
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+
+  const statsUrl = input.statsUrl ?? DEFAULT_STATS_URL;
+  input.log?.(
+    `pledge: budget=${fmtSize(cfg.diskBudgetBytes)} (used=${fmtSize(usedBytes)}, remaining=${fmtSize(remainingBudget)}) · upload-cap=${fmtSize(cfg.uploadLimitBytes)}/s · dir=${cfg.dir}\n`,
+  );
+
+  let archives: StatsArchiveEntry[] = [];
+  try {
+    archives = await fetchStatsArchives(statsUrl, input.fetchImpl);
+  } catch (err) {
+    input.log?.(
+      `pledge: warn: could not fetch ${statsUrl} (${err instanceof Error ? err.message : String(err)}); will still cross-seed local files\n`,
+    );
+  }
+
+  const alreadyIds = new Set<string>();
+  for (const a of archives) {
+    if (alreadyFolders.has(safeModelFolder(a.modelId).toLowerCase())) {
+      alreadyIds.add(a.modelId.toLowerCase());
+    }
+  }
+
+  const plan = pickPledgeModels(archives, remainingBudget, alreadyIds);
+
+  if (input.dryRun) {
+    write(
+      JSON.stringify(
+        {
+          ok: true,
+          dryRun: true,
+          configPath,
+          config: {
+            ...cfg,
+            diskBudgetHuman: fmtSize(cfg.diskBudgetBytes),
+            uploadLimitHuman: `${fmtSize(cfg.uploadLimitBytes)}/s`,
+          },
+          localStoresDetected: localStores.length,
+          usedBytes,
+          remainingBudget,
+          plannedDownloads: plan.picked.map((a) => ({
+            modelId: a.modelId,
+            size: a.totalSize,
+            sizeHuman: fmtSize(a.totalSize),
+            seeders: a.seeders,
+            leechers: a.leechers,
+            infoHash: a.infoHashHex,
+          })),
+          plannedBytes: plan.usedBytes,
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    return 0;
+  }
+
+  // Pull selected endangered models sequentially via pinned HTTPS WebSeeds (SHA-256 verified)
+  const pulled: { modelId: string; ok: boolean; bytes: number }[] = [];
+  for (const item of plan.picked) {
+    const dest = path.join(cfg.dir, safeModelFolder(item.modelId));
+    input.log?.(
+      `pledge: rescuing ${item.modelId} (${fmtSize(item.totalSize)}, S:${item.seeders} L:${item.leechers}) → ${dest}\n`,
+    );
+    let downloadOut = "";
+    try {
+      const code = await runDownload(
+        {
+          modelId: item.modelId,
+          dir: dest,
+          relays: cfg.relays,
+          revision: item.revision ?? undefined,
+          p2p: false, // use pinned WebSeeds with SHA-256 + Byzantine failover so we don't drain the 1–2 seeders we're rescuing
+          log: input.log,
+        },
+        (s) => {
+          downloadOut += s;
+        },
+      );
+      pulled.push({ modelId: item.modelId, ok: code === 0, bytes: item.totalSize });
+      if (code !== 0) {
+        input.log?.(`pledge: warn: ${item.modelId} did not fully verify; skipping\n`);
+      }
+    } catch (err) {
+      pulled.push({ modelId: item.modelId, ok: false, bytes: 0 });
+      input.log?.(
+        `pledge: warn: failed pulling ${item.modelId} (${err instanceof Error ? err.message : String(err)}); continuing\n`,
+      );
+    }
+    void downloadOut;
+  }
+
+  write(
+    JSON.stringify(
+      {
+        ok: true,
+        mode: "pledge",
+        configPath,
+        dir: cfg.dir,
+        diskBudget: fmtSize(cfg.diskBudgetBytes),
+        uploadLimit: `${fmtSize(cfg.uploadLimitBytes)}/s`,
+        btPort: cfg.btPort,
+        ...(startupResult ? { startup: startupResult } : {}),
+        pulled,
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+
+  // Hand off cfg.dir + any local stores into unified rate-limited BitTorrent seeder daemon
+  const engineOptions: EngineOptions = {
+    dht: true,
+    torrentPort: cfg.btPort,
+    maxConns: cfg.maxConns,
+    uploadLimit: cfg.uploadLimitBytes,
+    downloadLimit: cfg.downloadLimitBytes,
+  };
+
+  return await runCrossSeed(
+    {
+      auto: cfg.includeCrossSeed,
+      dirs: [cfg.dir],
+      relays: cfg.relays,
+      watchIntervalMs: 30 * 60_000,
+      engineOptions,
+      engineFactory: input.engineFactory,
+      log: input.log,
+      seedStop: input.seedStop,
+    },
+    write,
+  );
+}
