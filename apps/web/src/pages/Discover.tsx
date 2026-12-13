@@ -140,6 +140,9 @@ export default function Discover() {
     let leechers = 0;
     let trustedHealth = 0;
     const survival = { immortal: 0, vulnerable: 0, endangered: 0, unknown: 0 };
+    let p2pLive = 0;
+    let webseedReady = 0;
+    let offline = 0;
 
     for (const r of rows) {
       const k = r.m.infoHashHex.toLowerCase();
@@ -153,6 +156,17 @@ export default function Discover() {
       leechers += r.health.leechers;
       if (r.health.source === "trusted") trustedHealth += 1;
       survival[healthBucket(r.health)] += 1;
+      if (r.health.seeders > 0) {
+        p2pLive += 1;
+      } else if (
+        r.m.webSeeds.length > 0 ||
+        Boolean(r.m.upstream) ||
+        /^[^/\s]+\/[^/\s]+$/.test(r.m.modelId)
+      ) {
+        webseedReady += 1;
+      } else {
+        offline += 1;
+      }
     }
 
     const total = seen.size;
@@ -174,9 +188,12 @@ export default function Discover() {
       leechers,
       trustedHealth,
       survival,
-      immPct: pct(survival.immortal),
-      vulPct: pct(survival.vulnerable),
-      endPct: pct(survival.endangered),
+      p2pLive,
+      webseedReady,
+      offline,
+      p2pPct: pct(p2pLive),
+      webseedPct: pct(webseedReady),
+      offlinePct: pct(offline),
     };
   }, [rows]);
 
@@ -390,23 +407,49 @@ export default function Discover() {
         <Panel className="p-3.5 flex flex-col justify-between gap-2 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-ink-faint truncate">
-              Swarm Survival
+              Swarm Availability
             </span>
-            <Link to="/swarm" className="text-primary hover:underline font-mono text-[10px]">
+            <Link
+              to="/swarm"
+              className="text-primary hover:underline font-mono text-[10px]"
+              aria-label="Open Swarm health and seeding pledge simulator"
+            >
               <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
           </div>
-          <SurvivalBar
-            immortal={kpi.survival.immortal}
-            vulnerable={kpi.survival.vulnerable}
-            endangered={kpi.survival.endangered}
-            unknown={kpi.survival.unknown}
-            heightClass="h-2.5"
-          />
+          <div
+            className="h-2.5 w-full rounded-full overflow-hidden flex border border-edge bg-panel-subtle"
+            role="img"
+            title={`${kpi.p2pLive} live P2P swarms (${kpi.survival.immortal} immortal · ${kpi.survival.vulnerable} vulnerable) · ${kpi.webseedReady} verified HTTPS WebSeeds ready for nf pull --seed`}
+            aria-label={`${kpi.p2pPct}% P2P live, ${kpi.webseedPct}% WebSeed ready${kpi.offline > 0 ? `, ${kpi.offlinePct}% offline` : ""}`}
+          >
+            {kpi.total > 0 && kpi.p2pLive > 0 && (
+              <div
+                className="h-full bg-ok"
+                style={{ width: `${(kpi.p2pLive / kpi.total) * 100}%` }}
+              />
+            )}
+            {kpi.total > 0 && kpi.webseedReady > 0 && (
+              <div
+                className="h-full bg-info/80"
+                style={{ width: `${(kpi.webseedReady / kpi.total) * 100}%` }}
+              />
+            )}
+            {kpi.total > 0 && kpi.offline > 0 && (
+              <div
+                className="h-full bg-danger"
+                style={{ width: `${(kpi.offline / kpi.total) * 100}%` }}
+              />
+            )}
+          </div>
           <div className="flex items-center justify-between gap-1 font-mono text-[10px] tabular-nums">
-            <span className="text-ok">{kpi.immPct}% IMM</span>
-            <span className="text-warn">{kpi.vulPct}% VUL</span>
-            <span className="text-danger">{kpi.endPct}% END</span>
+            <span className="text-ok">{kpi.p2pPct}% P2P</span>
+            <span className="text-info">{kpi.webseedPct}% WEBSEED</span>
+            {kpi.offline > 0 ? (
+              <span className="text-danger">{kpi.offlinePct}% OFF</span>
+            ) : (
+              <span className="text-ink-faint">{kpi.p2pLive} LIVE</span>
+            )}
           </div>
         </Panel>
       </section>
