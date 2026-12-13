@@ -27,6 +27,10 @@ import {
   renderTermsSsr,
 } from "./ssr-html.mjs";
 
+interface ExecutionCtx {
+  waitUntil(promise: Promise<unknown>): void;
+}
+
 interface Env {
   ASSETS: AssetsBinding;
 }
@@ -43,9 +47,17 @@ interface ArchiveSummary {
   architecture: string | null;
   quantization: string | null;
   params: string | null;
+  revision?: string | null;
+  upstream?: string | null;
+  pubkey?: string;
+  eventId?: string;
+  hashesPublished?: boolean;
   filesCount: number;
   seeders: number;
   leechers: number;
+  completed?: number | null;
+  scrapedAt?: number | null;
+  healthPubkey?: string | null;
   pullCmd: string;
   url: string;
   createdAt: number;
@@ -201,6 +213,7 @@ async function resolveProfileForOg(
   rawId: string,
   env: Env,
   origin: string,
+  ctx?: ExecutionCtx,
 ): Promise<ResolvedProfile | null> {
   const id = decodeURIComponent(rawId).trim();
   if (!id) return null;
@@ -249,26 +262,17 @@ async function resolveProfileForOg(
   const verified = Boolean(matchedNip05Name);
   const nip05 = matchedNip05Name ? `${matchedNip05Name}@nostrface.co` : null;
 
-  const [stats, snap] = await Promise.all([
-    fetchRelayJson<RelayStats>("/stats.json", 60),
-    fetchRelayJson<RelaySnapshot>("/snapshot.json", 60),
-  ]);
+  const stats = await fetchRelayJson<RelayStats>("/stats.json", 120, ctx);
 
-  const byHash = new Map<string, ArchiveSummary>();
-  for (const a of stats?.archives ?? []) {
-    byHash.set(a.infoHashHex.toLowerCase(), a);
-  }
-
-  // Collect unique archives published by this pubkey
+  // Collect unique archives published by this pubkey directly from lightweight /stats.json
   const pubArchives: ArchiveSummary[] = [];
   const seenHashes = new Set<string>();
-  for (const ev of snap?.models ?? []) {
-    if (ev.pubkey?.toLowerCase() !== pubkeyHex) continue;
-    const xTag = ev.tags.find((t) => t[0] === "x")?.[1]?.toLowerCase();
-    if (!xTag || seenHashes.has(xTag)) continue;
-    seenHashes.add(xTag);
-    const a = byHash.get(xTag);
-    if (a) pubArchives.push(a);
+  for (const a of stats?.archives ?? []) {
+    if (a.pubkey?.toLowerCase() !== pubkeyHex) continue;
+    const h = a.infoHashHex.toLowerCase();
+    if (seenHashes.has(h)) continue;
+    seenHashes.add(h);
+    pubArchives.push(a);
   }
 
   pubArchives.sort((a, b) => b.seeders - a.seeders || b.createdAt - a.createdAt);
@@ -319,16 +323,92 @@ function humanSize(bytes: number): string {
   return `${v >= 100 || u === 0 ? Math.round(v) : v.toFixed(1)} ${units[u]}`;
 }
 
-async function fetchRelayJson<T>(
-  path: "/stats.json" | "/snapshot.json",
-  ttlSeconds = 60,
-): Promise<T | null> {
-  const targetUrl = `${RELAY_ORIGIN}${path}`;
+function edgeCache(): Cache | null {
   try {
-    const res = await fetch(targetUrl, {
+    return (caches as unknown as { default?: Cache }).default ?? null;
+  } catch {
+    return null;
+  }
+}
+
+async function serveCachedRelayJson(
+  cacheUrl: string,
+  upstreamPath: string,
+  ttlSeconds: number,
+  swrSeconds: number,
+  ctx?: ExecutionCtx,
+): Promise<Response> {
+  const cache = edgeCache();
+  const cacheKey = new Request(cacheUrl, { method: "GET" });
+
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) {
+      const headers = new Headers(hit.headers);
+      headers.set("X-Edge-Cache", "HIT");
+      return new Response(hit.body, { status: hit.status, headers });
+    }
+  }
+
+  try {
+    const upstream = await fetch(`${RELAY_ORIGIN}${upstreamPath}`, {
       cf: { cacheTtl: ttlSeconds, cacheEverything: true },
       headers: { Accept: "application/json" },
     } as RequestInit);
+    if (upstream.status === 404) {
+      return new Response(JSON.stringify({ error: "not_found" }), {
+        status: 404,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "public, max-age=30",
+          "Access-Control-Allow-Origin": "*",
+        },
+      });
+    }
+    if (!upstream.ok) {
+      return new Response(JSON.stringify({ error: "relay_unavailable" }), {
+        status: 503,
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+      });
+    }
+    const baseHeaders = {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": `public, max-age=${ttlSeconds}, s-maxage=${ttlSeconds}, stale-while-revalidate=${swrSeconds}`,
+      "Access-Control-Allow-Origin": "*",
+    };
+    const res = new Response(upstream.body, {
+      status: 200,
+      headers: { ...baseHeaders, "X-Edge-Cache": "MISS" },
+    });
+    if (cache) {
+      const toCache = res.clone();
+      const putPromise = cache.put(cacheKey, toCache).catch(() => undefined);
+      if (ctx) ctx.waitUntil(putPromise);
+      else await putPromise;
+    }
+    return res;
+  } catch {
+    return new Response(JSON.stringify({ error: "relay_unavailable" }), {
+      status: 503,
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+    });
+  }
+}
+
+async function fetchRelayJson<T>(
+  path: "/stats.json" | "/snapshot.json",
+  ttlSeconds = 120,
+  ctx?: ExecutionCtx,
+): Promise<T | null> {
+  const apiPath = path === "/stats.json" ? "/api/stats.json" : "/api/catalog.json";
+  try {
+    const res = await serveCachedRelayJson(
+      `https://nostrface.co${apiPath}`,
+      path,
+      ttlSeconds,
+      ttlSeconds * 5,
+      ctx,
+    );
     if (!res.ok) return null;
     return (await res.json()) as T;
   } catch {
@@ -416,7 +496,7 @@ function buildSitemapXml(stats: RelayStats | null): string {
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionCtx): Promise<Response> {
     const url = new URL(request.url);
     const { pathname } = url;
 
@@ -438,11 +518,11 @@ export default {
     }
 
     if (pathname === "/llms.txt") {
-      const stats = await fetchRelayJson<RelayStats>("/stats.json", 60);
+      const stats = await fetchRelayJson<RelayStats>("/stats.json", 120, ctx);
       return new Response(buildLlmsTxt(stats), {
         headers: {
           "Content-Type": "text/plain; charset=utf-8",
-          "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
+          "Cache-Control": "public, max-age=120, stale-while-revalidate=600",
           "Access-Control-Allow-Origin": "*",
           "Onion-Location": ONION_URL,
         },
@@ -450,7 +530,7 @@ export default {
     }
 
     if (pathname === "/sitemap.xml") {
-      const stats = await fetchRelayJson<RelayStats>("/stats.json", 300);
+      const stats = await fetchRelayJson<RelayStats>("/stats.json", 300, ctx);
       return new Response(buildSitemapXml(stats), {
         headers: {
           "Content-Type": "application/xml; charset=utf-8",
@@ -461,31 +541,25 @@ export default {
 
     if (pathname === "/api/stats.json" || pathname === "/api/catalog.json") {
       const upstreamPath = pathname === "/api/stats.json" ? "/stats.json" : "/snapshot.json";
-      try {
-        const upstream = await fetch(`${RELAY_ORIGIN}${upstreamPath}`, {
-          cf: { cacheTtl: 60, cacheEverything: true },
-          headers: { Accept: "application/json" },
-        } as RequestInit);
-        if (!upstream.ok) {
-          return new Response(JSON.stringify({ error: "relay_unavailable" }), {
-            status: 503,
-            headers: { "Content-Type": "application/json; charset=utf-8" },
-          });
-        }
-        return new Response(upstream.body, {
-          status: 200,
-          headers: {
-            "Content-Type": "application/json; charset=utf-8",
-            "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
-            "Access-Control-Allow-Origin": "*",
-          },
-        });
-      } catch {
-        return new Response(JSON.stringify({ error: "relay_unavailable" }), {
-          status: 503,
-          headers: { "Content-Type": "application/json; charset=utf-8" },
-        });
-      }
+      return serveCachedRelayJson(
+        `${url.origin}${pathname}`,
+        upstreamPath,
+        120,
+        600,
+        ctx,
+      );
+    }
+
+    const apiModelMatch = pathname.match(/^\/api\/model\/([0-9a-f]{40,64})\.json$/i);
+    if (apiModelMatch) {
+      const hash = apiModelMatch[1].toLowerCase();
+      return serveCachedRelayJson(
+        `${url.origin}/api/model/${hash}.json`,
+        `/model/${hash}.json`,
+        300,
+        1800,
+        ctx,
+      );
     }
 
     // Edge-cached, SSRF-locked text/code preview proxy for Model Card (README.md) & config files.
@@ -562,7 +636,7 @@ export default {
       const cached = await cache.match(cacheKey);
       if (cached) return cached;
 
-      const stats = await fetchRelayJson<RelayStats>("/stats.json", 60);
+      const stats = await fetchRelayJson<RelayStats>("/stats.json", 120, ctx);
       const hash = ogModelMatch[1].toLowerCase();
       const model = stats?.archives.find(
         (a) =>
@@ -595,7 +669,7 @@ export default {
       const cached = await cache.match(cacheKey);
       if (cached) return cached;
 
-      const profile = await resolveProfileForOg(ogProfileMatch[1], env, url.origin);
+      const profile = await resolveProfileForOg(ogProfileMatch[1], env, url.origin, ctx);
       if (!profile) {
         return env.ASSETS.fetch(new Request(`${url.origin}/og-image.png`));
       }
@@ -633,7 +707,7 @@ export default {
       });
     }
 
-    const stats = await fetchRelayJson<RelayStats>("/stats.json", 60);
+    const stats = await fetchRelayJson<RelayStats>("/stats.json", 120, ctx);
     const ssrOpts = {
       isOnion: false,
       onionHost: ONION_HOST,
@@ -654,7 +728,7 @@ export default {
     const query = url.searchParams.get("q") ?? "";
     const profileMatch = cleanPath.match(/^\/p\/([^/]+)$/i);
     const matchedProfile = profileMatch
-      ? await resolveProfileForOg(profileMatch[1], env, url.origin)
+      ? await resolveProfileForOg(profileMatch[1], env, url.origin, ctx)
       : null;
 
     let pageTitle = stats

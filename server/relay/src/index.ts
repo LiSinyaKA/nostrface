@@ -168,12 +168,13 @@ function compactTrackerScrapes(events: Event[]): Event[] {
   );
 }
 
-/** Build read-only signed snapshot & parsed stats for HTTP /snapshot.json and /stats.json. */
+/** Build read-only signed snapshot, single-model index & parsed stats for HTTP endpoints. */
 function buildHttpViews(stored: Event[]) {
   const ordered = [...stored].sort((a, b) => b.created_at - a.created_at);
   const modelsRaw: Event[] = [];
   const seenModelHash = new Set<string>();
   const parsedModels: ParsedModelEvent[] = [];
+  const modelEventByHash = new Map<string, Event>();
 
   for (const ev of ordered) {
     if (ev.kind !== 2003) continue;
@@ -184,11 +185,19 @@ function buildHttpViews(stored: Event[]) {
     seenModelHash.add(h);
     modelsRaw.push(ev);
     parsedModels.push(p);
+    modelEventByHash.set(h, ev);
+    if (p.infoHashV2) {
+      modelEventByHash.set(p.infoHashV2.toLowerCase(), ev);
+    }
     if (modelsRaw.length >= 5000) break;
   }
 
   const healthByPair = new Map<string, Event>();
-  const healthByHash = new Map<string, { seeders: number; leechers: number; completed?: number | null; scrapedAt: number }>();
+  const healthEventByHash = new Map<string, Event>();
+  const healthByHash = new Map<
+    string,
+    { seeders: number; leechers: number; completed?: number | null; scrapedAt: number; pubkey: string }
+  >();
   for (const ev of ordered) {
     const key = trackerScrapeKey(ev);
     if (!key || healthByPair.has(key)) continue;
@@ -203,7 +212,9 @@ function buildHttpViews(stored: Event[]) {
           leechers: parsed.leechers,
           completed: parsed.completed,
           scrapedAt: ev.created_at,
+          pubkey: ev.pubkey,
         });
+        healthEventByHash.set(h, ev);
       }
     }
   }
@@ -224,13 +235,14 @@ function buildHttpViews(stored: Event[]) {
     const selfLeechers = Number(m.event.tags.find((t) => t[0] === "leechers")?.[1]);
     const seeders = live ? live.seeders : (Number.isFinite(selfSeeders) && selfSeeders >= 0 ? selfSeeders : 0);
     const leechers = live ? live.leechers : (Number.isFinite(selfLeechers) && selfLeechers >= 0 ? selfLeechers : 0);
+    const hashesPublished = m.files.length > 0 && m.files.every((f) => Boolean(f.sha256));
     if (m.type === "dataset") datasetsCount += 1;
     else modelsCount += 1;
     totalBytes += m.totalSize;
     totalSeeders += seeders;
     totalLeechers += leechers;
     if (seeders < 3) endangered += 1;
-    if (m.files.length > 0 && m.files.every((f) => Boolean(f.sha256))) verifiedCount += 1;
+    if (hashesPublished) verifiedCount += 1;
     const rev = m.revision ? ` --revision ${m.revision}` : "";
     return {
       modelId: m.modelId,
@@ -244,9 +256,17 @@ function buildHttpViews(stored: Event[]) {
       architecture: m.architecture ?? null,
       quantization: m.quantization ?? null,
       params: m.params ?? null,
+      revision: m.revision ?? null,
+      upstream: m.upstream ?? null,
+      pubkey: m.event.pubkey,
+      eventId: m.event.id,
+      hashesPublished,
       filesCount: m.files.length,
       seeders,
       leechers,
+      completed: live?.completed ?? null,
+      scrapedAt: live?.scrapedAt ?? null,
+      healthPubkey: live?.pubkey ?? null,
       pullCmd: `nf pull ${m.modelId}${rev} --seed`,
       url: `https://nostrface.co/model/${m.infoHashHex}`,
       createdAt: m.event.created_at,
@@ -258,25 +278,35 @@ function buildHttpViews(stored: Event[]) {
   );
 
   const generatedAt = Math.floor(Date.now() / 1000);
+  const snapshotObj = {
+    generatedAt,
+    models: modelsRaw,
+    health: healthRaw,
+  };
+  const statsObj = {
+    generatedAt,
+    totalArchives: enriched.length,
+    models: modelsCount,
+    datasets: datasetsCount,
+    totalBytes,
+    seeders: totalSeeders,
+    leechers: totalLeechers,
+    endangered,
+    verifiedCount,
+    topArchives: sortedBySeeders.slice(0, 30),
+    archives: enriched,
+  };
+
+  let snapshotJsonCache: string | null = null;
+  let statsJsonCache: string | null = null;
+
   return {
-    snapshot: {
-      generatedAt,
-      models: modelsRaw,
-      health: healthRaw,
-    },
-    stats: {
-      generatedAt,
-      totalArchives: enriched.length,
-      models: modelsCount,
-      datasets: datasetsCount,
-      totalBytes,
-      seeders: totalSeeders,
-      leechers: totalLeechers,
-      endangered,
-      verifiedCount,
-      topArchives: sortedBySeeders.slice(0, 30),
-      archives: enriched,
-    },
+    snapshot: snapshotObj,
+    stats: statsObj,
+    modelEventByHash,
+    healthEventByHash,
+    getSnapshotJson: () => (snapshotJsonCache ??= JSON.stringify(snapshotObj)),
+    getStatsJson: () => (statsJsonCache ??= JSON.stringify(statsObj)),
   };
 }
 
@@ -353,22 +383,43 @@ export async function startRelay(
     }
 
     if (req.method === "GET" && pathname === "/snapshot.json") {
-      const body = JSON.stringify(getViews().snapshot);
+      const body = getViews().getSnapshotJson();
       res.writeHead(200, {
         "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "public, max-age=30",
+        "Cache-Control": "public, max-age=120",
       });
       res.end(body);
       return;
     }
 
     if (req.method === "GET" && pathname === "/stats.json") {
-      const body = JSON.stringify(getViews().stats);
+      const body = getViews().getStatsJson();
       res.writeHead(200, {
         "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "public, max-age=30",
+        "Cache-Control": "public, max-age=120",
       });
       res.end(body);
+      return;
+    }
+
+    const modelMatch =
+      req.method === "GET" ? pathname.match(/^\/model\/([0-9a-f]{40,64})\.json$/i) : null;
+    if (modelMatch) {
+      const views = getViews();
+      const hash = modelMatch[1].toLowerCase();
+      const modelEv = views.modelEventByHash.get(hash);
+      if (!modelEv) {
+        res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ error: "not_found" }));
+        return;
+      }
+      const xTag = modelEv.tags.find((t) => t[0] === "x")?.[1]?.toLowerCase() ?? hash;
+      const healthEv = views.healthEventByHash.get(xTag) ?? null;
+      res.writeHead(200, {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=120",
+      });
+      res.end(JSON.stringify({ model: modelEv, health: healthEv }));
       return;
     }
 
