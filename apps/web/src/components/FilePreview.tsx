@@ -526,6 +526,226 @@ function renderInline(text: string, ctx?: MarkdownLinkContext): ReactNode[] {
   return nodes;
 }
 
+function renderResolvedLinkNode(
+  resolved: ResolvedLink,
+  key: number,
+  ctx?: MarkdownLinkContext,
+): ReactNode {
+  if (resolved.kind === "internal") {
+    return (
+      <Link
+        key={key}
+        to={resolved.to}
+        title={resolved.title}
+        className="inline-flex items-center gap-1 text-primary hover:underline break-words font-medium"
+      >
+        {resolved.isBrandLabel && (
+          <span
+            className="inline-block w-1.5 h-1.5 rounded-full bg-primary shrink-0"
+            aria-hidden="true"
+          />
+        )}
+        <span>{resolved.label}</span>
+      </Link>
+    );
+  }
+  if (resolved.kind === "file") {
+    return (
+      <button
+        key={key}
+        type="button"
+        onClick={() => ctx?.onSelectFile?.(resolved.file)}
+        title={`Inspect ${resolved.file.name} (SHA-256 verified)`}
+        className="inline-flex items-center gap-1 text-primary hover:underline break-words cursor-pointer font-mono"
+      >
+        <Code2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+        <span>{resolved.label}</span>
+      </button>
+    );
+  }
+  if (resolved.kind === "external") {
+    return (
+      <a
+        key={key}
+        href={resolved.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={resolved.isHfFallback ? "Not yet archived on NostrFace — opens Hugging Face" : undefined}
+        className={
+          resolved.isHfFallback
+            ? "inline-flex items-center gap-1 text-ink-dim hover:text-ink hover:underline break-words"
+            : "inline-flex items-center gap-1 text-primary hover:underline break-words"
+        }
+      >
+        <span>{resolved.label}</span>
+        <ExternalLink className="w-2.5 h-2.5 opacity-60 shrink-0" aria-hidden="true" />
+      </a>
+    );
+  }
+  return resolved.label;
+}
+
+/** Recursively render safe inline children of an HTML table cell parsed via inert DOMParser. */
+function renderSafeCellChildren(
+  el: Element,
+  ctx?: MarkdownLinkContext,
+): ReactNode[] {
+  const out: ReactNode[] = [];
+  let k = 0;
+  for (const child of Array.from(el.childNodes)) {
+    if (child.nodeType === 3) {
+      const txt = child.textContent ?? "";
+      if (txt) out.push(...renderInline(txt, ctx));
+    } else if (child.nodeType === 1) {
+      const c = child as Element;
+      const tag = c.tagName.toLowerCase();
+      if (tag === "br") {
+        out.push(<br key={`br-${k++}`} />);
+      } else if (tag === "strong" || tag === "b") {
+        out.push(
+          <strong key={`b-${k++}`} className="font-semibold text-ink">
+            {renderSafeCellChildren(c, ctx)}
+          </strong>,
+        );
+      } else if (tag === "em" || tag === "i") {
+        out.push(
+          <em key={`i-${k++}`} className="italic">
+            {renderSafeCellChildren(c, ctx)}
+          </em>,
+        );
+      } else if (tag === "code") {
+        out.push(
+          <code
+            key={`c-${k++}`}
+            className="rounded border border-edge bg-panel-subtle px-1 py-0.5 font-mono text-[11px] text-primary"
+          >
+            {c.textContent ?? ""}
+          </code>,
+        );
+      } else if (tag === "a") {
+        const href = c.getAttribute("href") ?? "";
+        const label = (c.textContent ?? "").trim() || href;
+        const resolved = resolveMarkdownLink(href, label, ctx);
+        out.push(renderResolvedLinkNode(resolved, k++, ctx));
+      } else if (tag === "sub") {
+        out.push(<sub key={`sub-${k++}`}>{c.textContent ?? ""}</sub>);
+      } else if (tag === "sup") {
+        out.push(<sup key={`sup-${k++}`}>{c.textContent ?? ""}</sup>);
+      } else if (tag === "div" || tag === "p" || tag === "span" || tag === "small") {
+        const inner = renderSafeCellChildren(c, ctx);
+        if (inner.length > 0) {
+          if (tag === "div" || tag === "p") {
+            out.push(
+              <div key={`d-${k++}`} className="leading-snug">
+                {inner}
+              </div>,
+            );
+          } else {
+            out.push(<span key={`s-${k++}`}>{inner}</span>);
+          }
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** Parse an HTML <table> block into pure React elements (zero dangerouslySetInnerHTML). */
+function renderHtmlTableBlock(
+  html: string,
+  key: number,
+  ctx?: MarkdownLinkContext,
+): ReactNode | null {
+  if (typeof DOMParser === "undefined") return null;
+  try {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const table = doc.querySelector("table");
+    if (!table) return null;
+
+    const headRows: Element[] = [];
+    const bodyRows: Element[] = [];
+    const directChildren = Array.from(table.children);
+
+    for (const child of directChildren) {
+      const tag = child.tagName.toLowerCase();
+      if (tag === "thead") {
+        headRows.push(...Array.from(child.querySelectorAll(":scope > tr")));
+      } else if (tag === "tbody" || tag === "tfoot") {
+        bodyRows.push(...Array.from(child.querySelectorAll(":scope > tr")));
+      } else if (tag === "tr") {
+        if (headRows.length === 0 && child.querySelector(":scope > th") && !child.querySelector(":scope > td")) {
+          headRows.push(child);
+        } else {
+          bodyRows.push(child);
+        }
+      }
+    }
+
+    if (headRows.length === 0 && bodyRows.length === 0) return null;
+
+    const clampSpan = (raw: string | null): number | undefined => {
+      const n = Number(raw);
+      return Number.isInteger(n) && n > 1 && n <= 20 ? n : undefined;
+    };
+
+    const renderTr = (tr: Element, rIdx: number, isHead: boolean) => {
+      const cells = Array.from(tr.children).filter((c) => {
+        const t = c.tagName.toLowerCase();
+        return t === "th" || t === "td";
+      });
+      return (
+        <tr key={rIdx} className={isHead ? "border-b border-edge bg-panel-subtle text-[10px] uppercase tracking-wider text-ink-faint" : "hover:bg-panel-elevated/40"}>
+          {cells.map((cell, cIdx) => {
+            const isTh = isHead || cell.tagName.toLowerCase() === "th";
+            const colSpan = clampSpan(cell.getAttribute("colspan"));
+            const rowSpan = clampSpan(cell.getAttribute("rowspan"));
+            const content = renderSafeCellChildren(cell, ctx);
+            if (isTh) {
+              return (
+                <th
+                  key={cIdx}
+                  colSpan={colSpan}
+                  rowSpan={rowSpan}
+                  className="py-2 px-3 font-semibold text-ink whitespace-nowrap"
+                >
+                  {content}
+                </th>
+              );
+            }
+            return (
+              <td
+                key={cIdx}
+                colSpan={colSpan}
+                rowSpan={rowSpan}
+                className="py-2 px-3 text-ink-dim tabular-nums"
+              >
+                {content}
+              </td>
+            );
+          })}
+        </tr>
+      );
+    };
+
+    return (
+      <div key={key} className="table-wrapper rounded border border-edge my-3 overflow-x-auto">
+        <table className="w-full text-left border-collapse font-mono text-xs">
+          {headRows.length > 0 && (
+            <thead>{headRows.map((tr, rIdx) => renderTr(tr, rIdx, true))}</thead>
+          )}
+          {bodyRows.length > 0 && (
+            <tbody className="divide-y divide-edge/60">
+              {bodyRows.map((tr, rIdx) => renderTr(tr, rIdx, false))}
+            </tbody>
+          )}
+        </table>
+      </div>
+    );
+  } catch {
+    return null;
+  }
+}
+
 /** Lightweight, 100% XSS-safe Markdown renderer (zero raw HTML injection). */
 export function SafeMarkdown({
   text,
@@ -544,8 +764,41 @@ export function SafeMarkdown({
   while (i < lines.length) {
     const line = lines[i];
 
-    // Skip raw HTML block tags or HF badges/divs so markdown stays clean
-    if (/^\s*<\/?(div|p|img|a|br|hr|table|tr|td|th|details|summary|center|span|picture|source)\b/i.test(line)) {
+    // Safe HTML <table>...</table> block (common in frontier model Benchmark cards)
+    if (/^\s*<table\b/i.test(line)) {
+      const htmlLines: string[] = [line];
+      let closed = /<\/table>/i.test(line);
+      i++;
+      while (i < lines.length && !closed) {
+        htmlLines.push(lines[i]);
+        if (/<\/table>/i.test(lines[i])) closed = true;
+        i++;
+      }
+      const renderedTable = renderHtmlTableBlock(htmlLines.join("\n"), key, linkContext);
+      if (renderedTable) {
+        blocks.push(renderedTable);
+        key++;
+      }
+      continue;
+    }
+
+    // Skip HTML comments
+    if (/^\s*<!--/.test(line)) {
+      let closed = /-->/.test(line);
+      i++;
+      while (i < lines.length && !closed) {
+        if (/-->/.test(lines[i])) closed = true;
+        i++;
+      }
+      continue;
+    }
+
+    // Skip raw HTML layout/badge tags so markdown stays clean
+    if (
+      /^\s*<\/?(div|p|img|a|br|hr|table|thead|tbody|tfoot|colgroup|col|caption|tr|td|th|details|summary|center|span|picture|source|figure|figcaption|h[1-6]|section|article|header|footer|style|script)\b/i.test(
+        line,
+      )
+    ) {
       i++;
       continue;
     }
