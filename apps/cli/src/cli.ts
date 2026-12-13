@@ -189,6 +189,18 @@ export async function main(argv: string[]): Promise<number> {
   const [cmd, ...rest] = argv;
   const args = parseArgs(rest);
 
+  if (
+    !cmd ||
+    cmd === "--help" ||
+    cmd === "-h" ||
+    cmd === "help" ||
+    hasFlag(args, "help") ||
+    args.positional.includes("-h")
+  ) {
+    process.stdout.write(USAGE + "\n");
+    return 0;
+  }
+
   switch (cmd) {
     case "publish": {
       const fromHf = flag(args, "from-hf");

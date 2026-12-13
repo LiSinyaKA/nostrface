@@ -38,6 +38,7 @@ export function parseArgs(
     "no-startup",
     "no-cross-seed",
     "uninstall",
+    "help",
   ]),
 ): ParsedArgs {
   const positional: string[] = [];

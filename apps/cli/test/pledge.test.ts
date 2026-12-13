@@ -3,6 +3,7 @@ import { rm, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { parseDiskSize, pickPledgeModels, runPledge, type StatsArchiveEntry } from "../src/pledge.js";
+import { main } from "../src/cli.js";
 import { makeFixtureDir } from "./helpers.js";
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -144,5 +145,12 @@ describe("nf pledge", () => {
     expect(parsed.dryRun).toBe(true);
     expect(parsed.plannedDownloads).toHaveLength(1);
     expect(parsed.plannedDownloads[0].modelId).toBe("BAAI/bge-m3");
+  });
+
+  it("exits 0 immediately on `nf pledge --help` without starting a pledge", async () => {
+    const code = await main(["pledge", "--help"]);
+    expect(code).toBe(0);
+    const codeShort = await main(["pledge", "-h"]);
+    expect(codeShort).toBe(0);
   });
 });
