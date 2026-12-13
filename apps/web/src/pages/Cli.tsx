@@ -21,7 +21,6 @@ import {
   ShieldCheck,
   Terminal,
   Upload,
-  Wrench,
 } from "lucide-react";
 import { Badge, Chip, CopyCommand, MonoInput, Panel, Tabs } from "../components/ui";
 import { ONION_RELAY_URL, ONION_URL } from "../lib/store";
@@ -206,31 +205,32 @@ export default function Cli() {
 
               <div className="space-y-3">
                 <div className="flex items-center gap-2">
-                  <Wrench className="w-4 h-4 text-primary" aria-hidden="true" />
+                  <Server className="w-4 h-4 text-primary" aria-hidden="true" />
                   <h2 className="font-display text-base font-bold text-ink">
-                    2. Requirements &amp; privacy controls
+                    2. Docker 1-liner (Homelab / NAS — zero Node setup)
                   </h2>
                 </div>
-                <ul className="space-y-2 font-mono text-xs text-ink-dim">
+                <p className="font-mono text-xs text-ink-dim leading-relaxed">
+                  Multi-arch (<code className="text-ink">amd64</code> + <code className="text-ink">arm64</code>) container with <code className="text-ink">nf</code> and BitTorrent transports pre-built. Mount your existing model folders read-only to cross-seed with 0 extra disk:
+                </p>
+                <CopyCommand command="docker run -d --name nostrface-seeder -p 51413:51413/tcp -p 51413:51413/udp -v ~/.cache/huggingface:/models/hf:ro -v ~/.ollama/models:/models/ollama:ro ghcr.io/nostrface/nf" />
+                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
+                  Or via docker compose (from the repo root)
+                </div>
+                <CopyCommand command="docker compose -f docker-compose.seeder.yml up -d" />
+                <ul className="space-y-2 font-mono text-xs text-ink-dim pt-1">
                   <li className="rounded border border-edge bg-panel-subtle p-3">
-                    <div className="text-ink font-semibold">Node.js 22+ required</div>
+                    <div className="text-ink font-semibold">Bandwidth &amp; privacy controls</div>
                     <div className="text-[11px] text-ink-faint mt-0.5">
-                      Required by <code className="text-ink-dim">webtorrent@3</code>. Check with{" "}
-                      <code className="text-ink-dim">node -v</code>.
+                      Cap upstream with <code className="text-ink-dim">--upload-limit 5M --max-conns 40</code>, or use{" "}
+                      <code className="text-ink-dim">--no-p2p</code> / <code className="text-ink-dim">NF_ENGINE=none</code> for HTTPS WebSeeds only.
                     </div>
                   </li>
                   <li className="rounded border border-edge bg-panel-subtle p-3">
-                    <div className="text-ink font-semibold">Zero-P2P / WebSeed-only mode</div>
+                    <div className="text-ink font-semibold">Native requirements</div>
                     <div className="text-[11px] text-ink-faint mt-0.5">
-                      Pass <code className="text-ink-dim">--no-p2p</code> or set{" "}
-                      <code className="text-ink-dim">NF_ENGINE=none</code> to download strictly over HTTPS WebSeeds without opening BitTorrent ports.
-                    </div>
-                  </li>
-                  <li className="rounded border border-edge bg-panel-subtle p-3">
-                    <div className="text-ink font-semibold">Override relays anytime</div>
-                    <div className="text-[11px] text-ink-faint mt-0.5">
-                      Set <code className="text-ink-dim">NF_RELAYS=wss://relay.nostrface.co,wss://your-relay</code> or pass{" "}
-                      <code className="text-ink-dim">--relay</code> per command.
+                      Native <code className="text-ink-dim">install.sh</code> requires Node.js 22+ (<code className="text-ink-dim">webtorrent@3</code>). Override relays via{" "}
+                      <code className="text-ink-dim">NF_RELAYS=wss://relay.nostrface.co,wss://relay2.nostrface.co</code>.
                     </div>
                   </li>
                 </ul>
@@ -285,7 +285,7 @@ export default function Cli() {
                     Cross-seed Ollama, LM Studio, ModelScope, HF &amp; NAS (0 extra disk)
                   </div>
                   <CopyCommand command="nf cross-seed --auto --dry-run" />
-                  <CopyCommand command="nf cross-seed --auto --dir /mnt/nas/models --daemon" />
+                  <CopyCommand command="nf cross-seed --auto --dir /mnt/nas/models --daemon --upload-limit 5M --bt-port 51413" />
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
                     Auto-seed or publish your Hugging Face cache
                   </div>

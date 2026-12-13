@@ -25,9 +25,12 @@ import HeroSwarmBackdrop from "../components/HeroSwarmBackdrop";
 import CatalogStatsStrip, { computeCatalogKpi } from "../components/CatalogStatsStrip";
 import Swarm3DPreviewCard from "../components/Swarm3DPreviewCard";
 
-type HeroTab = "search" | "install";
+type HeroTab = "search" | "seed" | "install";
 
 const INSTALL_CMD = "curl -fsSL https://nostrface.co/install.sh | sh";
+const CROSS_SEED_CMD = "nf cross-seed --auto --daemon --upload-limit 5M";
+const DOCKER_SEED_CMD =
+  "docker run -d --name nostrface-seeder -p 51413:51413/tcp -p 51413:51413/udp -v ~/.cache/huggingface:/models/hf:ro ghcr.io/nostrface/nf";
 
 const COMPARISON_ROWS = [
   {
@@ -256,6 +259,17 @@ export default function Home() {
                 <button
                   type="button"
                   role="tab"
+                  aria-selected={heroTab === "seed"}
+                  onClick={() => setHeroTab("seed")}
+                  className={`ow-tab py-2.5 font-mono text-xs font-semibold transition-colors cursor-pointer ${
+                    heroTab === "seed" ? "text-primary" : "text-ink-dim hover:text-ink"
+                  }`}
+                >
+                  Cross-Seed (0 GB)
+                </button>
+                <button
+                  type="button"
+                  role="tab"
                   aria-selected={heroTab === "install"}
                   onClick={() => setHeroTab("install")}
                   className={`ow-tab py-2.5 font-mono text-xs font-semibold transition-colors cursor-pointer ${
@@ -307,6 +321,48 @@ export default function Home() {
                     Search
                   </Button>
                 </form>
+              ) : heroTab === "seed" ? (
+                <div className="space-y-2.5">
+                  <div
+                    className={`ow-copy-box flex items-center gap-2 rounded border border-edge-strong bg-panel-subtle px-3 py-2.5 font-mono text-xs sm:text-sm ${
+                      copiedId === "cross-seed" ? "ow-copied-flash" : ""
+                    }`}
+                  >
+                    <span className="text-primary select-none shrink-0">$</span>
+                    <code className="flex-1 min-w-0 overflow-x-auto whitespace-nowrap text-ink">
+                      {CROSS_SEED_CMD}
+                    </code>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => copyText("cross-seed", CROSS_SEED_CMD)}
+                      aria-label="Copy cross-seed command"
+                    >
+                      {copiedId === "cross-seed" ? (
+                        <Check className="w-3.5 h-3.5 text-ok" aria-hidden="true" />
+                      ) : (
+                        <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                      )}
+                      {copiedId === "cross-seed" ? "Copied" : "Copy"}
+                    </Button>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 flex-wrap font-mono text-[11px] text-ink-faint">
+                    <span>Seeds existing HF / Ollama / LM Studio weights · 0 extra disk</span>
+                    <div className="inline-flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => copyText("docker-seed", DOCKER_SEED_CMD)}
+                        className="text-info hover:underline cursor-pointer"
+                        title={DOCKER_SEED_CMD}
+                      >
+                        {copiedId === "docker-seed" ? "Copied Docker cmd" : "Copy Docker 1-liner"}
+                      </button>
+                      <Link to="/cli" className="text-primary hover:underline">
+                        Docker &amp; CLI Docs →
+                      </Link>
+                    </div>
+                  </div>
+                </div>
               ) : (
                 <div className="space-y-2.5">
                   <div

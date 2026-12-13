@@ -494,8 +494,39 @@ export default function Swarm() {
           )}
         </Panel>
 
-        {/* Right column: Pledge disk + Format breakdown */}
+        {/* Right column: Zero-disk Cross-seed + Pledge disk + Format breakdown */}
         <div className="space-y-4 min-w-0">
+          {/* Zero-disk cross-seeding across HF / Ollama / LM Studio / ModelScope / NAS */}
+          <Panel className="p-4 sm:p-5 border-primary/40 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <HardDrive className="w-4 h-4 text-primary" aria-hidden="true" />
+                <h2 className="font-display text-base font-bold text-ink">
+                  Cross-seed local weights
+                </h2>
+              </div>
+              <Badge tone="verified">0 extra disk</Badge>
+            </div>
+            <p className="font-mono text-[11px] text-ink-dim leading-relaxed">
+              Already have models in <code className="text-ink">Hugging Face</code>,{" "}
+              <code className="text-ink">Ollama</code>, <code className="text-ink">LM Studio</code>, or a{" "}
+              <code className="text-ink">NAS</code>? Match by SHA-256 and seed via 0-byte symlinks with a strict upload cap:
+            </p>
+            <div className="space-y-1.5">
+              <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                Native CLI (macOS / Linux)
+              </div>
+              <CopyCommand command="nf cross-seed --auto --daemon --upload-limit 5M" compact />
+              <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
+                Docker (Homelab / NAS — zero Node setup)
+              </div>
+              <CopyCommand
+                command="docker run -d --name nostrface-seeder -p 51413:51413/tcp -p 51413:51413/udp -v ~/.cache/huggingface:/models/hf:ro ghcr.io/nostrface/nf"
+                compact
+              />
+            </div>
+          </Panel>
+
           {/* Pledge disk simulator */}
           <Panel className="p-4 sm:p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
@@ -569,26 +600,6 @@ export default function Swarm() {
             </div>
 
             <CopyCommand command={pledgeCmd} compact />
-          </Panel>
-
-          {/* Zero-disk cross-seeding across HF / Ollama / LM Studio / ModelScope / NAS */}
-          <Panel className="p-4 sm:p-5 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <HardDrive className="w-4 h-4 text-primary" aria-hidden="true" />
-                <h2 className="font-display text-sm font-bold text-ink">Cross-seed local weights</h2>
-              </div>
-              <Badge tone="verified">0 extra disk</Badge>
-            </div>
-            <p className="font-mono text-[11px] text-ink-dim leading-relaxed">
-              Already have weights in <code className="text-ink">Ollama</code>,{" "}
-              <code className="text-ink">LM Studio</code>, <code className="text-ink">Hugging Face</code>,{" "}
-              <code className="text-ink">ModelScope</code>, or a <code className="text-ink">NAS</code>? Match by SHA-256 and seed via 0-byte symlinks — or publish unindexed HF caches:
-            </p>
-            <div className="space-y-1.5">
-              <CopyCommand command="nf cross-seed --auto --daemon" compact />
-              <CopyCommand command="nf seed-hf-cache --publish --nsec $NF_NSEC" compact />
-            </div>
           </Panel>
 
           {/* Real format distribution (replaces static mock chart with live data) */}

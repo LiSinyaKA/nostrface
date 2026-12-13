@@ -1,0 +1,40 @@
+# NostrFace zero-disk cross-seeder for homelabs, NAS, and GPU rigs.
+# Mount any existing Hugging Face, Ollama, LM Studio, or local GGUF folders read-only.
+#
+# Quick start:
+#   docker compose -f docker-compose.seeder.yml up -d
+#   docker compose -f docker-compose.seeder.yml logs -f
+
+services:
+  nostrface-seeder:
+    image: ghcr.io/nostrface/nf:latest
+    # Or build locally:
+    # build: .
+    container_name: nostrface-seeder
+    restart: unless-stopped
+    ports:
+      - "51413:51413/tcp"
+      - "51413:51413/udp"
+    environment:
+      - NF_RELAYS=wss://relay.nostrface.co,wss://relay2.nostrface.co
+    volumes:
+      # Mount your existing model directories read-only (comment out any you don't have):
+      - ${HF_CACHE_DIR:-~/.cache/huggingface}:/models/hf:ro
+      - ${OLLAMA_DIR:-~/.ollama/models}:/models/ollama:ro
+      # - /mnt/nas/models:/models/nas:ro
+      # Persistent symlink staging & cached .torrent metainfo (tiny, a few MB):
+      - nostrface-staging:/home/node/.local/share/nostrface
+    command:
+      - cross-seed
+      - --dir
+      - /models
+      - --daemon
+      - --upload-limit
+      - "5M"
+      - --bt-port
+      - "51413"
+      - --max-conns
+      - "40"
+
+volumes:
+  nostrface-staging:

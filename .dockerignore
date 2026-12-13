@@ -1,0 +1,12 @@
+node_modules
+.git
+.tmp
+apps/web
+apps/web/.wrangler
+docs
+scripts/e2e
+*.log
+*.mp4
+*.png
+*.jpg
+.DS_Store
