@@ -21,7 +21,7 @@ import {
 import { HEALTH_THRESHOLDS } from "@nostrface/core";
 import { useModelFeed, useSwarmHealth } from "../lib/feed";
 import { loadFollows, loadMutes } from "../lib/store";
-import { healthBucket, resolveHealth, type HealthBucket } from "../lib/health";
+import { resolveHealth } from "../lib/health";
 import { GIB } from "../lib/facets";
 import {
   Badge,
@@ -30,7 +30,6 @@ import {
   Panel,
   Segmented,
   StatTile,
-  SurvivalBar,
 } from "../components/ui";
 import { TypeBadge } from "../components/HealthBadge";
 import { downloadCommandFor, humanSize, relativeTime, truncHex } from "../lib/format";
@@ -39,37 +38,54 @@ type Scope = "all" | "trusted";
 
 const PLEDGE_PRESETS_GB = [50, 100, 500, 1024, 2048];
 
+type SwarmBucket = "immortal" | "vulnerable" | "endangered" | "webseed";
+
+function classifySwarmBucket(seeders: number): SwarmBucket {
+  if (seeders >= HEALTH_THRESHOLDS.immortal) return "immortal";
+  if (seeders >= HEALTH_THRESHOLDS.vulnerable) return "vulnerable";
+  if (seeders >= 1) return "endangered";
+  return "webseed";
+}
+
 const BUCKET_META: Record<
-  HealthBucket,
-  { dot: string; text: string; label: string; rule: string }
+  SwarmBucket,
+  { dot: string; bar: string; text: string; label: string; rule: string; filter: string }
 > = {
   immortal: {
     dot: "bg-ok",
+    bar: "bg-ok",
     text: "text-ok",
     label: "Immortal",
     rule: `>= ${HEALTH_THRESHOLDS.immortal} seeders`,
+    filter: "immortal",
   },
   vulnerable: {
     dot: "bg-warn",
+    bar: "bg-warn",
     text: "text-warn",
     label: "Vulnerable",
     rule: `${HEALTH_THRESHOLDS.vulnerable}–${HEALTH_THRESHOLDS.immortal - 1} seeders`,
+    filter: "vulnerable",
   },
   endangered: {
     dot: "bg-danger",
+    bar: "bg-danger",
     text: "text-danger",
     label: "Endangered",
-    rule: `< ${HEALTH_THRESHOLDS.vulnerable} seeders`,
+    rule: "1–2 seeders",
+    filter: "endangered",
   },
-  unknown: {
-    dot: "bg-ink-faint",
-    text: "text-ink-dim",
-    label: "Unknown",
-    rule: "0 / unscraped",
+  webseed: {
+    dot: "bg-info",
+    bar: "bg-info/80",
+    text: "text-info",
+    label: "WebSeed Only",
+    rule: "0 P2P · HTTPS",
+    filter: "endangered",
   },
 };
 
-const BUCKETS: HealthBucket[] = ["immortal", "vulnerable", "endangered", "unknown"];
+const BUCKETS: SwarmBucket[] = ["immortal", "vulnerable", "endangered", "webseed"];
 
 export default function Swarm() {
   const { models, status, error } = useModelFeed();
@@ -100,17 +116,17 @@ export default function Swarm() {
           leechers: 0,
         };
       }
-      out.push({ m, health, bucket: healthBucket(health) });
+      out.push({ m, health, bucket: classifySwarmBucket(health.seeders) });
     }
     return out;
   }, [models, index, mutes, scope]);
 
   const stats = useMemo(() => {
-    const counts: Record<HealthBucket, number> = {
+    const counts: Record<SwarmBucket, number> = {
       immortal: 0,
       vulnerable: 0,
       endangered: 0,
-      unknown: 0,
+      webseed: 0,
     };
     const formats = new Map<string, { count: number; bytes: number }>();
     const reporters = new Set<string>();
@@ -165,14 +181,14 @@ export default function Swarm() {
     };
   }, [rows]);
 
-  // Most endangered: known-endangered first (fewest seeders, then largest), then unscraped
+  // Most endangered: active 1-2 seeder swarms first (closest to dying), then WebSeed-only archives
   const endangeredAll = useMemo(
     () =>
       rows
-        .filter((r) => r.bucket === "endangered" || r.bucket === "unknown")
+        .filter((r) => r.bucket === "endangered" || r.bucket === "webseed")
         .sort(
           (a, b) =>
-            Number(a.bucket === "unknown") - Number(b.bucket === "unknown") ||
+            Number(a.bucket === "webseed") - Number(b.bucket === "webseed") ||
             a.health.seeders - b.health.seeders ||
             b.m.totalSize - a.m.totalSize,
         ),
@@ -312,13 +328,23 @@ export default function Swarm() {
           </span>
         </div>
 
-        <SurvivalBar
-          immortal={stats.counts.immortal}
-          vulnerable={stats.counts.vulnerable}
-          endangered={stats.counts.endangered}
-          unknown={stats.counts.unknown}
-          heightClass="h-3"
-        />
+        <div
+          className="h-3 w-full rounded-full overflow-hidden flex border border-edge bg-panel-subtle"
+          role="img"
+          aria-label={BUCKETS.map((b) => `${stats.counts[b]} ${BUCKET_META[b].label}`).join(", ")}
+        >
+          {total > 0 &&
+            BUCKETS.map((b) =>
+              stats.counts[b] > 0 ? (
+                <div
+                  key={b}
+                  className={`h-full ${BUCKET_META[b].bar}`}
+                  style={{ width: `${(stats.counts[b] / total) * 100}%` }}
+                  title={`${BUCKET_META[b].label}: ${stats.counts[b]} (${((stats.counts[b] / total) * 100).toFixed(1)}%)`}
+                />
+              ) : null,
+            )}
+        </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {BUCKETS.map((b) => {
@@ -327,7 +353,7 @@ export default function Swarm() {
             return (
               <Link
                 key={b}
-                to={`/search?health=${b}`}
+                to={`/search?health=${meta.filter}`}
                 className="rounded border border-edge bg-panel-subtle p-4 hover:border-primary transition-colors block space-y-2"
               >
                 <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
