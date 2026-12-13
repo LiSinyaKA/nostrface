@@ -8,8 +8,10 @@ import {
   Check,
   Copy,
   ExternalLink,
+  HardDrive,
   Heart,
   Server,
+  Shield,
   Zap,
 } from "lucide-react";
 import { Button, Panel } from "../components/ui";
@@ -40,7 +42,7 @@ export default function Donate() {
           Fund the Swarm
         </h1>
         <p className="text-sm sm:text-base text-ink-dim leading-relaxed max-w-2xl">
-          NostrFace is non-commercial, MIT-licensed, and runs with zero ads, zero paywalls, and zero tracking. Donations keep the default Nostr relay, tracker health scraper, and open-source CLI online.
+          NostrFace is non-commercial, MIT-licensed, and runs with zero ads, zero paywalls, and zero tracking. Donations fund dedicated seedbox storage for endangered weights, the default Nostr relay, Tor <code className="text-ink">.onion</code> hosting, and open-source CLI development.
         </p>
       </div>
 
@@ -55,8 +57,8 @@ export default function Donate() {
             <h2 className="font-display text-2xl font-bold text-ink">
               Donate via pwa.cash
             </h2>
-            <p className="font-mono text-xs text-ink-dim">
-              100% goes toward relay VPS hosting, 24/7 BitTorrent tracker scraping, domain renewals, and core development.
+            <p className="font-mono text-xs text-ink-dim max-w-xl leading-relaxed">
+              Can&apos;t leave a box running 24/7 or don&apos;t have terabytes of spare disk? Sponsor seedbox storage &amp; unmetered bandwidth — 100% goes toward seeding endangered archives, relay &amp; Tor infrastructure, and core development.
             </p>
           </div>
           <a
@@ -82,6 +84,50 @@ export default function Donate() {
             {copied ? "Copied" : "Copy URL"}
           </Button>
         </div>
+
+        {/* Transparent allocation breakdown */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+          <div className="rounded border border-edge bg-panel-subtle p-3.5 space-y-1">
+            <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-ok">
+              <HardDrive className="w-3.5 h-3.5" aria-hidden="true" />
+              Swarm Seeding
+            </div>
+            <p className="font-mono text-[11px] text-ink-dim leading-relaxed">
+              High-bandwidth seedbox disks pinning endangered (&lt;3 seeders), uncensored, and 70B+–671B open-weight archives 24/7.
+            </p>
+          </div>
+          <div className="rounded border border-edge bg-panel-subtle p-3.5 space-y-1">
+            <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-info">
+              <Server className="w-3.5 h-3.5" aria-hidden="true" />
+              Relay &amp; Tor Mirror
+            </div>
+            <p className="font-mono text-[11px] text-ink-dim leading-relaxed">
+              VPS hosting for <code className="text-ink">wss://relay.nostrface.co</code>, the vanity Tor v3 <code className="text-ink">.onion</code> mirror, and tracker scraping.
+            </p>
+          </div>
+          <div className="rounded border border-edge bg-panel-subtle p-3.5 space-y-1">
+            <div className="flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-primary">
+              <Shield className="w-3.5 h-3.5" aria-hidden="true" />
+              Open-Source CLI
+            </div>
+            <p className="font-mono text-[11px] text-ink-dim leading-relaxed">
+              Maintenance of <code className="text-ink">nf</code> (BEP-52 hybrid torrents, SHA-256 verification, <code className="text-ink">nf run</code>, <code className="text-ink">nf cross-seed</code>).
+            </p>
+          </div>
+        </div>
+
+        <p className="font-mono text-[11px] text-ink-faint leading-relaxed">
+          Want a specific endangered model or infohash prioritized on our seedboxes? Include the model ID or infohash in your payment memo — or ping{" "}
+          <a
+            href={X_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-primary hover:underline"
+          >
+            @nostrface
+          </a>{" "}
+          on X / Nostr.
+        </p>
       </Panel>
 
       {/* Non-monetary ways to support */}
@@ -93,7 +139,7 @@ export default function Donate() {
               Seed Endangered Weights
             </div>
             <p className="font-mono text-xs text-ink-dim leading-relaxed">
-              Pledge spare disk space to large archives with fewer than 3 active seeders.
+              Already have weights in Hugging Face, Ollama, or LM Studio? Run <code className="text-ink">nf cross-seed --auto</code> to seed with zero extra disk, or pledge spare TB.
             </p>
           </div>
           <Link to="/swarm" className="font-mono text-xs text-primary hover:underline">

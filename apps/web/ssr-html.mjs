@@ -385,11 +385,12 @@ export function renderDonateSsr(opts) {
   const body = `
 <span class="nf-ssr-badge">INDEPENDENT INFRASTRUCTURE</span>
 <h1>Keep Open AI Weights Uncensorable</h1>
-<p class="lead">NostrFace runs with zero VC backing, zero ads, zero paywalls, and zero KYC. Donations fund relay bandwidth, Tor hidden-service hosting, and continuous tracker health scraping.</p>
+<p class="lead">NostrFace runs with zero VC backing, zero ads, zero paywalls, and zero KYC. Donations fund dedicated 24/7 seedbox storage for endangered weights, relay bandwidth, Tor hidden-service hosting, and continuous tracker health scraping.</p>
 <div class="nf-ssr-box">
-  <p><strong>Direct anonymous support (no account / no KYC):</strong></p>
+  <p><strong>Sponsor Seeding &amp; Infrastructure (No Account / No KYC):</strong></p>
+  <p class="nf-ssr-sub">Can't run a seedbox 24/7 yourself? Donations directly fund seedbox disks &amp; unmetered bandwidth to pin endangered (&lt;3 seeders), uncensored, and 70B+–671B open-weight models. Include a model ID or infohash in your payment memo to prioritize it.</p>
   <p style="margin:12px 0"><a class="nf-ssr-btn" href="https://pwa.cash/s/xbtoshi">Donate via pwa.cash/s/xbtoshi &rarr;</a></p>
-  <p class="nf-ssr-sub">Or help without spending a cent: run <code>nf seed-hf-cache</code> to seed open weights directly from your existing Hugging Face cache.</p>
+  <p class="nf-ssr-sub">Or help without spending a cent: run <code>nf cross-seed --auto</code> to seed open weights directly from your existing Hugging Face, Ollama, or LM Studio cache with zero extra disk.</p>
 </div>`;
   return renderShell({ active: "/donate", body, ...opts });
 }
