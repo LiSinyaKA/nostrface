@@ -618,231 +618,10 @@ export default function ModelDetail() {
         )}
       </Panel>
 
-      {/* 2-Col Telemetry: Swarm Health + Hybrid Torrent */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        {/* Swarm Health Card */}
-        <Panel className="p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Activity className="w-4 h-4 text-primary" aria-hidden="true" />
-              <h2 className="font-display text-base font-bold text-ink">Swarm Health</h2>
-            </div>
-            <HealthBadge h={health} />
-          </div>
-
-          {health.source === "none" ? (
-            <div className="rounded border border-edge bg-panel-subtle p-4 font-mono text-xs text-ink-dim space-y-1.5">
-              <p>No tracker-scrape report (kind 2005, source=tracker-scrape) for this infohash yet.</p>
-              <p className="text-ink-faint">
-                Run <code className="text-ink">nf scrape {m.modelId} --publish</code> or follow a scraper pubkey in Settings.
-              </p>
-            </div>
-          ) : (
-            <>
-              <div className="grid grid-cols-3 gap-3">
-                <div className="rounded border border-edge bg-panel-subtle p-3">
-                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
-                    Seeders
-                  </div>
-                  <div className="font-display text-2xl font-bold text-ok mt-1 tabular-nums">
-                    {health.seeders}
-                  </div>
-                </div>
-                <div className="rounded border border-edge bg-panel-subtle p-3">
-                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
-                    Leechers
-                  </div>
-                  <div className="font-display text-2xl font-bold text-warn mt-1 tabular-nums">
-                    {health.leechers}
-                  </div>
-                </div>
-                <div className="rounded border border-edge bg-panel-subtle p-3">
-                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
-                    Completed
-                  </div>
-                  <div className="font-display text-2xl font-bold text-ink mt-1 tabular-nums">
-                    {health.completed ?? "—"}
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded border border-edge bg-panel-subtle p-3 space-y-1.5">
-                <div className="flex items-center justify-between font-mono text-[11px]">
-                  <span className="text-ink-dim">Swarm Availability</span>
-                  <span className="text-ink-faint">
-                    {health.source === "trusted" ? "Trusted reporter" : "Claimed"}
-                  </span>
-                </div>
-                <AsciiHealthBar seeders={health.seeders} health={health.health} />
-              </div>
-
-              <div className="flex items-center justify-between gap-2 flex-wrap font-mono text-[11px] text-ink-dim">
-                <span>
-                  Source:{" "}
-                  <span className={health.source === "trusted" ? "text-ok" : "text-warn"}>
-                    {health.reporter ? truncPubkey(health.reporter) : "publisher"} (
-                    {health.source === "trusted"
-                      ? "Trusted"
-                      : health.scrapedAt
-                        ? "Claimed scrape"
-                        : "Self-reported"}
-                    )
-                  </span>
-                </span>
-                {health.scrapedAt && (
-                  <span className="text-ink-faint">scraped {relativeTime(health.scrapedAt)}</span>
-                )}
-              </div>
-
-              {health.trackers.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
-                    Answered By ({health.trackers.length})
-                  </div>
-                  <div className="space-y-1">
-                    {health.trackers.map((t) => (
-                      <div
-                        key={t}
-                        className="flex items-center justify-between gap-2 rounded border border-edge bg-panel-subtle px-3 py-1.5 font-mono text-[11px]"
-                      >
-                        <span className="truncate text-ink">{t}</span>
-                        <span className="text-ok shrink-0">ONLINE</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-        </Panel>
-
-        {/* Hybrid Torrent Card */}
-        <Panel className="p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Network className="w-4 h-4 text-primary" aria-hidden="true" />
-              <h2 className="font-display text-base font-bold text-ink">
-                {m.infoHashV2 ? "Hybrid Torrent v1 + v2" : "BitTorrent v1"}
-              </h2>
-            </div>
-            <Badge tone={m.infoHashV2 ? "verified" : "info"}>
-              {m.infoHashV2 ? "BEP-52 Hybrid" : "BEP-3 v1"}
-            </Badge>
-          </div>
-
-          <div className="space-y-2.5">
-            <div className="rounded border border-edge bg-panel-subtle p-3 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
-                  V1 Infohash (BTIH)
-                </div>
-                <div className="font-mono text-xs text-primary break-all mt-0.5">
-                  btih:{m.infoHashHex}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => copy("v1", m.infoHashHex)}
-                className="rounded border border-edge-strong bg-panel p-1.5 text-ink-dim hover:border-primary hover:text-primary cursor-pointer shrink-0"
-                aria-label="Copy v1 infohash"
-              >
-                {copied === "v1" ? (
-                  <Check className="w-3.5 h-3.5 text-ok" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" />
-                )}
-              </button>
-            </div>
-
-            <div className="rounded border border-edge bg-panel-subtle p-3 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
-                  V2 Infohash (BTMH)
-                </div>
-                <div className="font-mono text-xs text-info break-all mt-0.5">
-                  {m.infoHashV2 ? (
-                    `btmh:1220${m.infoHashV2}`
-                  ) : (
-                    <span className="text-ink-faint">Not published (v1-only torrent)</span>
-                  )}
-                </div>
-              </div>
-              {m.infoHashV2 && (
-                <button
-                  type="button"
-                  onClick={() => copy("v2", m.infoHashV2!)}
-                  className="rounded border border-edge-strong bg-panel p-1.5 text-ink-dim hover:border-primary hover:text-primary cursor-pointer shrink-0"
-                  aria-label="Copy v2 infohash"
-                >
-                  {copied === "v2" ? (
-                    <Check className="w-3.5 h-3.5 text-ok" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5" />
-                  )}
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
-              Announce Trackers ({m.trackers.length})
-            </div>
-            <div className="rounded border border-edge bg-panel-subtle px-3 py-2 font-mono text-[11px] space-y-1">
-              {m.trackers.length > 0 ? (
-                m.trackers.map((t) => (
-                  <div key={t} className="truncate text-ink-dim" title={t}>
-                    {t}
-                  </div>
-                ))
-              ) : (
-                <span className="text-ink-faint">None — DHT / web seeds only</span>
-              )}
-            </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
-              Web Seeds (BEP-19 vs Flat HF)
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div className="rounded border border-edge bg-panel-subtle p-2.5 space-y-1">
-                <div className="flex items-center justify-between font-mono text-[10px]">
-                  <span className="text-ok font-semibold">BEP-19 HTTP SEED</span>
-                  <span className="text-ink-faint">{bep19Seeds.length}</span>
-                </div>
-                {bep19Seeds.length > 0 ? (
-                  bep19Seeds.map((w) => (
-                    <div key={w.url} className="font-mono text-[10px] text-ink-dim truncate" title={w.url}>
-                      {w.url}
-                    </div>
-                  ))
-                ) : (
-                  <div className="font-mono text-[10px] text-ink-faint">—</div>
-                )}
-              </div>
-              <div className="rounded border border-edge bg-panel-subtle p-2.5 space-y-1">
-                <div className="flex items-center justify-between font-mono text-[10px]">
-                  <span className="text-info font-semibold">FLAT HF MIRROR</span>
-                  <span className="text-ink-faint">{flatSeeds.length}</span>
-                </div>
-                {flatSeeds.length > 0 ? (
-                  flatSeeds.map((w) => (
-                    <div key={w.url} className="font-mono text-[10px] text-ink-dim truncate" title={w.url}>
-                      {w.url}
-                    </div>
-                  ))
-                ) : (
-                  <div className="font-mono text-[10px] text-ink-faint">—</div>
-                )}
-              </div>
-            </div>
-          </div>
-        </Panel>
-      </div>
-
-      {/* Tabs: Model Card | Files | Comments | Seeding | Reports & Event */}
-      <Panel className="overflow-hidden">
+      {/* Primary 12-Col Layout: Left (8 cols) Model Card / Files / Comments · Right (4 cols) Telemetry Sidebar */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+        {/* Left main column: Model Card | Files | Comments | Seeding | Reports & Event */}
+        <Panel className="lg:col-span-8 min-w-0 overflow-hidden">
         <div className="px-4 sm:px-5 pt-2">
           <Tabs<DetailTab>
             ariaLabel="Artifact details"
@@ -1096,56 +875,218 @@ export default function ModelDetail() {
             </div>
           )}
         </div>
-      </Panel>
+        </Panel>
 
-      {/* Bottom 2-col: Description / README + Quick Comments preview */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-5">
-        <Panel className="p-5 space-y-3">
-          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-widest text-ink-faint">
-            <span>Description / Notes</span>
+        {/* Right Telemetry Sidebar (4 cols): Swarm Health + Hybrid Torrent + Comments preview */}
+        <aside className="lg:col-span-4 space-y-4 min-w-0">
+          {/* Swarm Health Card */}
+          <Panel className="p-4 sm:p-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Activity className="w-4 h-4 text-primary" aria-hidden="true" />
+                <h2 className="font-display text-sm font-bold text-ink">Swarm Health</h2>
+              </div>
+              <HealthBadge h={health} />
+            </div>
+
+            {health.source === "none" ? (
+              <div className="rounded border border-edge bg-panel-subtle p-3.5 font-mono text-xs text-ink-dim space-y-1.5">
+                <p>No tracker-scrape report (kind 2005) for this infohash yet.</p>
+                <p className="text-ink-faint">
+                  Run <code className="text-ink">nf scrape {m.modelId} --publish</code>
+                </p>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-3 gap-2">
+                  <div className="rounded border border-edge bg-panel-subtle p-2.5">
+                    <div className="font-mono text-[9px] uppercase tracking-widest text-ink-faint">
+                      Seeders
+                    </div>
+                    <div className="font-display text-xl font-bold text-ok mt-0.5 tabular-nums">
+                      {health.seeders}
+                    </div>
+                  </div>
+                  <div className="rounded border border-edge bg-panel-subtle p-2.5">
+                    <div className="font-mono text-[9px] uppercase tracking-widest text-ink-faint">
+                      Leechers
+                    </div>
+                    <div className="font-display text-xl font-bold text-warn mt-0.5 tabular-nums">
+                      {health.leechers}
+                    </div>
+                  </div>
+                  <div className="rounded border border-edge bg-panel-subtle p-2.5">
+                    <div className="font-mono text-[9px] uppercase tracking-widest text-ink-faint">
+                      Completed
+                    </div>
+                    <div className="font-display text-xl font-bold text-ink mt-0.5 tabular-nums">
+                      {health.completed ?? "—"}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="rounded border border-edge bg-panel-subtle p-3 space-y-1.5">
+                  <div className="flex items-center justify-between font-mono text-[10px]">
+                    <span className="text-ink-dim">Swarm Availability</span>
+                    <span className="text-ink-faint">
+                      {health.source === "trusted" ? "Trusted" : "Claimed"}
+                    </span>
+                  </div>
+                  <AsciiHealthBar seeders={health.seeders} health={health.health} />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 flex-wrap font-mono text-[10px] text-ink-dim">
+                  <span>
+                    Source:{" "}
+                    <span className={health.source === "trusted" ? "text-ok" : "text-warn"}>
+                      {health.reporter ? truncPubkey(health.reporter) : "publisher"}
+                    </span>
+                  </span>
+                  {health.scrapedAt && (
+                    <span className="text-ink-faint">scraped {relativeTime(health.scrapedAt)}</span>
+                  )}
+                </div>
+
+                {health.trackers.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                      Answered By ({health.trackers.length})
+                    </div>
+                    {health.trackers.slice(0, 4).map((t) => (
+                      <div
+                        key={t}
+                        className="flex items-center justify-between gap-2 rounded border border-edge bg-panel-subtle px-2.5 py-1 font-mono text-[10px]"
+                      >
+                        <span className="truncate text-ink">{t}</span>
+                        <span className="text-ok shrink-0">ONLINE</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </Panel>
+
+          {/* Hybrid Torrent Card */}
+          <Panel className="p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Network className="w-4 h-4 text-primary" aria-hidden="true" />
+                <h2 className="font-display text-sm font-bold text-ink">
+                  {m.infoHashV2 ? "Hybrid Torrent v1 + v2" : "BitTorrent v1"}
+                </h2>
+              </div>
+              <Badge tone={m.infoHashV2 ? "verified" : "info"}>
+                {m.infoHashV2 ? "BEP-52" : "BEP-3"}
+              </Badge>
+            </div>
+
+            <div className="space-y-2">
+              <div className="rounded border border-edge bg-panel-subtle p-2.5 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-mono text-[9px] uppercase tracking-widest text-ink-faint">
+                    V1 Infohash (BTIH)
+                  </div>
+                  <div className="font-mono text-[11px] text-primary break-all mt-0.5">
+                    btih:{m.infoHashHex}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => copy("v1", m.infoHashHex)}
+                  className="rounded border border-edge-strong bg-panel p-1.5 text-ink-dim hover:border-primary hover:text-primary cursor-pointer shrink-0"
+                  aria-label="Copy v1 infohash"
+                >
+                  {copied === "v1" ? (
+                    <Check className="w-3.5 h-3.5 text-ok" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+
+              {m.infoHashV2 && (
+                <div className="rounded border border-edge bg-panel-subtle p-2.5 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="font-mono text-[9px] uppercase tracking-widest text-ink-faint">
+                      V2 Infohash (BTMH)
+                    </div>
+                    <div className="font-mono text-[11px] text-info break-all mt-0.5">
+                      btmh:1220{m.infoHashV2}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => copy("v2", m.infoHashV2!)}
+                    className="rounded border border-edge-strong bg-panel p-1.5 text-ink-dim hover:border-primary hover:text-primary cursor-pointer shrink-0"
+                    aria-label="Copy v2 infohash"
+                  >
+                    {copied === "v2" ? (
+                      <Check className="w-3.5 h-3.5 text-ok" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 font-mono text-[10px]">
+              <div className="rounded border border-edge bg-panel-subtle px-2.5 py-2">
+                <div className="text-ink-faint uppercase">Trackers</div>
+                <div className="text-ink font-semibold mt-0.5">{m.trackers.length}</div>
+              </div>
+              <div className="rounded border border-edge bg-panel-subtle px-2.5 py-2">
+                <div className="text-ink-faint uppercase">WebSeeds</div>
+                <div className="text-ink font-semibold mt-0.5">
+                  {bep19Seeds.length} BEP-19 · {flatSeeds.length} HF
+                </div>
+              </div>
+            </div>
+
             {m.categories.length > 0 && (
-              <span className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5 flex-wrap pt-1">
                 {m.categories.map((c) => (
                   <Chip key={c}>{c}</Chip>
                 ))}
-              </span>
+              </div>
             )}
-          </div>
-          {m.description ? (
-            <p className="text-sm text-ink-dim whitespace-pre-wrap leading-relaxed">{m.description}</p>
-          ) : (
-            <p className="font-mono text-xs text-ink-faint">
-              No description text attached to this kind-2003 event.
-            </p>
-          )}
-        </Panel>
+          </Panel>
 
-        <Panel className="p-5 space-y-3">
-          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-widest">
-            <span className="text-ink-faint">Nostr Comments ({comments.length})</span>
-            <span className="text-primary">KIND 2004</span>
-          </div>
-          {comments.length === 0 ? (
-            <p className="font-mono text-xs text-ink-faint">
-              No comments yet — switch to the Comments tab to post a signed review.
-            </p>
-          ) : (
-            <ul className="space-y-2.5">
-              {comments.slice(0, 3).map((c) => (
-                <li
-                  key={c.event.id}
-                  className="rounded border border-edge bg-panel-subtle p-3 space-y-1"
-                >
-                  <div className="flex items-center justify-between font-mono text-[10px]">
-                    <span className="text-primary">{truncPubkey(c.event.pubkey)}</span>
-                    <span className="text-ink-faint">{relativeTime(c.event.created_at)}</span>
-                  </div>
-                  <p className="text-xs text-ink whitespace-pre-wrap line-clamp-3">{c.content}</p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
+          {/* Compact Comments preview */}
+          <Panel className="p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-widest">
+              <span className="text-ink-faint">Nostr Comments ({comments.length})</span>
+              <button
+                type="button"
+                onClick={() => setTab("comments")}
+                className="text-primary hover:underline cursor-pointer"
+              >
+                OPEN →
+              </button>
+            </div>
+            {comments.length === 0 ? (
+              <p className="font-mono text-[11px] text-ink-faint">
+                No comments yet — post a signed review in the Comments tab.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {comments.slice(0, 3).map((c) => (
+                  <li
+                    key={c.event.id}
+                    className="rounded border border-edge bg-panel-subtle p-2.5 space-y-1"
+                  >
+                    <div className="flex items-center justify-between font-mono text-[10px]">
+                      <span className="text-primary">{truncPubkey(c.event.pubkey)}</span>
+                      <span className="text-ink-faint">{relativeTime(c.event.created_at)}</span>
+                    </div>
+                    <p className="text-xs text-ink whitespace-pre-wrap line-clamp-3">{c.content}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </aside>
       </div>
     </main>
   );
