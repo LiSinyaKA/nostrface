@@ -285,7 +285,8 @@ export default function Cli() {
                     Autopilot seeder wizard (auto-picks endangered swarms, disk &amp; upload caps, boot autostart)
                   </div>
                   <CopyCommand command="nf pledge --disk 50G --upload-limit 5M" />
-                  <CopyCommand command="nf pledge --dry-run --disk 50G   # preview models before downloading" />
+                  <CopyCommand command="nf pledge --dry-run --disk 50G" />
+                  <CopyCommand command="nf pledge --uninstall" />
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
                     Cross-seed Ollama, LM Studio, ModelScope, HF &amp; NAS (0 extra disk)
                   </div>
@@ -607,7 +608,15 @@ export default function Cli() {
                     <tbody className="divide-y divide-edge/70">
                       <tr>
                         <td className="py-2 px-3 text-primary">NF_RELAYS</td>
-                        <td className="py-2 px-3 text-ink-dim">Comma-separated relay URLs (default: wss://relay.nostrface.co)</td>
+                        <td className="py-2 px-3 text-ink-dim">Comma-separated relay URLs (default: wss://relay.nostrface.co,wss://relay2.nostrface.co)</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3 text-primary">NF_DISK_BUDGET</td>
+                        <td className="py-2 px-3 text-ink-dim">Max disk cap for <code>nf pledge</code> (e.g. <code>50G</code>, <code>200G</code>, <code>1T</code>)</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3 text-primary">NF_UPLOAD_LIMIT</td>
+                        <td className="py-2 px-3 text-ink-dim">Max BitTorrent upload rate for <code>nf pledge</code> (e.g. <code>5M</code>, <code>10M</code>)</td>
                       </tr>
                       <tr>
                         <td className="py-2 px-3 text-primary">NF_NSEC</td>

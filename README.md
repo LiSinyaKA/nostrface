@@ -11,8 +11,9 @@
 <p align="center">
   <a href="https://nostrface.co"><strong>nostrface.co</strong></a> ·
   <a href="https://nostrface.co/discover"><strong>Discover</strong></a> ·
-  <a href="https://nostrface.co/cli"><strong>CLI &amp; Node</strong></a> ·
   <a href="https://nostrface.co/swarm"><strong>Swarm</strong></a> ·
+  <a href="https://nostrface.co/swarm/3d"><strong>3D Galaxy</strong></a> ·
+  <a href="https://nostrface.co/cli"><strong>CLI &amp; Node</strong></a> ·
   <a href="https://pwa.cash/s/xbtoshi?r=nostrface"><strong>Donate</strong></a> ·
   <a href="https://x.com/nostrface"><strong>@nostrface</strong></a>
 </p>
@@ -64,6 +65,28 @@ Requirements: `docs/OpenWeights-PRD.md`. Stack decisions: `DESIGN.md`.
 ```
 
 ## Quickstart
+
+### 1-Command CLI & Autopilot Seeder (macOS / Linux)
+
+```bash
+curl -fsSL https://nostrface.co/install.sh | sh
+nf pledge   # interactive wizard: disk cap, upload cap, boot autostart, auto-rescues endangered models
+```
+
+### 1-Command Docker Seeder (`amd64` + `arm64`, zero Node setup)
+
+```bash
+# Autopilot rescue seeder (50G disk cap, 5 MB/s upload cap)
+docker run -d --name nostrface-seeder --restart unless-stopped \
+  -p 51413:51413/tcp -p 51413:51413/udp \
+  -v nf-data:/data \
+  ghcr.io/nostrface/nf pledge --disk 50G --upload-limit 5M --yes
+
+# Or cross-seed existing Hugging Face / Ollama / LM Studio caches (0 extra disk)
+docker compose -f docker-compose.seeder.yml up -d
+```
+
+### Build from Source
 
 ```bash
 pnpm install                # install workspace deps

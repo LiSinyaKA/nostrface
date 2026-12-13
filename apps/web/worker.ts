@@ -469,10 +469,11 @@ function buildLlmsTxt(stats: RelayStats | null): string {
     "```sh",
     "curl -fsSL https://nostrface.co/install.sh | sh",
     "nf search \"qwen\"",
+    "nf pledge --disk 50G --upload-limit 5M",
     "nf pull Qwen/Qwen4-35B-A3B --seed",
     "nf run OBLITERATUS/Inkling-2-Mini-OBLITERATED --port 8080",
-    "nf cross-seed --auto --daemon",
-    "nf seed-hf-cache --publish --nsec $NF_NSEC",
+    "nf cross-seed --auto --daemon --upload-limit 5M",
+    "docker run -d -p 51413:51413/tcp -p 51413:51413/udp -v nf-data:/data ghcr.io/nostrface/nf pledge --disk 50G --upload-limit 5M --yes",
     "```",
   );
 
