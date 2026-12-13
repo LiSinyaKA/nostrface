@@ -491,7 +491,7 @@ function buildLlmsTxt(stats: RelayStats | null): string {
 }
 
 function buildSitemapXml(stats: RelayStats | null): string {
-  const staticPaths = ["/", "/discover", "/search", "/swarm", "/cli", "/donate", "/privacy", "/terms"];
+  const staticPaths = ["/", "/discover", "/search", "/swarm", "/swarm/3d", "/cli", "/donate", "/privacy", "/terms"];
   const urls: string[] = staticPaths.map(
     (p) => `  <url><loc>https://nostrface.co${p}</loc></url>`,
   );
@@ -770,6 +770,12 @@ export default {
         pageTitle = `Discover ${stats.totalArchives} Open-Weight AI Archives (${humanSize(stats.totalBytes)}) — NostrFace`;
       }
       fallbackHtml = renderDiscoverSsr(stats, ssrOpts, query);
+    } else if (cleanPath === "/swarm/3d") {
+      pageTitle = "3D Swarm Galaxy — NostrFace";
+      pageDesc = stats
+        ? `Interactive 3D WebGL orbital topology of ${stats.totalArchives} uncensorable AI archives (${humanSize(stats.totalBytes)}, ${stats.seeders} live seeders) on NostrFace.`
+        : "Interactive 3D WebGL orbital topology of NostrFace open-weight AI BitTorrent swarms.";
+      fallbackHtml = renderSwarmSsr(stats, ssrOpts);
     } else if (cleanPath === "/swarm") {
       pageTitle = "Swarm Health & Seeding — NostrFace";
       fallbackHtml = renderSwarmSsr(stats, ssrOpts);

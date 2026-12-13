@@ -12,6 +12,7 @@
       "/discover",
       "/search",
       "/swarm",
+      "/swarm/3d",
       "/publish",
       "/cli",
       "/settings",

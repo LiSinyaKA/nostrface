@@ -11,6 +11,7 @@ import {
   Activity,
   AlertTriangle,
   ArrowDownToLine,
+  Box,
   Check,
   Copy,
   Database,
@@ -254,15 +255,25 @@ export default function Swarm() {
           </p>
         </div>
 
-        <Segmented<Scope>
-          ariaLabel="Health trust filter"
-          value={scope}
-          onChange={setScope}
-          options={[
-            { value: "all", label: "Trusted + claimed" },
-            { value: "trusted", label: "Trusted only" },
-          ]}
-        />
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <Link
+            to="/swarm/3d"
+            className="ow-btn-secondary inline-flex items-center gap-1.5 rounded border border-primary/50 bg-primary/10 px-3 py-1.5 font-mono text-xs font-semibold text-primary hover:bg-primary hover:text-on-primary transition-colors"
+            title="Launch interactive WebGL 3D orbital swarm map"
+          >
+            <Box className="w-3.5 h-3.5" aria-hidden="true" />
+            3D Galaxy View
+          </Link>
+          <Segmented<Scope>
+            ariaLabel="Health trust filter"
+            value={scope}
+            onChange={setScope}
+            options={[
+              { value: "all", label: "Trusted + claimed" },
+              { value: "trusted", label: "Trusted only" },
+            ]}
+          />
+        </div>
       </div>
 
       {(status === "connecting" || healthStatus === "connecting") && models.length === 0 && (

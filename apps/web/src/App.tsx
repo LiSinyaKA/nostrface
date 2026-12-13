@@ -1,5 +1,6 @@
 /** App shell: React Router routes + shared TopNavBar + terminal grid background. */
-import { Link, Route, Routes } from "react-router-dom";
+import { lazy, Suspense } from "react";
+import { Link, Route, Routes, useLocation } from "react-router-dom";
 import TopNavBar from "./components/TopNavBar";
 import NostrFaceLogo from "./components/NostrFaceLogo";
 import Home from "./pages/Home";
@@ -16,7 +17,12 @@ import Donate from "./pages/Donate";
 import Profile from "./pages/Profile";
 import { ONION_URL } from "./lib/store";
 
+const Swarm3D = lazy(() => import("./pages/Swarm3D"));
+
 export default function App() {
+  const { pathname } = useLocation();
+  const isFullBleed = pathname === "/swarm/3d";
+
   return (
     <div className="min-h-screen bg-grid-terminal text-ink font-sans flex flex-col">
       <TopNavBar />
@@ -28,6 +34,20 @@ export default function App() {
           <Route path="/model/:infohash" element={<ModelDetail />} />
           <Route path="/p/:id" element={<Profile />} />
           <Route path="/swarm" element={<Swarm />} />
+          <Route
+            path="/swarm/3d"
+            element={
+              <Suspense
+                fallback={
+                  <main className="flex h-[calc(100dvh-56px)] items-center justify-center bg-[#050807] font-mono text-xs text-primary">
+                    Loading 3D Swarm Topology…
+                  </main>
+                }
+              >
+                <Swarm3D />
+              </Suspense>
+            }
+          />
           <Route path="/publish" element={<Publish />} />
           <Route path="/cli" element={<Cli />} />
           <Route path="/settings" element={<Settings />} />
@@ -65,6 +85,7 @@ export default function App() {
           />
         </Routes>
       </div>
+      {!isFullBleed && (
       <footer className="border-t border-edge bg-panel/80 mt-12">
         <div className="mx-auto max-w-[1440px] px-4 sm:px-6 py-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4 font-mono text-[11px] text-ink-faint">
           <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-2.5">
@@ -125,6 +146,7 @@ export default function App() {
           </nav>
         </div>
       </footer>
+      )}
     </div>
   );
 }
