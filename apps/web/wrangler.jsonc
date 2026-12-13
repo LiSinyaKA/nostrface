@@ -18,6 +18,8 @@
       "/privacy",
       "/terms",
       "/model/*",
+      "/p/*",
+      "/og/*",
       "/llms.txt",
       "/robots.txt",
       "/sitemap.xml",

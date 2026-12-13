@@ -14,6 +14,8 @@ interface AssetsBinding {
   fetch(request: Request): Promise<Response>;
 }
 
+import { Resvg } from "@cf-wasm/resvg";
+import { buildModelOgSvg, buildProfileOgSvg } from "./og-svg.mjs";
 import {
   renderCliSsr,
   renderDiscoverSsr,
@@ -63,10 +65,247 @@ interface RelayStats {
   archives: ArchiveSummary[];
 }
 
+interface RawEvent {
+  id: string;
+  pubkey: string;
+  created_at: number;
+  kind: number;
+  tags: string[][];
+  content: string;
+}
+
+interface RelaySnapshot {
+  generatedAt: number;
+  models: RawEvent[];
+}
+
+interface ResolvedProfile {
+  pubkeyHex: string;
+  npub: string;
+  shortNpub: string;
+  displayName: string;
+  nip05: string | null;
+  verified: boolean;
+  slug: string;
+  archivesCount: number;
+  modelsCount: number;
+  datasetsCount: number;
+  totalBytes: number;
+  totalSeeders: number;
+  topTitles: string[];
+}
+
 const RELAY_ORIGIN = "https://relay.nostrface.co";
 const ONION_HOST = "nostrfacer765mwwdv5rktad4zxdbs33x3d2bbnxpkd4juk4f6v5ityd.onion";
 const ONION_URL = `http://${ONION_HOST}/`;
 const ONION_RELAY = `ws://${ONION_HOST}/relay`;
+
+/* Minimal Bech32 npub encode/decode (zero extra bundle deps) */
+const B32_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+function b32Polymod(values: number[]): number {
+  const GEN = [0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3];
+  let chk = 1;
+  for (const v of values) {
+    const b = chk >>> 25;
+    chk = ((chk & 0x1ffffff) << 5) ^ v;
+    for (let i = 0; i < 5; i++) if ((b >>> i) & 1) chk ^= GEN[i];
+  }
+  return chk;
+}
+function b32HrpExpand(hrp: string): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < hrp.length; i++) out.push(hrp.charCodeAt(i) >>> 5);
+  out.push(0);
+  for (let i = 0; i < hrp.length; i++) out.push(hrp.charCodeAt(i) & 31);
+  return out;
+}
+function convertBits(data: number[], from: number, to: number, pad: boolean): number[] | null {
+  let acc = 0, bits = 0;
+  const ret: number[] = [];
+  const maxv = (1 << to) - 1;
+  for (const v of data) {
+    if (v < 0 || v >>> from !== 0) return null;
+    acc = (acc << from) | v;
+    bits += from;
+    while (bits >= to) {
+      bits -= to;
+      ret.push((acc >>> bits) & maxv);
+    }
+  }
+  if (pad) {
+    if (bits > 0) ret.push((acc << (to - bits)) & maxv);
+  } else if (bits >= from || ((acc << (to - bits)) & maxv)) {
+    return null;
+  }
+  return ret;
+}
+function decodeNpub(bech: string): string | null {
+  const s = bech.trim().toLowerCase();
+  if (!s.startsWith("npub1")) return null;
+  const data: number[] = [];
+  for (let i = 5; i < s.length; i++) {
+    const idx = B32_CHARSET.indexOf(s[i]);
+    if (idx === -1) return null;
+    data.push(idx);
+  }
+  if (data.length < 7) return null;
+  if (b32Polymod([...b32HrpExpand("npub"), ...data]) !== 1) return null;
+  const bytes = convertBits(data.slice(0, -6), 5, 8, false);
+  if (!bytes || bytes.length !== 32) return null;
+  return bytes.map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function encodeNpub(hex: string): string {
+  const bytes: number[] = [];
+  for (let i = 0; i < 64; i += 2) bytes.push(parseInt(hex.slice(i, i + 2), 16));
+  const words = convertBits(bytes, 8, 5, true) ?? [];
+  const pm = b32Polymod([...b32HrpExpand("npub"), ...words, 0, 0, 0, 0, 0, 0]) ^ 1;
+  const checksum = Array.from({ length: 6 }, (_, i) => (pm >>> (5 * (5 - i))) & 31);
+  return "npub1" + [...words, ...checksum].map((v) => B32_CHARSET[v]).join("");
+}
+function truncNpub(npub: string): string {
+  return npub.length > 26 ? `${npub.slice(0, 15)}...${npub.slice(-8)}` : npub;
+}
+
+let cachedFonts: Uint8Array[] | null = null;
+async function loadOgFonts(env: Env, origin: string): Promise<Uint8Array[]> {
+  if (cachedFonts) return cachedFonts;
+  const paths = [
+    "/fonts/space-grotesk-700.ttf",
+    "/fonts/jetbrains-mono-400.ttf",
+    "/fonts/jetbrains-mono-700.ttf",
+  ];
+  const bufs = await Promise.all(
+    paths.map(async (p) => {
+      const r = await env.ASSETS.fetch(new Request(`${origin}${p}`));
+      if (!r.ok) throw new Error(`font asset missing: ${p}`);
+      return new Uint8Array(await r.arrayBuffer());
+    }),
+  );
+  cachedFonts = bufs;
+  return bufs;
+}
+
+async function renderSvgToPng(svg: string, env: Env, origin: string): Promise<Uint8Array> {
+  const fontBuffers = await loadOgFonts(env, origin);
+  const resvg = new Resvg(svg, {
+    fitTo: { mode: "width", value: 1200 },
+    font: {
+      fontBuffers,
+      defaultFontFamily: "JetBrains Mono",
+    },
+  });
+  return resvg.render().asPng();
+}
+
+async function resolveProfileForOg(
+  rawId: string,
+  env: Env,
+  origin: string,
+): Promise<ResolvedProfile | null> {
+  const id = decodeURIComponent(rawId).trim();
+  if (!id) return null;
+
+  // Load verified NIP-05 registry from static asset
+  let nip05Names: Record<string, string> = {};
+  try {
+    const r = await env.ASSETS.fetch(new Request(`${origin}/.well-known/nostr.json`));
+    if (r.ok) {
+      const j = (await r.json()) as { names?: Record<string, string> };
+      nip05Names = j.names ?? {};
+    }
+  } catch {
+    /* ignore */
+  }
+
+  let pubkeyHex: string | null = null;
+  let matchedNip05Name: string | null = null;
+
+  if (/^[0-9a-f]{64}$/i.test(id)) {
+    pubkeyHex = id.toLowerCase();
+  } else if (/^npub1[0-9a-z]+$/i.test(id)) {
+    pubkeyHex = decodeNpub(id);
+  } else {
+    const handle = id.toLowerCase().replace(/@nostrface\.co$/, "");
+    if (nip05Names[handle]) {
+      pubkeyHex = nip05Names[handle].toLowerCase();
+      matchedNip05Name = handle;
+    }
+  }
+
+  if (!pubkeyHex) return null;
+
+  // Reverse lookup in NIP-05 registry for verified badge
+  if (!matchedNip05Name) {
+    for (const [name, hex] of Object.entries(nip05Names)) {
+      if (hex.toLowerCase() === pubkeyHex) {
+        matchedNip05Name = name;
+        if (name === "_") break;
+      }
+    }
+  }
+
+  const npub = encodeNpub(pubkeyHex);
+  const shortNpub = truncNpub(npub);
+  const verified = Boolean(matchedNip05Name);
+  const nip05 = matchedNip05Name ? `${matchedNip05Name}@nostrface.co` : null;
+
+  const [stats, snap] = await Promise.all([
+    fetchRelayJson<RelayStats>("/stats.json", 60),
+    fetchRelayJson<RelaySnapshot>("/snapshot.json", 60),
+  ]);
+
+  const byHash = new Map<string, ArchiveSummary>();
+  for (const a of stats?.archives ?? []) {
+    byHash.set(a.infoHashHex.toLowerCase(), a);
+  }
+
+  // Collect unique archives published by this pubkey
+  const pubArchives: ArchiveSummary[] = [];
+  const seenHashes = new Set<string>();
+  for (const ev of snap?.models ?? []) {
+    if (ev.pubkey?.toLowerCase() !== pubkeyHex) continue;
+    const xTag = ev.tags.find((t) => t[0] === "x")?.[1]?.toLowerCase();
+    if (!xTag || seenHashes.has(xTag)) continue;
+    seenHashes.add(xTag);
+    const a = byHash.get(xTag);
+    if (a) pubArchives.push(a);
+  }
+
+  pubArchives.sort((a, b) => b.seeders - a.seeders || b.createdAt - a.createdAt);
+  let modelsCount = 0;
+  let datasetsCount = 0;
+  let totalBytes = 0;
+  let totalSeeders = 0;
+  for (const a of pubArchives) {
+    if (a.type === "dataset") datasetsCount++;
+    else modelsCount++;
+    totalBytes += a.totalSize;
+    totalSeeders += a.seeders;
+  }
+
+  const displayName =
+    matchedNip05Name === "_" || matchedNip05Name === "nostrface" || matchedNip05Name === "indexer"
+      ? "NostrFace Indexer"
+      : matchedNip05Name
+        ? matchedNip05Name
+        : shortNpub;
+
+  return {
+    pubkeyHex,
+    npub,
+    shortNpub,
+    displayName,
+    nip05,
+    verified,
+    slug: matchedNip05Name && matchedNip05Name !== "_" ? matchedNip05Name : npub,
+    archivesCount: pubArchives.length,
+    modelsCount,
+    datasetsCount,
+    totalBytes,
+    totalSeeders,
+    topTitles: pubArchives.slice(0, 3).map((a) => a.title),
+  };
+}
 
 function humanSize(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
@@ -253,6 +492,66 @@ export default {
       });
     }
 
+    // Dynamic 1200x630 PNG OG image for models/datasets (/og/model/:hash.png)
+    const ogModelMatch = pathname.match(/^\/og\/model\/([0-9a-f]{40,64})\.png$/i);
+    if (ogModelMatch) {
+      const cache = (caches as unknown as { default: Cache }).default;
+      const cacheKey = new Request(url.toString(), { method: "GET" });
+      const cached = await cache.match(cacheKey);
+      if (cached) return cached;
+
+      const stats = await fetchRelayJson<RelayStats>("/stats.json", 60);
+      const hash = ogModelMatch[1].toLowerCase();
+      const model = stats?.archives.find(
+        (a) =>
+          a.infoHashHex.toLowerCase() === hash ||
+          a.infoHashV2?.toLowerCase() === hash,
+      );
+      if (!model) {
+        return env.ASSETS.fetch(new Request(`${url.origin}/og-image.png`));
+      }
+      try {
+        const png = await renderSvgToPng(buildModelOgSvg(model), env, url.origin);
+        const res = new Response(png as unknown as BodyInit, {
+          headers: {
+            "Content-Type": "image/png",
+            "Cache-Control": "public, max-age=900, stale-while-revalidate=3600",
+          },
+        });
+        await cache.put(cacheKey, res.clone());
+        return res;
+      } catch {
+        return env.ASSETS.fetch(new Request(`${url.origin}/og-image.png`));
+      }
+    }
+
+    // Dynamic 1200x630 PNG OG image for publisher profiles (/og/p/:id.png)
+    const ogProfileMatch = pathname.match(/^\/og\/p\/([^/]+)\.png$/i);
+    if (ogProfileMatch) {
+      const cache = (caches as unknown as { default: Cache }).default;
+      const cacheKey = new Request(url.toString(), { method: "GET" });
+      const cached = await cache.match(cacheKey);
+      if (cached) return cached;
+
+      const profile = await resolveProfileForOg(ogProfileMatch[1], env, url.origin);
+      if (!profile) {
+        return env.ASSETS.fetch(new Request(`${url.origin}/og-image.png`));
+      }
+      try {
+        const png = await renderSvgToPng(buildProfileOgSvg(profile), env, url.origin);
+        const res = new Response(png as unknown as BodyInit, {
+          headers: {
+            "Content-Type": "image/png",
+            "Cache-Control": "public, max-age=900, stale-while-revalidate=3600",
+          },
+        });
+        await cache.put(cacheKey, res.clone());
+        return res;
+      } catch {
+        return env.ASSETS.fetch(new Request(`${url.origin}/og-image.png`));
+      }
+    }
+
     // Serve SPA HTML with live SSR fallback content inside <div id="root">
     const assetRes = await env.ASSETS.fetch(request);
     const contentType = assetRes.headers.get("content-type") ?? "";
@@ -286,6 +585,10 @@ export default {
 
     const cleanPath = pathname.replace(/\/+$/, "") || "/";
     const query = url.searchParams.get("q") ?? "";
+    const profileMatch = cleanPath.match(/^\/p\/([^/]+)$/i);
+    const matchedProfile = profileMatch
+      ? await resolveProfileForOg(profileMatch[1], env, url.origin)
+      : null;
 
     let pageTitle = stats
       ? `NostrFace — ${stats.totalArchives} Uncensorable Open-Weight AI Archives (${humanSize(stats.totalBytes)})`
@@ -293,12 +596,23 @@ export default {
     let pageDesc = stats
       ? `${stats.models} open models & ${stats.datasets} datasets (${humanSize(stats.totalBytes)}, ${stats.seeders} live seeders) indexed on Nostr relays — SHA-256 verified, zero central server, no takedowns.`
       : "Uncensorable open-weight AI model & dataset archive on Nostr (kind:2003) + BitTorrent v1+v2.";
+    let pageOgImage = "https://nostrface.co/og-image.png?v=2";
+    let pageOgAlt = "NostrFace.co — Open AI weights. No central server.";
+    let pageCanonical = `https://nostrface.co${cleanPath === "/" ? "/" : cleanPath}`;
     let fallbackHtml: string;
 
     if (matchedModel) {
       pageTitle = `${matchedModel.title} (${humanSize(matchedModel.totalSize)}) — NostrFace`;
       pageDesc = `Download ${matchedModel.modelId} (${humanSize(matchedModel.totalSize)}, ${matchedModel.seeders} seeders) via BitTorrent v1+v2 & HTTP WebSeeds: ${matchedModel.pullCmd}`;
+      pageOgImage = `https://nostrface.co/og/model/${encodeURIComponent(matchedModel.infoHashHex.toLowerCase())}.png`;
+      pageOgAlt = `${matchedModel.title} (${matchedModel.modelId}) — ${humanSize(matchedModel.totalSize)}, ${matchedModel.seeders} seeders on NostrFace`;
       fallbackHtml = renderModelSsr(matchedModel, ssrOpts);
+    } else if (matchedProfile) {
+      pageTitle = `${matchedProfile.displayName}${matchedProfile.nip05 ? ` (${matchedProfile.nip05})` : ""} — NostrFace Publisher`;
+      pageDesc = `${matchedProfile.archivesCount} open-weight archives (${humanSize(matchedProfile.totalBytes)}, ${matchedProfile.totalSeeders} live seeders) published on NostrFace via signed Nostr kind:2003 events.`;
+      pageOgImage = `https://nostrface.co/og/p/${encodeURIComponent(profileMatch![1])}.png`;
+      pageOgAlt = `${matchedProfile.displayName} — ${matchedProfile.archivesCount} open-weight AI archives on NostrFace`;
+      fallbackHtml = renderHomeSsr(stats, ssrOpts);
     } else if (cleanPath === "/discover" || cleanPath === "/search") {
       if (stats) {
         pageTitle = `Discover ${stats.totalArchives} Open-Weight AI Archives (${humanSize(stats.totalBytes)}) — NostrFace`;
@@ -329,9 +643,19 @@ export default {
           el.setInnerContent(pageTitle);
         },
       })
+      .on('link[rel="canonical"]', {
+        element(el) {
+          el.setAttribute("href", pageCanonical);
+        },
+      })
       .on('meta[name="description"]', {
         element(el) {
           el.setAttribute("content", pageDesc);
+        },
+      })
+      .on('meta[property="og:url"]', {
+        element(el) {
+          el.setAttribute("content", pageCanonical);
         },
       })
       .on('meta[property="og:title"]', {
@@ -344,6 +668,26 @@ export default {
           el.setAttribute("content", pageDesc);
         },
       })
+      .on('meta[property="og:image"]', {
+        element(el) {
+          el.setAttribute("content", pageOgImage);
+        },
+      })
+      .on('meta[property="og:image:secure_url"]', {
+        element(el) {
+          el.setAttribute("content", pageOgImage);
+        },
+      })
+      .on('meta[property="og:image:alt"]', {
+        element(el) {
+          el.setAttribute("content", pageOgAlt);
+        },
+      })
+      .on('meta[name="twitter:url"]', {
+        element(el) {
+          el.setAttribute("content", pageCanonical);
+        },
+      })
       .on('meta[name="twitter:title"]', {
         element(el) {
           el.setAttribute("content", pageTitle);
@@ -352,6 +696,16 @@ export default {
       .on('meta[name="twitter:description"]', {
         element(el) {
           el.setAttribute("content", pageDesc);
+        },
+      })
+      .on('meta[name="twitter:image"]', {
+        element(el) {
+          el.setAttribute("content", pageOgImage);
+        },
+      })
+      .on('meta[name="twitter:image:alt"]', {
+        element(el) {
+          el.setAttribute("content", pageOgAlt);
         },
       })
       .on("div#root", {
