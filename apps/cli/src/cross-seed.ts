@@ -45,7 +45,7 @@ import {
 import { safeJoin } from "./engine/store.js";
 import { matchTorrent } from "./seed.js";
 
-export type StoreKind = "huggingface" | "ollama" | "lmstudio" | "modelscope" | "custom";
+export type StoreKind = "huggingface" | "ollama" | "lmstudio" | "modelscope" | "openagents" | "custom";
 
 export interface ScanRoot {
   kind: StoreKind;
@@ -146,6 +146,9 @@ export function discoverDefaultModelDirs(): ScanRoot[] {
     ? path.resolve(process.env.MODELSCOPE_CACHE)
     : path.join(xdgCache, "modelscope");
   candidates.push({ kind: "modelscope", dir: path.join(msBase, "hub") });
+
+  // OpenAgents
+  candidates.push({ kind: "openagents", dir: path.join(home, ".openagents", "models") });
 
   const seen = new Set<string>();
   const existing: ScanRoot[] = [];

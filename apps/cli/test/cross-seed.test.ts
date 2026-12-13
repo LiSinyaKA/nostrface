@@ -8,12 +8,16 @@ import { startRelay, type RelayHandle } from "@nostrface/relay";
 import {
   createHybridTorrent,
   createModelEvent,
+  parseModelEvent,
+  pirateFacePieceLength,
   RelayPool,
   suggestPieceLength,
 } from "@nostrface/core/node";
 
 import { runCrossSeed } from "../src/cross-seed.js";
+import { infoBytesOf, infoHashesOf, withIndexedPads } from "../src/engine/torrent-file.js";
 import type { EngineFactory, TorrentEngine } from "../src/engine/types.js";
+import { matchTorrent } from "../src/seed.js";
 
 function sha256Hex(content: string | Buffer): string {
   return createHash("sha256").update(content).digest("hex");
@@ -305,5 +309,141 @@ describe("cross-seed", () => {
     expect(rc).toBe(0);
     expect(seededDirs).toHaveLength(2);
     expect(chunks.join("")).toContain("watch-adopted");
+  });
+
+  it("cross-seeds PirateFace PACKING_SPEC v1 multi-file (indexed .pad) and 1-file torrents without a .torrent file", async () => {
+    // 1) Multi-file golden vector from PirateFace PACKING_SPEC.md §6
+    const pfMulti = await createHybridTorrent({
+      name: "golden",
+      pieceLength: 256 * 1024,
+      padStyle: "indexed",
+      forceMultiFile: true,
+      sha256: true,
+      creationDate: null,
+      files: [
+        { path: "a/b", source: Buffer.alloc(16385, "x") },
+        { path: "a.txt", source: Buffer.from("hello") },
+      ],
+    });
+    expect(pfMulti.infoHashV1).toBe("d43217e5af66216a8e48ce8c10d05fd9d2aa1909");
+
+    // Verify withIndexedPads rewrites a bare-pad torrent byte-identically without re-hashing
+    const pfBare = await createHybridTorrent({
+      name: "golden",
+      pieceLength: 256 * 1024,
+      padStyle: "bare",
+      forceMultiFile: true,
+      creationDate: null,
+      files: [
+        { path: "a/b", source: Buffer.alloc(16385, "x") },
+        { path: "a.txt", source: Buffer.from("hello") },
+      ],
+    });
+    const rewritten = withIndexedPads(pfBare.torrent);
+    expect(infoBytesOf(rewritten).equals(pfMulti.infoBytes)).toBe(true);
+    expect(infoHashesOf(rewritten)).toEqual({
+      v1: "d43217e5af66216a8e48ce8c10d05fd9d2aa1909",
+      v2: "d32a8c1e6387e894af6f1edea849b007500cd690e549a847f52abc1355b2df98",
+    });
+
+    // Write raw files to disk (no .torrent file!) and verify matchTorrent matches the kind-2003 event
+    const multiDir = path.join(tmp, "pf-multi");
+    await mkdir(path.join(multiDir, "a"), { recursive: true });
+    await writeFile(path.join(multiDir, "a", "b"), Buffer.alloc(16385, "x"));
+    await writeFile(path.join(multiDir, "a.txt"), Buffer.from("hello"));
+
+    const multiEv = createModelEvent(
+      {
+        title: "golden",
+        modelId: "PirateLab/golden",
+        infoHashHex: pfMulti.infoHashV1,
+        infoHashV2Hex: pfMulti.infoHashV2,
+        trackers: ["udp://tracker.pirateface.co:6969/announce"],
+        totalSize: pfMulti.totalLength,
+        files: pfMulti.files.map((f) => ({
+          name: f.path,
+          size: f.length,
+          sha256: f.sha256,
+          piecesRoot: f.piecesRoot,
+        })),
+      },
+      sk,
+    );
+    const parsedMulti = parseModelEvent(multiEv)!;
+    const multiRes = await matchTorrent(multiDir, parsedMulti);
+    expect(multiRes.match).not.toBeNull();
+    expect(multiRes.match!.matchedBy).toBe("rebuild");
+    expect(infoHashesOf(multiRes.match!.torrent)).toEqual({
+      v1: pfMulti.infoHashV1,
+      v2: pfMulti.infoHashV2,
+    });
+
+    // 2) Single-file PirateFace canonical torrent (always multi-file info.files, no pad)
+    const soloBytes = Buffer.from("PIRATEFACE-SINGLE-FILE-GGUF-PAYLOAD");
+    const pfSingle = await createHybridTorrent({
+      name: "solo-model",
+      pieceLength: pirateFacePieceLength(soloBytes.length),
+      padStyle: "indexed",
+      forceMultiFile: true,
+      sha256: true,
+      creationDate: null,
+      files: [{ path: "solo.gguf", source: soloBytes }],
+    });
+    const singleDir = path.join(tmp, "pf-single");
+    await mkdir(singleDir, { recursive: true });
+    await writeFile(path.join(singleDir, "solo.gguf"), soloBytes);
+
+    const singleEv = createModelEvent(
+      {
+        title: "solo-model",
+        modelId: "PirateLab/solo-model",
+        infoHashHex: pfSingle.infoHashV1,
+        infoHashV2Hex: pfSingle.infoHashV2,
+        trackers: ["udp://tracker.pirateface.co:6969/announce"],
+        totalSize: pfSingle.totalLength,
+        files: pfSingle.files.map((f) => ({
+          name: f.path,
+          size: f.length,
+          sha256: f.sha256,
+          piecesRoot: f.piecesRoot,
+        })),
+      },
+      sk,
+    );
+    const parsedSingle = parseModelEvent(singleEv)!;
+    const singleRes = await matchTorrent(singleDir, parsedSingle);
+    expect(singleRes.match).not.toBeNull();
+    expect(singleRes.match!.matchedBy).toBe("rebuild");
+    expect(infoHashesOf(singleRes.match!.torrent)).toEqual({
+      v1: pfSingle.infoHashV1,
+      v2: pfSingle.infoHashV2,
+    });
+
+    // 3) Full end-to-end runCrossSeed from an arbitrary local dir (no .torrent file) against the relay
+    const pool = new RelayPool([relay.url]);
+    await pool.connect();
+    await pool.publish(multiEv);
+    await pool.close();
+
+    const storeDir = path.join(tmp, "openagents-store");
+    await mkdir(storeDir, { recursive: true });
+    await writeFile(path.join(storeDir, "blob1.bin"), Buffer.alloc(16385, "x"));
+    await writeFile(path.join(storeDir, "blob2.txt"), Buffer.from("hello"));
+
+    const { factory, seededDirs } = makeFakeEngine();
+    const out: string[] = [];
+    const rc = await runCrossSeed(
+      {
+        dirs: [storeDir],
+        stagingDir: path.join(tmp, "staging-pf"),
+        relays: [relay.url],
+        engineFactory: factory,
+        seedStop: Promise.resolve(),
+      },
+      (s) => out.push(s),
+    );
+    expect(rc).toBe(0);
+    expect(seededDirs).toHaveLength(1);
+    expect(out.join("")).toContain(pfMulti.infoHashV1);
   });
 });

@@ -79,3 +79,76 @@ export function withTorrentName(torrent: Buffer, name: string): Buffer {
   const newInfo = Buffer.concat([info.subarray(0, nr[0]), bstr(name), info.subarray(nr[1])]);
   return Buffer.concat([torrent.subarray(0, is), newInfo, torrent.subarray(ie)]);
 }
+
+function decodeBstr(buf: Buffer, i: number): { value: string; end: number } | null {
+  const colon = buf.indexOf(0x3a, i);
+  if (colon < 0) return null;
+  const len = Number(buf.subarray(i, colon).toString("ascii"));
+  if (!Number.isInteger(len) || len < 0) return null;
+  const start = colon + 1;
+  const end = start + len;
+  if (end > buf.length) return null;
+  return { value: buf.subarray(start, end).toString("utf8"), end };
+}
+
+/**
+ * Copy of `torrent` whose BEP-47 bare pad entries `[".pad", "<len>"]` inside
+ * `info.files` are rewritten to PirateFace PACKING_SPEC v1 indexed paths
+ * `[".pad", "<n>-<len>"]` (`n` starting at 1). Leaves `pieces`, `file tree`,
+ * `piece layers`, and all real file entries untouched (zero re-hashing).
+ */
+export function withIndexedPads(torrent: Buffer): Buffer {
+  const [is, ie] = dictRanges(torrent).get("info") ?? [];
+  if (is === undefined || ie === undefined) throw new Error("metainfo has no info dict");
+  const info = torrent.subarray(is, ie);
+  const fr = dictRanges(info).get("files");
+  if (!fr) return torrent;
+  const [fs, fe] = fr;
+  if (info[fs] !== 0x6c /* l */) return torrent;
+
+  const chunks: Buffer[] = [];
+  let cursor = fs;
+  let i = fs + 1;
+  let padIndex = 0;
+
+  while (i < fe - 1 && info[i] !== 0x65 /* e */) {
+    const itemStart = i;
+    const itemEnd = skipValue(info, itemStart);
+    if (info[itemStart] === 0x64 /* d */) {
+      const fields = dictRanges(info, itemStart);
+      const attrR = fields.get("attr");
+      const pathR = fields.get("path");
+      if (attrR && pathR) {
+        const attr = decodeBstr(info, attrR[0]);
+        if (attr?.value === "p" && info[pathR[0]] === 0x6c /* l */) {
+          const p0 = decodeBstr(info, pathR[0] + 1);
+          const p1 = p0 ? decodeBstr(info, p0.end) : null;
+          if (
+            p0 &&
+            p1 &&
+            p0.value === ".pad" &&
+            /^\d+$/.test(p1.value) &&
+            p1.end === pathR[1] - 1 &&
+            info[p1.end] === 0x65
+          ) {
+            padIndex += 1;
+            const newPath = Buffer.concat([
+              Buffer.from("l4:.pad", "ascii"),
+              bstr(`${padIndex}-${p1.value}`),
+              Buffer.from("e", "ascii"),
+            ]);
+            chunks.push(info.subarray(cursor, pathR[0]), newPath);
+            cursor = pathR[1];
+          }
+        }
+      }
+    }
+    i = itemEnd;
+  }
+
+  if (padIndex === 0) return torrent;
+  chunks.push(info.subarray(cursor, fe));
+  const newFiles = Buffer.concat(chunks);
+  const newInfo = Buffer.concat([info.subarray(0, fs), newFiles, info.subarray(fe)]);
+  return Buffer.concat([torrent.subarray(0, is), newInfo, torrent.subarray(ie)]);
+}

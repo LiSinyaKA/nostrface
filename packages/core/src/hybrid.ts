@@ -34,6 +34,8 @@ export interface HybridFileSource {
   length?: number;
 }
 
+export type PadStyle = "bare" | "indexed";
+
 export interface HybridTorrentOptions {
   /** torrent name (directory name, or the file name for single-file) */
   name: string;
@@ -51,6 +53,10 @@ export interface HybridTorrentOptions {
   private?: boolean;
   /** append a BEP-47 pad file after the final unaligned file in multi-file torrents (default true, libtorrent style; false = OpenFace/compact BEP-52 style) */
   padLastFile?: boolean;
+  /** BEP-47 pad file path style: "bare" = `[".pad", "<len>"]` (libtorrent default), "indexed" = `[".pad", "<n>-<len>"]` (PirateFace PACKING_SPEC v1) */
+  padStyle?: PadStyle;
+  /** always emit multi-file layout (`info.files` + `file tree`, never `info.length`) even for a single file; single-file multi-file torrents emit no pad entries (PirateFace PACKING_SPEC v1) */
+  forceMultiFile?: boolean;
   /** also compute the whole-file SHA-256 for each file (same read pass) */
   sha256?: boolean;
   /** called after each chunk with cumulative bytes hashed */
@@ -160,7 +166,8 @@ export async function createHybridTorrent(options: HybridTorrentOptions): Promis
       throw new Error(`hybrid torrent: "${f.path}" is both a file and a directory`);
     }
   }
-  const singleFile = options.files.length === 1 && options.files[0].path === name;
+  const singleFile = !options.forceMultiFile && options.files.length === 1 && options.files[0].path === name;
+  const padStyle: PadStyle = options.padStyle ?? "bare";
   const files = [...options.files].sort((a, b) => compareTorrentPaths(a.path, b.path));
   const declaredTotal = files.every((f) => f.length !== undefined)
     ? files.reduce((s, f) => s + (f.length ?? 0), 0)
@@ -189,6 +196,7 @@ export async function createHybridTorrent(options: HybridTorrentOptions): Promis
   const pieceLayers: [Buffer, Buffer][] = [];
   const v1Files: BencodeDict[] = [];
   const fileTree = new BencodeDict();
+  let padIndex = 0;
   let done = 0;
 
   for (let idx = 0; idx < files.length; idx++) {
@@ -210,7 +218,9 @@ export async function createHybridTorrent(options: HybridTorrentOptions): Promis
       );
     }
     const pad =
-      singleFile || (isLast && options.padLastFile === false)
+      singleFile ||
+      (options.forceMultiFile && files.length === 1) ||
+      (isLast && options.padLastFile === false)
         ? 0
         : padLength(d.length, pieceLength);
     // v1 view: pad with zeros to the next piece boundary
@@ -247,10 +257,11 @@ export async function createHybridTorrent(options: HybridTorrentOptions): Promis
       vf.set("path", f.path.split("/"));
       v1Files.push(vf);
       if (pad > 0) {
+        padIndex += 1;
         const pf = new BencodeDict();
         pf.set("attr", "p");
         pf.set("length", pad);
-        pf.set("path", [".pad", String(pad)]);
+        pf.set("path", [".pad", padStyle === "indexed" ? `${padIndex}-${pad}` : String(pad)]);
         v1Files.push(pf);
       }
     }
@@ -319,4 +330,13 @@ export function suggestPieceLength(totalBytes: number): number {
   let pl = 16 * 1024;
   while (pl < 16 * 1024 * 1024 && totalBytes / pl > 2000) pl *= 2;
   return pl;
+}
+
+/** PirateFace Canonical Packing Standard v1 piece-length ladder:
+ *  256 KiB..64 MiB targeting <= 2000 pieces, scaling to 128/256 MiB above 57,000 pieces. */
+export function pirateFacePieceLength(totalBytes: number): number {
+  let exp = 18; // 256 KiB
+  while (exp < 26 && totalBytes / 2 ** exp > 2000) exp += 1;
+  while (totalBytes / 2 ** exp > 57_000 && exp < 28) exp += 1;
+  return 2 ** exp;
 }

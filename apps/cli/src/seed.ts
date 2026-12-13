@@ -20,7 +20,12 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { createHybridTorrent, suggestPieceLength, type ParsedModelEvent } from "@nostrface/core/node";
+import {
+  createHybridTorrent,
+  pirateFacePieceLength,
+  suggestPieceLength,
+  type ParsedModelEvent,
+} from "@nostrface/core/node";
 
 import {
   resolveModelEvent,
@@ -29,7 +34,7 @@ import {
 } from "./download.js";
 import { loadEngine, type EngineFactory, type EngineOptions } from "./engine/index.js";
 import { safeJoin } from "./engine/store.js";
-import { infoHashesOf, withTorrentName } from "./engine/torrent-file.js";
+import { infoHashesOf, withIndexedPads, withTorrentName } from "./engine/torrent-file.js";
 
 export interface SeedInput {
   dir: string;
@@ -135,8 +140,12 @@ export async function matchTorrent(
   });
   if (files.length === 0) throw new Error("seed: event lists no files");
   const total = files.reduce((s, f) => s + f.length, 0);
+  const isPirateFace =
+    p.trackers.some((t) => t.toLowerCase().includes("pirateface")) ||
+    p.categories.some((c) => c.toLowerCase() === "pirateface");
   const isOpenFace =
-    p.categories.some((c) => c.toLowerCase() === "openface") || Boolean(p.infoHashV2 && p.revision);
+    !isPirateFace &&
+    (p.categories.some((c) => c.toLowerCase() === "openface") || Boolean(p.infoHashV2 && p.revision));
   const attempts: { pieceLength: number; padLastFile: boolean }[] = [];
   const seenAttempt = new Set<string>();
   const addAttempt = (pieceLength: number, padLastFile: boolean) => {
@@ -148,19 +157,25 @@ export async function matchTorrent(
   if (opts.pieceLength) {
     addAttempt(opts.pieceLength, !isOpenFace);
     addAttempt(opts.pieceLength, isOpenFace);
+  } else if (isPirateFace) {
+    addAttempt(pirateFacePieceLength(total), files.length > 1);
+    addAttempt(suggestPieceLength(total), true);
+    addAttempt(openFacePieceLength(total), false);
   } else if (isOpenFace) {
     addAttempt(openFacePieceLength(total), false);
+    addAttempt(pirateFacePieceLength(total), files.length > 1);
     addAttempt(suggestPieceLength(total), true);
     addAttempt(openFacePieceLength(total), true);
     addAttempt(suggestPieceLength(total), false);
   } else {
     addAttempt(suggestPieceLength(total), true);
+    addAttempt(pirateFacePieceLength(total), files.length > 1);
     addAttempt(openFacePieceLength(total), false);
   }
   const names = nameCandidates(dir, p, opts.name);
 
   for (const { pieceLength, padLastFile } of attempts) {
-    // multi-file layout: hash once, swap names byte-exactly
+    // multi-file layout: hash once, swap pad paths & names byte-exactly
     const base = await createHybridTorrent({
       name: names[0],
       pieceLength,
@@ -178,11 +193,27 @@ export async function matchTorrent(
       );
     }
     if (!base.singleFile) {
-      for (const name of names) {
-        const t = name === names[0] ? base.torrent : withTorrentName(base.torrent, name);
-        const { v1 } = infoHashesOf(t);
-        tried.push(`rebuild name="${name}" pieceLength=${pieceLength} padLast=${padLastFile} → ${v1}`);
-        if (v1 === want) return { match: { torrent: t, matchedBy: "rebuild", name, pieceLength }, tried };
+      const variants: { label: string; buf: Buffer }[] = [];
+      const bare = { label: "bare", buf: base.torrent };
+      const indexedBuf = padLastFile && files.length > 1 ? withIndexedPads(base.torrent) : null;
+      const indexed =
+        indexedBuf && indexedBuf !== base.torrent ? { label: "indexed", buf: indexedBuf } : null;
+      if (isPirateFace) {
+        if (indexed) variants.push(indexed);
+        variants.push(bare);
+      } else {
+        variants.push(bare);
+        if (indexed) variants.push(indexed);
+      }
+      for (const variant of variants) {
+        for (const name of names) {
+          const t = name === names[0] ? variant.buf : withTorrentName(variant.buf, name);
+          const { v1 } = infoHashesOf(t);
+          tried.push(
+            `rebuild name="${name}" pieceLength=${pieceLength} padLast=${padLastFile} padStyle=${variant.label} → ${v1}`,
+          );
+          if (v1 === want) return { match: { torrent: t, matchedBy: "rebuild", name, pieceLength }, tried };
+        }
       }
     } else {
       tried.push(`rebuild single-file "${base.name}" pieceLength=${pieceLength} → ${base.infoHashV1}`);
@@ -190,16 +221,33 @@ export async function matchTorrent(
         return { match: { torrent: base.torrent, matchedBy: "rebuild", name: base.name, pieceLength }, tried };
       }
     }
-    // one file published from a directory → multi-file layout with a
-    // directory name; one file named like the torrent → single-file layout
-    if (files.length === 1 && !base.singleFile) {
-      const single = await createHybridTorrent({ name: files[0].path, pieceLength, files, padLastFile });
-      tried.push(`rebuild single-file "${files[0].path}" pieceLength=${pieceLength} → ${single.infoHashV1}`);
-      if (single.infoHashV1 === want) {
-        return {
-          match: { torrent: single.torrent, matchedBy: "rebuild", name: files[0].path, pieceLength },
-          tried,
-        };
+    // Single-file edge cases:
+    //  - libtorrent single-file layout (info.length) when name === file path
+    //  - PirateFace PACKING_SPEC v1 1-file multi-file layout (info.files, no pad)
+    if (files.length === 1) {
+      if (!base.singleFile) {
+        const single = await createHybridTorrent({ name: files[0].path, pieceLength, files, padLastFile });
+        tried.push(`rebuild single-file "${files[0].path}" pieceLength=${pieceLength} → ${single.infoHashV1}`);
+        if (single.infoHashV1 === want) {
+          return {
+            match: { torrent: single.torrent, matchedBy: "rebuild", name: files[0].path, pieceLength },
+            tried,
+          };
+        }
+      }
+      if (base.singleFile || padLastFile) {
+        const multiUnpadded = await createHybridTorrent({
+          name: names[0],
+          pieceLength,
+          files,
+          forceMultiFile: true,
+        });
+        for (const name of names) {
+          const t = name === names[0] ? multiUnpadded.torrent : withTorrentName(multiUnpadded.torrent, name);
+          const { v1 } = infoHashesOf(t);
+          tried.push(`rebuild multi-1file "${name}" pieceLength=${pieceLength} → ${v1}`);
+          if (v1 === want) return { match: { torrent: t, matchedBy: "rebuild", name, pieceLength }, tried };
+        }
       }
     }
   }

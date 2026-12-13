@@ -14,6 +14,7 @@ import {
   createHybridTorrent,
   compareTorrentPaths,
   padLength,
+  pirateFacePieceLength,
   suggestPieceLength,
 } from "../src/hybrid.js";
 import {
@@ -263,6 +264,88 @@ describe("BEP-47 pad-file layout", () => {
     expect(libtFiles).toHaveLength(4);
     expect(compactFiles).toHaveLength(3);
     expect(compact.infoHashV1).not.toBe(libt.infoHashV1);
+  });
+
+  it("matches PirateFace PACKING_SPEC v1 offline golden vector (indexed pads + component sort)", async () => {
+    const t = await createHybridTorrent({
+      name: "golden",
+      pieceLength: 256 * 1024,
+      padStyle: "indexed",
+      forceMultiFile: true,
+      creationDate: null,
+      files: [
+        { path: "a.txt", source: Buffer.from("hello") },
+        { path: "a/b", source: Buffer.alloc(16385, "x") },
+      ],
+    });
+    expect(t.infoBytes.length).toBe(442);
+    expect(t.infoHashV1).toBe("d43217e5af66216a8e48ce8c10d05fd9d2aa1909");
+    expect(t.infoHashV2).toBe("d32a8c1e6387e894af6f1edea849b007500cd690e549a847f52abc1355b2df98");
+  });
+
+  it("indexed pad counter increments only for emitted pads (skips empty/aligned files)", async () => {
+    const t = await createHybridTorrent({
+      name: "idx-pads",
+      pieceLength: 16384,
+      padStyle: "indexed",
+      forceMultiFile: true,
+      creationDate: null,
+      files: [
+        { path: "a.bin", source: Buffer.alloc(100) },
+        { path: "b.bin", source: Buffer.alloc(16384) },
+        { path: "c.empty", source: Buffer.alloc(0) },
+        { path: "d.bin", source: Buffer.alloc(20000) },
+      ],
+    });
+    const info = bdecodeSpan(t.infoBytes).v as Map<string, BVal>;
+    const files = (info.get("files") as Map<string, BVal>[]).map((f) => ({
+      path: (f.get("path") as Buffer[]).map((p) => p.toString()).join("/"),
+      attr: (f.get("attr") as Buffer | undefined)?.toString(),
+    }));
+    expect(files).toEqual([
+      { path: "a.bin", attr: undefined },
+      { path: ".pad/1-16284", attr: "p" },
+      { path: "b.bin", attr: undefined },
+      { path: "c.empty", attr: undefined },
+      { path: "d.bin", attr: undefined },
+      { path: ".pad/2-12768", attr: "p" },
+    ]);
+  });
+
+  it("forceMultiFile uses info.files with no padding for a single file (PirateFace §2/§5)", async () => {
+    const t = await createHybridTorrent({
+      name: "solo.gguf",
+      pieceLength: 256 * 1024,
+      padStyle: "indexed",
+      forceMultiFile: true,
+      creationDate: null,
+      files: [{ path: "solo.gguf", source: Buffer.from("weights") }],
+    });
+    expect(t.singleFile).toBe(false);
+    const info = bdecodeSpan(t.infoBytes).v as Map<string, BVal>;
+    expect(info.has("length")).toBe(false);
+    const files = info.get("files") as Map<string, BVal>[];
+    expect(files).toHaveLength(1);
+    expect((info.get("pieces") as Buffer).length).toBe(20);
+    // Final v1 chunk hashed at actual unpadded length ("weights"), not zero-padded to 256 KiB
+    expect((info.get("pieces") as Buffer).toString("hex")).toBe(
+      createHash("sha1").update(Buffer.from("weights")).digest("hex"),
+    );
+  });
+
+  it("computes PirateFace Canonical Packing Standard v1 piece-length boundaries", () => {
+    const KiB = 1024;
+    const MiB = 1024 * 1024;
+    expect(pirateFacePieceLength(0)).toBe(256 * KiB);
+    expect(pirateFacePieceLength(524_288_000)).toBe(256 * KiB);
+    expect(pirateFacePieceLength(524_288_001)).toBe(512 * KiB);
+    expect(pirateFacePieceLength(67_108_864_000)).toBe(32 * MiB);
+    expect(pirateFacePieceLength(67_108_864_001)).toBe(64 * MiB);
+    expect(pirateFacePieceLength(992_164_357_110)).toBe(64 * MiB);
+    expect(pirateFacePieceLength(3_825_205_248_000)).toBe(64 * MiB);
+    expect(pirateFacePieceLength(3_825_205_248_001)).toBe(128 * MiB);
+    expect(pirateFacePieceLength(7_650_410_496_000)).toBe(128 * MiB);
+    expect(pirateFacePieceLength(7_650_410_496_001)).toBe(256 * MiB);
   });
 });
 
