@@ -116,7 +116,10 @@ function engineOptions(args: ParsedArgs): EngineOptions {
   return { dht: !hasFlag(args, "no-dht") };
 }
 
-export const DEFAULT_CLI_RELAYS = ["wss://relay.nostrface.co"];
+export const DEFAULT_CLI_RELAYS = [
+  "wss://relay.nostrface.co",
+  "wss://relay2.nostrface.co",
+];
 
 function envRelays(): string[] {
   const raw = process.env.NF_RELAYS ?? process.env.OW_RELAYS;

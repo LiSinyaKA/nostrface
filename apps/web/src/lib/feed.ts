@@ -80,12 +80,16 @@ interface HttpSingleModel {
 
 const STATS_CACHE_KEY = "stats:v1";
 
+function isNostrFaceRelay(url: string): boolean {
+  return url.includes("relay.nostrface.co") || url.includes("relay2.nostrface.co");
+}
+
 function canUseEdgeApi(relays: string[]): boolean {
   if (import.meta.env.DEV) return false;
   if (typeof window === "undefined" || window.location.hostname.endsWith(".onion")) {
     return false;
   }
-  return relays.some((r) => r.includes("relay.nostrface.co"));
+  return relays.some(isNostrFaceRelay);
 }
 
 let httpStatsPromise: Promise<HttpStats | null> | null = null;
@@ -549,11 +553,11 @@ export function useModelFeed(
       // On clearnet once fresh edge stats loaded from relay.nostrface.co, never
       // re-download 16+ MB over WebSocket from relay.nostrface.co — only fetch a
       // tiny delta (`since`) from it, and query any user-added custom relays separately.
-      const customRelays = relays.filter((r) => !r.includes("relay.nostrface.co"));
+      const customRelays = relays.filter((r) => !isNostrFaceRelay(r));
       const hasEdgeStats = !options.tagFilter && edgeStatsGeneratedAt !== null;
 
       if (hasEdgeStats) {
-        const deltaRelays = relays.filter((r) => r.includes("relay.nostrface.co"));
+        const deltaRelays = relays.filter(isNostrFaceRelay);
         const deltaPool = new RelayPool(deltaRelays, { timeoutMs: 6000 });
         const customPool =
           customRelays.length > 0 ? new RelayPool(customRelays, { timeoutMs: 8000 }) : null;
@@ -759,7 +763,7 @@ export function useSwarmHealth(): UseSwarmHealthResult {
       await edgeReady;
       if (cancelled) return;
 
-      const customRelays = relays.filter((r) => !r.includes("relay.nostrface.co"));
+      const customRelays = relays.filter((r) => !isNostrFaceRelay(r));
       const deltaOnly = edgeGeneratedAt !== null && customRelays.length === 0;
 
       let opened = 0;

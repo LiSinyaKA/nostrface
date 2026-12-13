@@ -107,7 +107,10 @@ interface ResolvedProfile {
   topTitles: string[];
 }
 
-const RELAY_ORIGIN = "https://relay.nostrface.co";
+const RELAY_ORIGINS = [
+  { id: "eu", url: "https://relay.nostrface.co" },
+  { id: "us", url: "https://relay2.nostrface.co" },
+] as const;
 const ONION_HOST = "nostrfacer765mwwdv5rktad4zxdbs33x3d2bbnxpkd4juk4f6v5ityd.onion";
 const ONION_URL = `http://${ONION_HOST}/`;
 const ONION_RELAY = `ws://${ONION_HOST}/relay`;
@@ -350,49 +353,55 @@ async function serveCachedRelayJson(
     }
   }
 
-  try {
-    const upstream = await fetch(`${RELAY_ORIGIN}${upstreamPath}`, {
-      cf: { cacheTtl: ttlSeconds, cacheEverything: true },
-      headers: { Accept: "application/json" },
-    } as RequestInit);
-    if (upstream.status === 404) {
-      return new Response(JSON.stringify({ error: "not_found" }), {
-        status: 404,
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": "public, max-age=30",
-          "Access-Control-Allow-Origin": "*",
-        },
+  let sawNotFound = false;
+  for (const origin of RELAY_ORIGINS) {
+    try {
+      const upstream = await fetch(`${origin.url}${upstreamPath}`, {
+        cf: { cacheTtl: ttlSeconds, cacheEverything: true },
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(10000),
+      } as RequestInit);
+      if (upstream.status === 404) {
+        sawNotFound = true;
+        continue;
+      }
+      if (!upstream.ok) continue;
+      const baseHeaders = {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": `public, max-age=${ttlSeconds}, s-maxage=${ttlSeconds}, stale-while-revalidate=${swrSeconds}`,
+        "Access-Control-Allow-Origin": "*",
+        "X-Relay-Origin": origin.id,
+      };
+      const res = new Response(upstream.body, {
+        status: 200,
+        headers: { ...baseHeaders, "X-Edge-Cache": "MISS" },
       });
+      if (cache) {
+        const toCache = res.clone();
+        const putPromise = cache.put(cacheKey, toCache).catch(() => undefined);
+        if (ctx) ctx.waitUntil(putPromise);
+        else await putPromise;
+      }
+      return res;
+    } catch {
+      /* fail over to next relay origin */
     }
-    if (!upstream.ok) {
-      return new Response(JSON.stringify({ error: "relay_unavailable" }), {
-        status: 503,
-        headers: { "Content-Type": "application/json; charset=utf-8" },
-      });
-    }
-    const baseHeaders = {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": `public, max-age=${ttlSeconds}, s-maxage=${ttlSeconds}, stale-while-revalidate=${swrSeconds}`,
-      "Access-Control-Allow-Origin": "*",
-    };
-    const res = new Response(upstream.body, {
-      status: 200,
-      headers: { ...baseHeaders, "X-Edge-Cache": "MISS" },
-    });
-    if (cache) {
-      const toCache = res.clone();
-      const putPromise = cache.put(cacheKey, toCache).catch(() => undefined);
-      if (ctx) ctx.waitUntil(putPromise);
-      else await putPromise;
-    }
-    return res;
-  } catch {
-    return new Response(JSON.stringify({ error: "relay_unavailable" }), {
-      status: 503,
-      headers: { "Content-Type": "application/json; charset=utf-8" },
+  }
+
+  if (sawNotFound) {
+    return new Response(JSON.stringify({ error: "not_found" }), {
+      status: 404,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=30",
+        "Access-Control-Allow-Origin": "*",
+      },
     });
   }
+  return new Response(JSON.stringify({ error: "relay_unavailable" }), {
+    status: 503,
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+  });
 }
 
 async function fetchRelayJson<T>(
@@ -423,7 +432,7 @@ function buildLlmsTxt(stats: RelayStats | null): string {
     "> Uncensorable open-weight AI model & dataset archive indexed via cryptographically signed Nostr kind:2003 events and distributed peer-to-peer over BEP-52 hybrid BitTorrent v1+v2 swarms and HTTP WebSeeds.",
     "",
     "- Canonical Web: https://nostrface.co",
-    "- Default Nostr Relay (WebSocket): wss://relay.nostrface.co",
+    "- Default Nostr Relays (WebSocket): wss://relay.nostrface.co (EU), wss://relay2.nostrface.co (US)",
     `- Tor v3 .onion Mirror: ${ONION_URL}`,
     `- Tor v3 .onion Relay: ${ONION_RELAY}`,
     "- Source Code (MIT): https://github.com/nostrface/nostrface",
@@ -452,7 +461,8 @@ function buildLlmsTxt(stats: RelayStats | null): string {
     "- GET https://nostrface.co/api/stats.json — Live catalog counts and parsed archive summaries",
     "- GET https://nostrface.co/api/catalog.json — Raw cryptographically signed Nostr kind:2003 & kind:2005 events",
     "- GET https://nostrface.co/sitemap.xml — Full index of model & dataset pages",
-    "- WSS wss://relay.nostrface.co — Live Nostr NIP-01 / NIP-35 WebSocket relay",
+    "- WSS wss://relay.nostrface.co — Primary Nostr NIP-01 / NIP-35 WebSocket relay (EU)",
+    "- WSS wss://relay2.nostrface.co — Secondary Nostr NIP-01 / NIP-35 WebSocket mirror (US)",
     "",
     "## CLI Quickstart (`nf` and `nf-relay`)",
     "```sh",

@@ -1,0 +1,252 @@
+#!/usr/bin/env node
+/**
+ * Bidirectional Nostr event sync between a local NostrFace relay and an upstream peer relay.
+ *
+ * Usage:
+ *   node scripts/relay-sync.mjs \
+ *     --local=ws://127.0.0.1:7777 \
+ *     --remote=wss://relay.nostrface.co \
+ *     --state=/var/lib/nostrface/sync-state.json \
+ *     [--bootstrap-http=https://relay.nostrface.co/snapshot.json]
+ *
+ * Design:
+ * - On first run (or when local has 0 kind:2003 events), optionally bootstraps from the
+ *   remote HTTP /snapshot.json so 1,200+ archives sync in one gzipped transfer instead of
+ *   streaming 16 MB over WebSocket frames.
+ * - On subsequent runs, syncs only the rolling `since` delta (lastSync - 600s) in BOTH
+ *   directions (remote -> local AND local -> remote) for kinds 0, 5, 1984, 2003, 2004, 2005.
+ * - Idempotent & trustless: every event is already cryptographically signed and verified by
+ *   the receiving relay.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import WebSocket from "ws";
+
+const SYNC_KINDS = [0, 5, 1984, 2003, 2004, 2005];
+
+function argValue(name, fallback = "") {
+  const prefix = `--${name}=`;
+  const hit = process.argv.find((a) => a.startsWith(prefix));
+  return hit ? hit.slice(prefix.length) : fallback;
+}
+
+const LOCAL_URL = argValue("local", "ws://127.0.0.1:7777");
+const REMOTE_URL = argValue("remote", "wss://relay.nostrface.co");
+const STATE_PATH = argValue("state", "/var/lib/nostrface/sync-state.json");
+const BOOTSTRAP_HTTP = argValue(
+  "bootstrap-http",
+  REMOTE_URL.replace(/^wss:\/\//, "https://").replace(/^ws:\/\//, "http://").replace(/\/+$/, "") +
+    "/snapshot.json",
+);
+const FULL = process.argv.includes("--full");
+const LOOKBACK_SEC = 600;
+
+function readState() {
+  if (!existsSync(STATE_PATH)) return { lastSync: 0, bootstrapped: false };
+  try {
+    const parsed = JSON.parse(readFileSync(STATE_PATH, "utf8"));
+    return {
+      lastSync: typeof parsed.lastSync === "number" ? parsed.lastSync : 0,
+      bootstrapped: Boolean(parsed.bootstrapped),
+    };
+  } catch {
+    return { lastSync: 0, bootstrapped: false };
+  }
+}
+
+function writeState(state) {
+  mkdirSync(path.dirname(STATE_PATH), { recursive: true });
+  writeFileSync(STATE_PATH, JSON.stringify(state, null, 2) + "\n");
+}
+
+function connectWs(url, timeoutMs = 15000) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url, { maxPayload: 4 * 1024 * 1024 });
+    const timer = setTimeout(() => {
+      try {
+        ws.terminate();
+      } catch {
+        /* ignore */
+      }
+      reject(new Error(`timeout connecting to ${url}`));
+    }, timeoutMs);
+    ws.once("open", () => {
+      clearTimeout(timer);
+      resolve(ws);
+    });
+    ws.once("error", (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+  });
+}
+
+function queryRelay(ws, filter, timeoutMs = 20000) {
+  return new Promise((resolve) => {
+    const subId = `sync-${Math.random().toString(36).slice(2, 10)}`;
+    const events = [];
+    let settled = false;
+
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      ws.off("message", onMsg);
+      try {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify(["CLOSE", subId]));
+        }
+      } catch {
+        /* ignore */
+      }
+      resolve(events);
+    };
+
+    const onMsg = (raw) => {
+      let msg;
+      try {
+        msg = JSON.parse(raw.toString());
+      } catch {
+        return;
+      }
+      if (!Array.isArray(msg)) return;
+      if (msg[0] === "EVENT" && msg[1] === subId && msg[2] && typeof msg[2] === "object") {
+        events.push(msg[2]);
+      } else if (msg[0] === "EOSE" && msg[1] === subId) {
+        finish();
+      }
+    };
+
+    const timer = setTimeout(finish, timeoutMs);
+    ws.on("message", onMsg);
+    ws.send(JSON.stringify(["REQ", subId, filter]));
+  });
+}
+
+async function publishEvents(ws, events) {
+  let accepted = 0;
+  let rejected = 0;
+  const BATCH = 25;
+  const pending = new Map();
+
+  const onMsg = (raw) => {
+    let msg;
+    try {
+      msg = JSON.parse(raw.toString());
+    } catch {
+      return;
+    }
+    if (Array.isArray(msg) && msg[0] === "OK" && typeof msg[1] === "string") {
+      const resolve = pending.get(msg[1]);
+      if (resolve) {
+        pending.delete(msg[1]);
+        if (msg[2]) accepted++;
+        else rejected++;
+        resolve();
+      }
+    }
+  };
+  ws.on("message", onMsg);
+
+  try {
+    for (let i = 0; i < events.length; i += BATCH) {
+      const slice = events.slice(i, i + BATCH);
+      await Promise.all(
+        slice.map(
+          (ev) =>
+            new Promise((resolve) => {
+              if (!ev || typeof ev.id !== "string") return resolve();
+              const timer = setTimeout(() => {
+                pending.delete(ev.id);
+                resolve();
+              }, 8000);
+              pending.set(ev.id, () => {
+                clearTimeout(timer);
+                resolve();
+              });
+              try {
+                ws.send(JSON.stringify(["EVENT", ev]));
+              } catch {
+                clearTimeout(timer);
+                pending.delete(ev.id);
+                rejected++;
+                resolve();
+              }
+            }),
+        ),
+      );
+    }
+  } finally {
+    ws.off("message", onMsg);
+  }
+  return { accepted, rejected };
+}
+
+async function main() {
+  const now = Math.floor(Date.now() / 1000);
+  const state = readState();
+  const localWs = await connectWs(LOCAL_URL);
+
+  let bootstrappedNow = false;
+  try {
+    // Check if local relay is empty or --full requested
+    const localProbe = await queryRelay(localWs, { kinds: [2003], limit: 1 }, 8000);
+    if (FULL || !state.bootstrapped || localProbe.length === 0) {
+      console.log(`[relay-sync] bootstrapping from ${BOOTSTRAP_HTTP}...`);
+      const res = await fetch(BOOTSTRAP_HTTP, { headers: { Accept: "application/json" } });
+      if (!res.ok) throw new Error(`bootstrap HTTP ${res.status}`);
+      const snap = await res.json();
+      const all = [
+        ...(Array.isArray(snap.models) ? snap.models : []),
+        ...(Array.isArray(snap.health) ? snap.health : []),
+      ];
+      const r = await publishEvents(localWs, all);
+      console.log(
+        `[relay-sync] bootstrap pushed ${all.length} events (accepted=${r.accepted}, rejected=${r.rejected})`,
+      );
+      bootstrappedNow = true;
+    }
+
+    const remoteWs = await connectWs(REMOTE_URL);
+    try {
+      const since =
+        FULL || bootstrappedNow || state.lastSync === 0
+          ? Math.max(0, now - 86400 * 30)
+          : Math.max(0, state.lastSync - LOOKBACK_SEC);
+
+      // 1. Pull non-2003/2005 social events (full on bootstrap) + delta for all kinds from remote
+      const pullFilter =
+        bootstrappedNow || FULL
+          ? { kinds: [0, 5, 1984, 2004], limit: 1000 }
+          : { kinds: SYNC_KINDS, since, limit: 1000 };
+
+      const [remoteEvents, localEvents] = await Promise.all([
+        queryRelay(remoteWs, pullFilter, 25000),
+        queryRelay(localWs, { kinds: SYNC_KINDS, since, limit: 1000 }, 25000),
+      ]);
+
+      const localIds = new Set(localEvents.map((e) => e.id));
+      const remoteIds = new Set(remoteEvents.map((e) => e.id));
+
+      const toLocal = remoteEvents.filter((e) => !localIds.has(e.id));
+      const toRemote = localEvents.filter((e) => !remoteIds.has(e.id));
+
+      const rIn = toLocal.length > 0 ? await publishEvents(localWs, toLocal) : { accepted: 0, rejected: 0 };
+      const rOut = toRemote.length > 0 ? await publishEvents(remoteWs, toRemote) : { accepted: 0, rejected: 0 };
+
+      writeState({ lastSync: now, bootstrapped: true });
+      console.log(
+        `[relay-sync] done (since=${since}): remote->local +${rIn.accepted}/${toLocal.length}, local->remote +${rOut.accepted}/${toRemote.length}`,
+      );
+    } finally {
+      remoteWs.close();
+    }
+  } finally {
+    localWs.close();
+  }
+}
+
+main().catch((err) => {
+  console.error("[relay-sync] failed:", err instanceof Error ? err.message : String(err));
+  process.exit(1);
+});
