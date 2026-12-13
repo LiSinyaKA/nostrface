@@ -249,6 +249,7 @@ type ResolvedLink =
 function findModelFile(
   model: ParsedModelEvent | undefined,
   rawPath: string,
+  previewableOnly = true,
 ): { name: string; size: number; sha256?: string } | null {
   if (!model) return null;
   let cleaned = rawPath.split(/[?#]/)[0].replace(/^\.\//, "").replace(/^\/+/, "");
@@ -259,10 +260,10 @@ function findModelFile(
   }
   if (!cleaned) return null;
   const exact = model.files.find((f) => f.name === cleaned);
-  if (exact && isPreviewableFile(exact.name, exact.size)) return exact;
+  if (exact && (!previewableOnly || isPreviewableFile(exact.name, exact.size))) return exact;
   const lower = cleaned.toLowerCase();
   const ci = model.files.find((f) => f.name.toLowerCase() === lower);
-  if (ci && isPreviewableFile(ci.name, ci.size)) return ci;
+  if (ci && (!previewableOnly || isPreviewableFile(ci.name, ci.size))) return ci;
   return null;
 }
 
@@ -276,9 +277,17 @@ export function resolveMarkdownLink(
   // Relative / non-HTTP links: allow previewing matching files in the current manifest
   if (!/^https?:\/\//i.test(href)) {
     if (/^(?:mailto:|#)/i.test(href)) return { kind: "text", label };
-    const matchedFile = findModelFile(ctx?.currentModel, href);
+    const matchedFile = findModelFile(ctx?.currentModel, href, true);
     if (matchedFile && ctx?.onSelectFile) {
       return { kind: "file", file: matchedFile, label };
+    }
+    // Non-previewable relative file in current repo (e.g. a .gguf link) -> direct pinned WebSeed download
+    const anyFile = findModelFile(ctx?.currentModel, href, false);
+    if (anyFile && ctx?.currentModel && !isOnionBrowser()) {
+      const dlUrl = resolvePreviewUrl(ctx.currentModel, anyFile.name);
+      if (dlUrl) {
+        return { kind: "external", href: `${dlUrl}?download=true`, label, isHfFallback: false };
+      }
     }
     return { kind: "text", label };
   }
@@ -351,22 +360,34 @@ export function resolveMarkdownLink(
   const repoIdLower = repoId.toLowerCase();
   const repoLower = repo.toLowerCase();
 
-  // Same-repo file link: https://huggingface.co/<current>/blob/<rev>/<path>
-  if (
-    ctx?.currentModel &&
-    ctx.currentModel.modelId.toLowerCase() === repoIdLower &&
-    rest.length >= 3 &&
-    (rest[0] === "blob" || rest[0] === "raw" || rest[0] === "resolve")
-  ) {
+  // Individual file link (blob / raw / resolve): never collapse to repo page
+  if (rest.length >= 3 && (rest[0] === "blob" || rest[0] === "raw" || rest[0] === "resolve")) {
     const filePath = rest.slice(2).join("/");
-    const matchedFile = findModelFile(ctx.currentModel, filePath);
-    if (matchedFile && ctx.onSelectFile) {
-      return { kind: "file", file: matchedFile, label };
+    if (ctx?.currentModel && ctx.currentModel.modelId.toLowerCase() === repoIdLower) {
+      // Previewable text/code file in current manifest -> inline SHA-256 verified viewer
+      const previewable = findModelFile(ctx.currentModel, filePath, true);
+      if (previewable && ctx.onSelectFile) {
+        return { kind: "file", file: previewable, label };
+      }
+      // Binary/weight file (e.g. .gguf) in current manifest -> pin to signed revision download URL
+      const weightFile = findModelFile(ctx.currentModel, filePath, false);
+      if (weightFile) {
+        const pinnedUrl = resolvePreviewUrl(ctx.currentModel, weightFile.name);
+        if (pinnedUrl) {
+          return {
+            kind: "external",
+            href: `${pinnedUrl}?download=true`,
+            label,
+            isHfFallback: false,
+          };
+        }
+      }
     }
+    return { kind: "external", href, label, isHfFallback: false };
   }
 
-  // Skip deep links to non-repo tabs like discussions/community
-  if (rest.length > 0 && !["tree", "blob", "raw", "resolve"].includes(rest[0])) {
+  // Only rewrite repo-root or tree links; keep discussions/community/other subpages external
+  if (rest.length > 0 && rest[0] !== "tree") {
     return { kind: "external", href, label, isHfFallback: true };
   }
 

@@ -10,6 +10,7 @@ import {
   Activity,
   Check,
   Copy,
+  Download,
   ExternalLink,
   Flag,
   Magnet,
@@ -57,7 +58,9 @@ import { HealthBadge, TrustBadge, TypeBadge } from "../components/HealthBadge";
 import {
   CodeFileViewer,
   ModelCardViewer,
+  isOnionBrowser,
   isPreviewableFile,
+  resolvePreviewUrl,
 } from "../components/FilePreview";
 import { resolveHealth } from "../lib/health";
 import {
@@ -682,6 +685,10 @@ export default function ModelDetail() {
                       {m.files.map((f) => {
                         const canPreview = isPreviewableFile(f.name, f.size);
                         const isOpen = previewFile?.name === f.name;
+                        const directUrl =
+                          !canPreview && !isOnionBrowser()
+                            ? resolvePreviewUrl(m, f.name)
+                            : null;
                         return (
                           <tr key={f.name} className="hover:bg-panel-elevated/50">
                             <th scope="row" className="py-2.5 pr-3 font-normal text-ink break-all">
@@ -735,6 +742,18 @@ export default function ModelDetail() {
                                   >
                                     {isOpen ? "Close" : "Preview"}
                                   </button>
+                                )}
+                                {directUrl && (
+                                  <a
+                                    href={`${directUrl}?download=true`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="Direct HTTPS WebSeed download (pinned revision)"
+                                    className="inline-flex items-center gap-1 rounded border border-edge-strong bg-panel-subtle px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-ink-dim hover:border-primary hover:text-primary transition-colors"
+                                  >
+                                    <Download className="w-2.5 h-2.5" aria-hidden="true" />
+                                    Get
+                                  </a>
                                 )}
                                 {f.sha256 ? (
                                   <Badge tone="verified">SHA-256</Badge>
