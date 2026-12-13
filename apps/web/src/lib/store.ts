@@ -12,13 +12,15 @@ export const ONION_HOSTNAME =
   "nostrfacer765mwwdv5rktad4zxdbs33x3d2bbnxpkd4juk4f6v5ityd.onion";
 export const ONION_URL = `http://${ONION_HOSTNAME}`;
 export const ONION_RELAY_URL = `ws://${ONION_HOSTNAME}/relay`;
+export const ONION_RELAY2_URL =
+  "ws://nfrelayts5ygocgfl3ndw7xehmh2mvpnqab7v4pfvtkssn7dyr4ptcqd.onion";
 
 function isOnionOrigin(): boolean {
   return typeof window !== "undefined" && window.location.hostname.endsWith(".onion");
 }
 
 export const DEFAULT_RELAYS: string[] = isOnionOrigin()
-  ? [`ws://${window.location.host}/relay`]
+  ? [`ws://${window.location.host}/relay`, ONION_RELAY2_URL]
   : import.meta.env.DEV
     ? ["ws://127.0.0.1:7777"]
     : ["wss://relay.nostrface.co", "wss://relay2.nostrface.co"];

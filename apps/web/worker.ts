@@ -463,6 +463,7 @@ function buildLlmsTxt(stats: RelayStats | null): string {
     "- GET https://nostrface.co/sitemap.xml — Full index of model & dataset pages",
     "- WSS wss://relay.nostrface.co — Primary Nostr NIP-01 / NIP-35 WebSocket relay (EU)",
     "- WSS wss://relay2.nostrface.co — Secondary Nostr NIP-01 / NIP-35 WebSocket mirror (US)",
+    "- Tor .onion Relays: ws://nostrfacer765mwwdv5rktad4zxdbs33x3d2bbnxpkd4juk4f6v5ityd.onion/relay (EU), ws://nfrelayts5ygocgfl3ndw7xehmh2mvpnqab7v4pfvtkssn7dyr4ptcqd.onion (US)",
     "",
     "## CLI Quickstart (`nf` and `nf-relay`)",
     "```sh",
