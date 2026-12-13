@@ -367,12 +367,12 @@ export default function Swarm3D() {
     const outward = livePos.clone().normalize();
     if (outward.lengthSq() < 0.01) outward.set(0, 0, 1);
     const side = new THREE.Vector3(-outward.z, 0, outward.x).normalize();
-    const dist = Math.max(7.5, node.radius * 9.5);
+    const dist = Math.max(12.5, node.radius * 14.5);
     flyCamPosRef.current = livePos
       .clone()
-      .addScaledVector(outward, dist * 0.78)
-      .addScaledVector(side, dist * 0.42)
-      .add(new THREE.Vector3(0, dist * 0.36, 0));
+      .addScaledVector(outward, dist * 0.8)
+      .addScaledVector(side, dist * 0.48)
+      .add(new THREE.Vector3(0, dist * 0.45, 0));
   }, []);
 
   const resetCamera = useCallback(() => {
@@ -451,7 +451,7 @@ export default function Swarm3D() {
     // Post-processing: crisp selective CRT phosphor bloom
     const composer = new EffectComposer(renderer);
     const renderPass = new RenderPass(scene, camera);
-    const bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.58, 0.45, 0.32);
+    const bloomPass = new UnrealBloomPass(new THREE.Vector2(width, height), 0.34, 0.38, 0.52);
     const outputPass = new OutputPass();
     composer.addPass(renderPass);
     composer.addPass(bloomPass);
@@ -637,8 +637,8 @@ export default function Swarm3D() {
       const mat = new THREE.MeshStandardMaterial({
         color: hex,
         emissive: hex,
-        emissiveIntensity: node.bucket === "immortal" ? 1.15 : node.bucket === "vulnerable" ? 0.72 : 0.48,
-        roughness: 0.28,
+        emissiveIntensity: node.bucket === "immortal" ? 0.85 : node.bucket === "vulnerable" ? 0.55 : 0.42,
+        roughness: 0.3,
         metalness: 0.2,
       });
       const mesh = new THREE.Mesh(sphereGeo, mat);
@@ -651,12 +651,12 @@ export default function Swarm3D() {
         map: glowTexture,
         color: hex,
         transparent: true,
-        opacity: node.bucket === "immortal" ? 0.7 : 0.36,
+        opacity: node.bucket === "immortal" ? 0.45 : 0.26,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const halo = new THREE.Sprite(haloMat);
-      halo.scale.setScalar(node.radius * 4.8);
+      halo.scale.setScalar(node.radius * 4.0);
       group.add(halo);
       disposables.push(mat, haloMat);
 
