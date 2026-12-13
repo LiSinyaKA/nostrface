@@ -29,7 +29,7 @@
  */
 
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, stat, rename } from "node:fs/promises";
+import { mkdir, stat, rename, unlink } from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
@@ -213,19 +213,36 @@ export async function downloadModelFiles(
     }
     const candidates = webSeeds.flatMap((w) => webSeedFileUrls(w, f.name, options.torrentName));
     let lastError: string | undefined;
+    let lastTampered: { size: number; url: string } | undefined;
     let done = false;
     for (const url of candidates) {
       try {
         const r = await downloadFile(url, dest, f.sha256);
-        results.push({ name: f.name, status: r.status, size: r.size, expected: f.sha256, url });
-        done = true;
-        break;
+        if (r.status === "verified") {
+          results.push({ name: f.name, status: "verified", size: r.size, expected: f.sha256, url });
+          done = true;
+          break;
+        }
+        // Mirror returned HTTP 200 with wrong bytes — discard and fail over to next WebSeed
+        lastTampered = { size: r.size, url };
+        await unlink(dest).catch(() => {});
       } catch (err) {
         lastError = err instanceof Error ? err.message : String(err);
       }
     }
     if (!done) {
-      results.push({ name: f.name, status: "missing", expected: f.sha256, error: lastError });
+      if (lastTampered) {
+        results.push({
+          name: f.name,
+          status: "tampered",
+          size: lastTampered.size,
+          expected: f.sha256,
+          url: lastTampered.url,
+          error: "all webseed mirrors failed SHA-256 verification",
+        });
+      } else {
+        results.push({ name: f.name, status: "missing", expected: f.sha256, error: lastError });
+      }
     }
   }
   return results;
@@ -523,12 +540,10 @@ export async function runDownload(
       }
     }
 
-    // ---- 3a. verify what the engine produced ----
-    let results: DownloadFileResult[] = fetchRes
-      ? (await verifyAgainstEvent(parsed.files, dir)).map((r) =>
-          r.status === "verified" ? { ...r, source: "p2p" as const } : r,
-        )
-      : parsed.files.map((f) => ({ name: f.name, status: "missing" as const, expected: f.sha256 }));
+    // ---- 3a. verify what is already on disk (from P2P or prior partial run) ----
+    let results: DownloadFileResult[] = (await verifyAgainstEvent(parsed.files, dir)).map((r) =>
+      r.status === "verified" && fetchRes ? { ...r, source: "p2p" as const } : r,
+    );
 
     // ---- 2. web seeds for everything still unverified ----
     const pending = results.filter((r) => r.status === "missing" || r.status === "tampered");
