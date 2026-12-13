@@ -1,0 +1,8 @@
+# NostrFace is a volunteer-run MIT open-source project with no paid bug-bounty program.
+# Security reports and responsible disclosures are welcome via GitHub or X.
+Contact: https://github.com/nostrface/nostrface/issues
+Contact: https://x.com/nostrface
+Canonical: https://nostrface.co/.well-known/security.txt
+Policy: https://nostrface.co/privacy
+Preferred-Languages: en
+Expires: 2027-12-31T00:00:00.000Z

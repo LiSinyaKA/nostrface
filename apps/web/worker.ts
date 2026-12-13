@@ -552,8 +552,13 @@ export default {
       }
     }
 
-    // Serve SPA HTML with live SSR fallback content inside <div id="root">
-    const assetRes = await env.ASSETS.fetch(request);
+    if (pathname.startsWith("/api/") || pathname.startsWith("/og/")) {
+      return new Response("Not Found", { status: 404 });
+    }
+
+    // Serve SPA index.html (200 OK) for known app routes so dynamic /model/* and /p/* work
+    // cleanly alongside `not_found_handling: "404-page"` for unknown bot/junk paths.
+    const assetRes = await env.ASSETS.fetch(new Request(`${url.origin}/index.html`));
     const contentType = assetRes.headers.get("content-type") ?? "";
     const headers = new Headers(assetRes.headers);
     headers.set("Onion-Location", ONION_URL);

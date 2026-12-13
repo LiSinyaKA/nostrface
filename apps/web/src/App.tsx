@@ -35,7 +35,34 @@ export default function App() {
           <Route path="/terms" element={<Terms />} />
           <Route path="/donate" element={<Donate />} />
           <Route path="/donation" element={<Donate />} />
-          <Route path="*" element={<Home />} />
+          <Route
+            path="*"
+            element={
+              <main className="mx-auto max-w-xl px-4 py-20 text-center space-y-4">
+                <div className="font-mono text-xs uppercase tracking-widest text-primary">
+                  HTTP 404 // NOT FOUND
+                </div>
+                <h1 className="font-display text-3xl font-bold text-ink">Route not in swarm.</h1>
+                <p className="font-mono text-xs text-ink-dim">
+                  This path does not exist on NostrFace. Browse the live catalog or head home.
+                </p>
+                <div className="flex items-center justify-center gap-3 pt-2">
+                  <Link
+                    to="/"
+                    className="ow-btn-primary inline-flex items-center rounded bg-primary px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover"
+                  >
+                    Home
+                  </Link>
+                  <Link
+                    to="/discover"
+                    className="ow-btn-secondary inline-flex items-center rounded border border-edge-strong bg-panel-subtle px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-ink hover:border-primary hover:text-primary"
+                  >
+                    Discover
+                  </Link>
+                </div>
+              </main>
+            }
+          />
         </Routes>
       </div>
       <footer className="border-t border-edge bg-panel/80 mt-12">
