@@ -271,7 +271,7 @@ export async function runSeedHfCache(
 
   // Fetch existing kind-2003 events from relays once
   const authorSet = new Set((input.authors ?? []).map(normalizeAuthorKey));
-  const pool = new RelayPool(input.relays, { timeoutMs: 10000 });
+  const pool = new RelayPool(input.relays, { timeoutMs: 30_000 });
   let relayEvents: ParsedModelEvent[] = [];
   let connectedRelays = 0;
   if (input.relays.length > 0) {

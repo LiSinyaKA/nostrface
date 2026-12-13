@@ -25,6 +25,7 @@ interface PublishWaiters {
 interface PendingQuery {
   subId: string;
   events: Event[];
+  seen: Set<string>;
   relaysSeenEose: number;
   relayCount: number;
   resolve: (events: Event[]) => void;
@@ -84,7 +85,10 @@ export class RelayPool {
       if (type === "EVENT" && typeof rest[0] === "string" && rest[1] && typeof rest[1] === "object") {
         const q = this.queries.get(rest[0] as string);
         const ev = rest[1] as Event;
-        if (q && verifyEvent(ev)) q.events.push(ev);
+        if (q && typeof ev.id === "string" && !q.seen.has(ev.id) && verifyEvent(ev)) {
+          q.seen.add(ev.id);
+          q.events.push(ev);
+        }
       } else if (type === "EOSE" && typeof rest[0] === "string") {
         const q = this.queries.get(rest[0]);
         if (q) {
@@ -155,6 +159,7 @@ export class RelayPool {
       const q: PendingQuery = {
         subId,
         events: [],
+        seen: new Set<string>(),
         relaysSeenEose: 0,
         relayCount: this.sockets.size,
         resolve,

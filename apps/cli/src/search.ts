@@ -32,7 +32,7 @@ export async function runSearch(
   if (relays.length === 0) {
     throw new Error("search: no relays configured (use --relay or --relays)");
   }
-  const pool = new RelayPool(relays, { timeoutMs: 8000 });
+  const pool = new RelayPool(relays, { timeoutMs: 30_000 });
   await pool.connect();
   let events;
   try {

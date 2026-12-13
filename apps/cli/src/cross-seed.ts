@@ -20,7 +20,7 @@
  *      downloaded weights and hot-adds them without restarting existing seeders.
  */
 
-import { lstat, mkdir, readdir, realpath, symlink, stat, unlink } from "node:fs/promises";
+import { lstat, mkdir, readdir, realpath, symlink, stat, unlink, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -430,7 +430,7 @@ export function matchCompleteSwarms(
 
 async function fetchRelayEvents(relays: string[]): Promise<{ events: ParsedModelEvent[]; connected: number }> {
   if (relays.length === 0) return { events: [], connected: 0 };
-  const pool = new RelayPool(relays, { timeoutMs: 10000 });
+  const pool = new RelayPool(relays, { timeoutMs: 30_000 });
   try {
     try {
       await pool.connect();
@@ -439,7 +439,7 @@ async function fetchRelayEvents(relays: string[]): Promise<{ events: ParsedModel
     }
     const connected = pool.connectedRelays.length;
     if (connected === 0) return { events: [], connected: 0 };
-    const raw = await pool.query({ kinds: [2003], limit: 2000 });
+    const raw = await pool.query({ kinds: [2003], limit: 5000 });
     const parsed = raw
       .map((e) => parseModelEvent(e))
       .filter((p): p is ParsedModelEvent => p !== null);
@@ -567,6 +567,13 @@ export async function runCrossSeed(
             reason: "rebuilt torrent infohash did not match event (non-default piece length or torrent name)",
           });
           continue;
+        }
+        if (match.matchedBy === "rebuild") {
+          try {
+            await writeFile(path.join(swarmDir, `${event.infoHashHex.toLowerCase()}.torrent`), match.torrent);
+          } catch {
+            /* cache write is best-effort */
+          }
         }
         const trackers = [...new Set([...(event.trackers ?? []), ...(input.trackers ?? [])])];
         readyToSeed.push({

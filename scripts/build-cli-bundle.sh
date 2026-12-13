@@ -23,5 +23,9 @@ cp "$ROOT/apps/cli/package.json" "$STAGE/apps/cli/"
 cp -R "$ROOT/apps/cli/dist" "$STAGE/apps/cli/"
 
 chmod +x "$STAGE/apps/cli/dist/cli.js" "$STAGE/server/relay/dist/index.js"
-COPYFILE_DISABLE=1 tar -czf "$OUT_FILE" -C "$STAGE" .
+if tar --version 2>/dev/null | grep -qi bsdtar; then
+  COPYFILE_DISABLE=1 tar --no-xattrs --no-mac-metadata -czf "$OUT_FILE" -C "$STAGE" .
+else
+  COPYFILE_DISABLE=1 tar -czf "$OUT_FILE" -C "$STAGE" .
+fi
 ls -lh "$OUT_FILE"

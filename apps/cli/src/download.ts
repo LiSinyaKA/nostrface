@@ -350,7 +350,7 @@ const v1Of = (p: ParsedModelEvent): string | undefined => {
 };
 
 function fmtBytes(n: number): string {
-  if (n < 1024) return n + " B";
+  if (n < 1024) return Math.round(n) + " B";
   const u = ["KiB", "MiB", "GiB", "TiB"];
   let v = n;
   let i = -1;
@@ -556,20 +556,29 @@ export async function runDownload(
       else await fetchRes.session.stop(); // never seed unverified bytes
     }
     if (!session && allVerified && input.seed !== undefined) {
-      if (engine && fetchRes?.torrent) {
-        const s = await engine.seed({ torrent: fetchRes.torrent, dir, announce: input.trackers });
-        if (s.complete) session = s;
-        else {
-          await s.stop();
-          warnings.push(`cannot seed: ${s.missingPieces} piece(s) failed verification`);
+      if (engine) {
+        let torrentBuf = fetchRes?.torrent;
+        if (!torrentBuf) {
+          log?.(`seed: rebuilding BEP-52 metainfo for ${input.modelId}…\n`);
+          const { matchTorrent } = await import("./seed.js");
+          const { match } = await matchTorrent(dir, parsed);
+          if (match) torrentBuf = match.torrent;
+        }
+        if (torrentBuf) {
+          const s = await engine.seed({ torrent: torrentBuf, dir, announce: input.trackers });
+          if (s.complete) session = s;
+          else {
+            await s.stop();
+            warnings.push(`cannot seed: ${s.missingPieces} piece(s) failed verification`);
+          }
+        } else {
+          warnings.push(
+            "cannot seed: torrent metadata unavailable; run `nf seed <dir> --id " +
+              input.modelId + "` with --torrent or --piece-length",
+          );
         }
       } else {
-        warnings.push(
-          engine
-            ? "cannot seed: torrent metadata unavailable (no peers); run `ow seed <dir> --id " +
-                input.modelId + "` to rebuild it from the files"
-            : "cannot seed: BitTorrent engine unavailable",
-        );
+        warnings.push("cannot seed: BitTorrent engine unavailable");
       }
     }
 

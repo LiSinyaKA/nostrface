@@ -96,6 +96,8 @@ export class WebTorrentEngine implements TorrentEngine {
       webSeeds: opts.webSeeds ?? false,
       torrentPort: opts.torrentPort ?? 0,
       maxConns: opts.maxConns ?? 55,
+      uploadLimit: opts.uploadLimit ?? -1,
+      downloadLimit: opts.downloadLimit ?? -1,
     });
     // client-level errors (e.g. listen failures) must not crash the CLI
     this.client.on("error", () => {});

@@ -49,6 +49,8 @@ export interface HybridTorrentOptions {
   /** unix seconds; default now. Pass null to omit. */
   creationDate?: number | null;
   private?: boolean;
+  /** append a BEP-47 pad file after the final unaligned file in multi-file torrents (default true, libtorrent style; false = OpenFace/compact BEP-52 style) */
+  padLastFile?: boolean;
   /** also compute the whole-file SHA-256 for each file (same read pass) */
   sha256?: boolean;
   /** called after each chunk with cumulative bytes hashed */
@@ -189,7 +191,9 @@ export async function createHybridTorrent(options: HybridTorrentOptions): Promis
   const fileTree = new BencodeDict();
   let done = 0;
 
-  for (const f of files) {
+  for (let idx = 0; idx < files.length; idx++) {
+    const f = files[idx];
+    const isLast = idx === files.length - 1;
     const merkle = new MerkleFileHasher(pieceLength);
     const sha = options.sha256 ? createHash("sha256") : null;
     for await (const chunk of readSource(f.source)) {
@@ -205,7 +209,10 @@ export async function createHybridTorrent(options: HybridTorrentOptions): Promis
         `hybrid torrent: "${f.path}" is ${d.length} bytes, expected ${f.length} (changed while hashing?)`,
       );
     }
-    const pad = singleFile ? 0 : padLength(d.length, pieceLength);
+    const pad =
+      singleFile || (isLast && options.padLastFile === false)
+        ? 0
+        : padLength(d.length, pieceLength);
     // v1 view: pad with zeros to the next piece boundary
     for (let left = pad; left > 0; left -= zeroChunk.length) {
       feedV1(left >= zeroChunk.length ? zeroChunk : zeroChunk.subarray(0, left));

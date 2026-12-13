@@ -245,6 +245,25 @@ describe("BEP-47 pad-file layout", () => {
     expect(m.webSeeds).toEqual(["https://seed.example/x/"]);
     expect(m.length).toBe(5);
   });
+
+  it("omits trailing pad file when padLastFile=false (OpenFace compact BEP-52 layout)", async () => {
+    const files = [
+      { path: "a.txt", source: Buffer.from("hello") },
+      { path: "b.txt", source: Buffer.from("world") },
+    ];
+    const libt = await createHybridTorrent({ name: "x", pieceLength: 16384, files, padLastFile: true });
+    const compact = await createHybridTorrent({ name: "x", pieceLength: 16384, files, padLastFile: false });
+    const libtFiles = ((bdecodeSpan(libt.torrent).v as Map<string, BVal>).get("info") as Map<string, BVal>).get(
+      "files",
+    ) as Map<string, BVal>[];
+    const compactFiles = ((bdecodeSpan(compact.torrent).v as Map<string, BVal>).get("info") as Map<string, BVal>).get(
+      "files",
+    ) as Map<string, BVal>[];
+    // libtorrent layout: a, pad, b, pad (4 entries); compact layout: a, pad, b (3 entries)
+    expect(libtFiles).toHaveLength(4);
+    expect(compactFiles).toHaveLength(3);
+    expect(compact.infoHashV1).not.toBe(libt.infoHashV1);
+  });
 });
 
 describe("BEP-52 merkle", () => {

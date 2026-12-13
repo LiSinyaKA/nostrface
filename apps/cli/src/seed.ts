@@ -58,16 +58,37 @@ export interface MatchedTorrent {
   source?: string;
 }
 
+/** OpenFace deterministic BEP-52 piece-length schedule (64MiB / 512MiB / 4GiB / 32GiB). */
+function openFacePieceLength(totalBytes: number): number {
+  const MiB = 1024 * 1024;
+  const GiB = 1024 * MiB;
+  if (totalBytes < 64 * MiB) return 256 * 1024;
+  if (totalBytes < 512 * MiB) return 1 * MiB;
+  if (totalBytes < 4 * GiB) return 4 * MiB;
+  if (totalBytes < 32 * GiB) return 8 * MiB;
+  return 16 * MiB;
+}
+
 /** Name candidates for a rebuild (deduped, order = likelihood). */
 export function nameCandidates(dir: string, p: ParsedModelEvent, explicit?: string): string[] {
   if (explicit) return [explicit];
   const tail = p.modelId.split("/").pop() ?? p.modelId;
+  const dbl = p.modelId.replace(/\//g, "--");
+  const revNames = p.revision
+    ? [
+        `${dbl}@${p.revision.slice(0, 12)}`,
+        `${dbl}@${p.revision.slice(0, 8)}`,
+        `${dbl}@${p.revision.slice(0, 7)}`,
+        `${dbl}@${p.revision}`,
+      ]
+    : [];
   const raw = [
+    ...revNames,
     path.basename(path.resolve(dir)),
     tail,
     p.title,
     p.modelId.replace(/\//g, "-"),
-    p.modelId.replace(/\//g, "--"),
+    dbl,
     p.modelId.replace(/\//g, "_"),
     p.modelId,
   ];
@@ -114,12 +135,39 @@ export async function matchTorrent(
   });
   if (files.length === 0) throw new Error("seed: event lists no files");
   const total = files.reduce((s, f) => s + f.length, 0);
-  const pieceLengths = opts.pieceLength ? [opts.pieceLength] : [suggestPieceLength(total)];
+  const isOpenFace =
+    p.categories.some((c) => c.toLowerCase() === "openface") || Boolean(p.infoHashV2 && p.revision);
+  const attempts: { pieceLength: number; padLastFile: boolean }[] = [];
+  const seenAttempt = new Set<string>();
+  const addAttempt = (pieceLength: number, padLastFile: boolean) => {
+    const key = `${pieceLength}:${padLastFile ? 1 : 0}`;
+    if (seenAttempt.has(key)) return;
+    seenAttempt.add(key);
+    attempts.push({ pieceLength, padLastFile });
+  };
+  if (opts.pieceLength) {
+    addAttempt(opts.pieceLength, !isOpenFace);
+    addAttempt(opts.pieceLength, isOpenFace);
+  } else if (isOpenFace) {
+    addAttempt(openFacePieceLength(total), false);
+    addAttempt(suggestPieceLength(total), true);
+    addAttempt(openFacePieceLength(total), true);
+    addAttempt(suggestPieceLength(total), false);
+  } else {
+    addAttempt(suggestPieceLength(total), true);
+    addAttempt(openFacePieceLength(total), false);
+  }
   const names = nameCandidates(dir, p, opts.name);
 
-  for (const pieceLength of pieceLengths) {
+  for (const { pieceLength, padLastFile } of attempts) {
     // multi-file layout: hash once, swap names byte-exactly
-    const base = await createHybridTorrent({ name: names[0], pieceLength, files, sha256: true });
+    const base = await createHybridTorrent({
+      name: names[0],
+      pieceLength,
+      files,
+      sha256: true,
+      padLastFile,
+    });
     const bad = base.files.filter((bf) => {
       const ev = p.files.find((f) => f.name === bf.path);
       return ev?.sha256 && bf.sha256 && ev.sha256.toLowerCase() !== bf.sha256;
@@ -133,7 +181,7 @@ export async function matchTorrent(
       for (const name of names) {
         const t = name === names[0] ? base.torrent : withTorrentName(base.torrent, name);
         const { v1 } = infoHashesOf(t);
-        tried.push(`rebuild name="${name}" pieceLength=${pieceLength} → ${v1}`);
+        tried.push(`rebuild name="${name}" pieceLength=${pieceLength} padLast=${padLastFile} → ${v1}`);
         if (v1 === want) return { match: { torrent: t, matchedBy: "rebuild", name, pieceLength }, tried };
       }
     } else {
@@ -145,7 +193,7 @@ export async function matchTorrent(
     // one file published from a directory → multi-file layout with a
     // directory name; one file named like the torrent → single-file layout
     if (files.length === 1 && !base.singleFile) {
-      const single = await createHybridTorrent({ name: files[0].path, pieceLength, files });
+      const single = await createHybridTorrent({ name: files[0].path, pieceLength, files, padLastFile });
       tried.push(`rebuild single-file "${files[0].path}" pieceLength=${pieceLength} → ${single.infoHashV1}`);
       if (single.infoHashV1 === want) {
         return {

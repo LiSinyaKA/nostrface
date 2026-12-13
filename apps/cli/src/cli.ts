@@ -61,11 +61,11 @@ import { parseArgs, flag, flagAll, hasFlag, relayList, type ParsedArgs } from ".
 const USAGE = [
   "usage (NostrFace CLI — https://nostrface.co):",
   "  nf pull|download <org/name> --dir ./models [--revision sha] [--author npub]... [--relay ws://a | --relays a,b]",
-  "       [--no-p2p] [--no-dht] [--tracker url]... [--peer-timeout 15s] [--seed [--seed-ratio N] [--seed-time 1h]]",
+  "       [--no-p2p] [--no-dht] [--tracker url]... [--peer-timeout 15s] [--upload-limit 10M] [--download-limit 50M] [--bt-port 51413] [--max-conns 55] [--seed [--seed-ratio N] [--seed-time 1h]]",
   "  nf run <org/name|infohash> [--dir ./models] [--runtime auto|llama-server|llama-cli|mlx-lm|vllm|ollama] [--file quant.gguf] [--port 8080] [--chat] [--dry-run] [-- <runtime args>]",
-  "  nf seed <dir> --id <org/name> [--torrent f.torrent] [--name N] [--piece-length N] [--seed-ratio N] [--seed-time 1h]",
-  "  nf seed-hf-cache [cacheDir] [--publish --nsec nsec1...] [--dry-run] [--filter substr] [--type model|dataset] [--limit N] [--seed-ratio N] [--seed-time 1h]",
-  "  nf cross-seed [--auto] [--dir <path>]... [--staging-dir <path>] [--dry-run] [--watch 30m | --daemon] [--filter substr] [--type model|dataset] [--limit N] [--seed-ratio N] [--seed-time 1h]",
+  "  nf seed <dir> --id <org/name> [--torrent f.torrent] [--name N] [--piece-length N] [--upload-limit 10M] [--bt-port 51413] [--max-conns 55] [--seed-ratio N] [--seed-time 1h]",
+  "  nf seed-hf-cache [cacheDir] [--publish --nsec nsec1...] [--dry-run] [--filter substr] [--type model|dataset] [--limit N] [--upload-limit 10M] [--bt-port 51413] [--seed-ratio N] [--seed-time 1h]",
+  "  nf cross-seed [--auto] [--dir <path>]... [--staging-dir <path>] [--dry-run] [--watch 30m | --daemon] [--filter substr] [--type model|dataset] [--limit N] [--upload-limit 10M] [--bt-port 51413] [--max-conns 55] [--seed-ratio N] [--seed-time 1h]",
   "  nf publish <dir> --id org/name [--type model|dataset] [meta flags] [--tracker url]... [--no-default-trackers] [--relays ws://...] [--nsec nsec1...]",
   "  nf search <query> [--relay ws://a | --relays a,b]",
   "  nf info <org/model> [--relay ws://a | --relays a,b]",
@@ -112,8 +112,57 @@ function seedPolicy(args: ParsedArgs, always = false): SeedPolicy | undefined {
   return policy;
 }
 
+function parseByteRate(raw: string, flagName: string): number {
+  const m = raw.trim().match(/^(\d+(?:\.\d+)?)\s*(b|k|kb|kib|m|mb|mib|g|gb|gib)?(?:\/s)?$/i);
+  if (!m) {
+    throw new Error(`--${flagName} invalid rate "${raw}" (e.g. 500K, 10M, 10MB/s)`);
+  }
+  const n = Number(m[1]);
+  const unit = (m[2] ?? "b").toLowerCase();
+  const mult =
+    unit === "k" || unit === "kb" || unit === "kib"
+      ? 1024
+      : unit === "m" || unit === "mb" || unit === "mib"
+        ? 1024 * 1024
+        : unit === "g" || unit === "gb" || unit === "gib"
+          ? 1024 * 1024 * 1024
+          : 1;
+  const bytes = Math.round(n * mult);
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    throw new Error(`--${flagName} must be a positive byte rate`);
+  }
+  return bytes;
+}
+
 function engineOptions(args: ParsedArgs): EngineOptions {
-  return { dht: !hasFlag(args, "no-dht") };
+  const opts: EngineOptions = { dht: !hasFlag(args, "no-dht") };
+  const up = flag(args, "upload-limit");
+  if (up !== undefined) {
+    if (up === "true") throw new Error("--upload-limit needs a value (e.g. 5M, 10MB, 500K)");
+    opts.uploadLimit = parseByteRate(up, "upload-limit");
+  }
+  const down = flag(args, "download-limit");
+  if (down !== undefined) {
+    if (down === "true") throw new Error("--download-limit needs a value (e.g. 20M, 50MB)");
+    opts.downloadLimit = parseByteRate(down, "download-limit");
+  }
+  const btPort = flag(args, "bt-port");
+  if (btPort !== undefined) {
+    const p = Number(btPort);
+    if (!Number.isInteger(p) || p <= 0 || p > 65535) {
+      throw new Error("--bt-port must be an integer between 1 and 65535");
+    }
+    opts.torrentPort = p;
+  }
+  const maxConns = flag(args, "max-conns");
+  if (maxConns !== undefined) {
+    const c = Number(maxConns);
+    if (!Number.isInteger(c) || c < 1 || c > 500) {
+      throw new Error("--max-conns must be an integer between 1 and 500");
+    }
+    opts.maxConns = c;
+  }
+  return opts;
 }
 
 export const DEFAULT_CLI_RELAYS = [
@@ -601,12 +650,12 @@ if (isDirectRun) {
   });
   main(process.argv.slice(2))
     .then((code) => {
-      process.exitCode = code;
+      process.stdout.write("", () => process.exit(code));
     })
     .catch((err) => {
       const message = err instanceof Error ? err.message : String(err);
       process.stdout.write(JSON.stringify({ ok: false, error: message }) + "\n");
       process.stderr.write(message + "\n");
-      process.exitCode = 1;
+      process.stderr.write("", () => process.exit(1));
     });
 }

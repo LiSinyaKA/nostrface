@@ -109,4 +109,8 @@ export interface EngineOptions {
   /** TCP/uTP listen port (default random) */
   torrentPort?: number;
   maxConns?: number;
+  /** Upload speed cap in bytes/sec (-1 or undefined = unlimited) */
+  uploadLimit?: number;
+  /** Download speed cap in bytes/sec (-1 or undefined = unlimited) */
+  downloadLimit?: number;
 }
