@@ -304,18 +304,35 @@ export async function startRelay(
     }
   }
 
-  const persist = (): void => {
+  let persistTimer: NodeJS.Timeout | null = null;
+  let persistDirty = false;
+  const persistNow = (): void => {
+    if (persistTimer) {
+      clearTimeout(persistTimer);
+      persistTimer = null;
+    }
     if (!options.dataPath) return;
+    persistDirty = false;
     try {
       mkdirSync(path.dirname(options.dataPath), { recursive: true });
       const tmp = options.dataPath + ".tmp";
-      writeFileSync(tmp, JSON.stringify(stored, null, 2));
+      writeFileSync(tmp, JSON.stringify(stored));
       renameSync(tmp, options.dataPath); // atomic replace
     } catch {
       // persistence is best-effort; never kill the relay on IO errors
     }
   };
-  persist(); // re-persist the loaded set (normalizes the file)
+  const schedulePersist = (): void => {
+    if (!options.dataPath) return;
+    persistDirty = true;
+    if (persistTimer) return;
+    persistTimer = setTimeout(() => {
+      persistTimer = null;
+      if (persistDirty) persistNow();
+    }, 500);
+    persistTimer.unref();
+  };
+  persistNow(); // normalize persisted file on startup
 
   let cachedViews: ReturnType<typeof buildHttpViews> | null = null;
   const getViews = () => {
@@ -411,7 +428,7 @@ export async function startRelay(
     stored.push(event);
     if (stored.length > MAX_STORED) stored.splice(0, stored.length - MAX_STORED);
     cachedViews = null;
-    persist();
+    schedulePersist();
     sendToSubscribers(event);
     return true;
   };
@@ -527,6 +544,11 @@ export async function startRelay(
     close: () =>
       new Promise<void>((resolve) => {
         for (const t of scrapeTimers) clearTimeout(t);
+        if (persistDirty) persistNow();
+        else if (persistTimer) {
+          clearTimeout(persistTimer);
+          persistTimer = null;
+        }
         for (const ws of subs.keys()) {
           try {
             ws.close();
