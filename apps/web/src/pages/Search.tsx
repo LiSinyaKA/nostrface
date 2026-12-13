@@ -7,7 +7,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { LayoutGrid, SlidersHorizontal, Table2, X } from "lucide-react";
-import type { ModelType } from "@nostrface/core";
 import { useModelFeed, useSwarmHealth } from "../lib/feed";
 import { loadFollows, loadMutes } from "../lib/store";
 import { resolveHealth } from "../lib/health";
@@ -21,8 +20,10 @@ import {
   facetCounts,
   paginate,
   readFacetState,
+  textScore,
   writeFacetState,
   type FacetState,
+  type FacetType,
   type ListFacetKey,
   type Row,
   type SortKey,
@@ -69,10 +70,14 @@ export default function Search() {
   }, [models, mutes, index]);
 
   const typeCounts = useMemo(() => {
-    const c = { model: 0, dataset: 0 };
-    for (const r of rows) c[r.m.type] += 1;
+    const c = { all: 0, model: 0, dataset: 0 };
+    for (const r of rows) {
+      if (textScore(r.m, s.q) <= 0) continue;
+      c.all += 1;
+      c[r.m.type] += 1;
+    }
     return c;
-  }, [rows]);
+  }, [rows, s.q]);
 
   const results = useMemo(() => applyFacets(rows, s), [rows, params]); // eslint-disable-line react-hooks/exhaustive-deps
   const { slice, pages, page } = paginate(results, s.per, s.page);
@@ -107,8 +112,11 @@ export default function Search() {
     ...s.quant.map((v) => ({ key: "quant" as const, value: v, label: v })),
   ];
 
+  const hasActiveFilters = activeChips.length > 0 || s.type !== "all";
+  const activeFilterCount = activeChips.length + (s.type !== "all" ? 1 : 0);
+
   const clearAll = () =>
-    update({ format: [], size: [], license: [], health: [], arch: [], quant: [] });
+    update({ type: "all", format: [], size: [], license: [], health: [], arch: [], quant: [] });
 
   const [advanceFrom, setAdvanceFrom] = useState<number | null>(null);
   useEffect(() => {
@@ -136,13 +144,19 @@ export default function Search() {
             aria-expanded={mobileFiltersOpen}
           >
             <SlidersHorizontal className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-            Filters {activeChips.length > 0 ? `(${activeChips.length})` : ""}
+            Filters {activeFilterCount > 0 ? `(${activeFilterCount})` : ""}
           </button>
-          <Segmented<ModelType>
+          <Segmented<FacetType>
             ariaLabel="Artifact type"
             value={s.type}
-            onChange={(type) => update({ type, license: [], arch: [], quant: [] })}
+            onChange={(type) =>
+              update({
+                type,
+                ...(type === "dataset" ? { arch: [], quant: [] } : {}),
+              })
+            }
             options={[
+              { value: "all", label: `All (${typeCounts.all})` },
               { value: "model", label: `Models (${typeCounts.model})` },
               { value: "dataset", label: `Datasets (${typeCounts.dataset})` },
             ]}
@@ -160,7 +174,7 @@ export default function Search() {
                 <SlidersHorizontal className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
                 Filters
               </div>
-              {activeChips.length > 0 && (
+              {hasActiveFilters && (
                 <button
                   type="button"
                   onClick={clearAll}
@@ -171,14 +185,15 @@ export default function Search() {
               )}
             </div>
 
-            {/* Type (Model / Dataset) */}
+            {/* Type (All / Model / Dataset) */}
             <fieldset className="space-y-1.5 border-b border-edge pb-4">
               <legend className="font-mono text-[10px] font-semibold uppercase tracking-widest text-ink-faint mb-2">
                 Type
               </legend>
-              {(["model", "dataset"] as const).map((t) => {
+              {(["all", "model", "dataset"] as const).map((t) => {
                 const checked = s.type === t;
                 const count = typeCounts[t];
+                const label = t === "all" ? "All" : t === "model" ? "Model" : "Dataset";
                 return (
                   <label
                     key={t}
@@ -189,16 +204,21 @@ export default function Search() {
                         type="radio"
                         name="artifact-type"
                         checked={checked}
-                        onChange={() => update({ type: t, license: [], arch: [], quant: [] })}
+                        onChange={() =>
+                          update({
+                            type: t,
+                            ...(t === "dataset" ? { arch: [], quant: [] } : {}),
+                          })
+                        }
                         className="accent-primary"
                       />
                       <span className={checked ? "text-ink font-semibold" : "text-ink-dim"}>
-                        {t === "model" ? "Model" : "Dataset"}
+                        {label}
                       </span>
                     </span>
                     <span className="text-[11px] text-ink-faint tabular-nums">
                       {count}
-                      {feed.hasMore ? "+" : ""}
+                      {feed.hasMore && !s.q.trim() ? "+" : ""}
                     </span>
                   </label>
                 );
@@ -240,7 +260,7 @@ export default function Search() {
               onToggle={(v) => toggle("license", v)}
             />
 
-            {s.type === "model" && (
+            {s.type !== "dataset" && (
               <>
                 <FacetCheckboxGroup
                   title="Architecture"
@@ -272,8 +292,10 @@ export default function Search() {
                 onChange={(e) => update({ q: e.target.value })}
                 placeholder={
                   s.type === "dataset"
-                    ? "filter datasets (e.g. fineweb parquet cc-by)…"
-                    : "filter models (e.g. llama q4_k_m apache)…"
+                    ? "filter datasets (e.g. wikipedia parquet fineweb)…"
+                    : s.type === "model"
+                      ? "filter models (e.g. llama q4_k_m apache)…"
+                      : "filter models, datasets, infohashes (e.g. llama, wiki, gguf)…"
                 }
                 aria-label="Search query"
                 className="flex-1 min-w-0 bg-transparent py-2.5 font-mono text-sm text-ink placeholder:text-ink-faint focus:outline-none"
@@ -297,9 +319,17 @@ export default function Search() {
           {/* Active chips + result count + sort + view toggle */}
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1 rounded border border-primary/50 bg-primary-tint px-2 py-0.5 font-mono text-[11px] font-semibold text-primary">
-                {s.type === "dataset" ? "Dataset" : "Model"}
-              </span>
+              {s.type !== "all" && (
+                <button
+                  type="button"
+                  onClick={() => update({ type: "all" })}
+                  className="inline-flex items-center gap-1 rounded border border-primary/50 bg-primary-tint px-2 py-0.5 font-mono text-[11px] font-semibold text-primary hover:bg-primary hover:text-on-primary transition-colors cursor-pointer"
+                  title="Show all types (models & datasets)"
+                >
+                  {s.type === "dataset" ? "Dataset" : "Model"}
+                  <X className="w-3 h-3" aria-hidden="true" />
+                </button>
+              )}
               {activeChips.map((chip) => (
                 <button
                   key={`${chip.key}:${chip.value}`}
@@ -381,9 +411,9 @@ export default function Search() {
               <p className="font-display text-sm font-semibold text-ink">
                 {models.length === 0
                   ? "No kind-2003 events on the relays yet."
-                  : `No ${s.type === "dataset" ? "datasets" : "models"} match the current filters.`}
+                  : `No ${s.type === "dataset" ? "datasets" : s.type === "model" ? "models" : "archives"} match the current filters.`}
               </p>
-              {activeChips.length > 0 && (
+              {hasActiveFilters && (
                 <button
                   type="button"
                   onClick={clearAll}

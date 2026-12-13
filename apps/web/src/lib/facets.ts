@@ -2,7 +2,7 @@
  * Faceted search: filter / sort / paginate the cached kind-2003 feed.
  *
  * All state lives in the URL query string so result links are shareable:
- *   q, type (model|dataset), format, size, license, health, arch, quant
+ *   q, type (all|model|dataset), format, size, license, health, arch, quant
  *   (comma-separated, OR within a facet, AND across facets), sort, per, page.
  */
 import type { ModelType, ParsedModelEvent } from "@nostrface/core";
@@ -56,9 +56,11 @@ export const SORTS: { value: SortKey; label: string }[] = [
 
 export const PAGE_SIZES = [25, 50, 100] as const;
 
+export type FacetType = "all" | ModelType;
+
 export interface FacetState {
   q: string;
-  type: ModelType;
+  type: FacetType;
   format: string[];
   size: string[];
   license: string[];
@@ -80,12 +82,13 @@ function list(params: URLSearchParams, key: string): string[] {
 }
 
 export function readFacetState(params: URLSearchParams): FacetState {
+  const typeRaw = params.get("type");
   const sortRaw = params.get("sort") as SortKey | null;
   const perRaw = Number(params.get("per"));
   const pageRaw = Number(params.get("page"));
   return {
     q: params.get("q") ?? "",
-    type: params.get("type") === "dataset" ? "dataset" : "model",
+    type: typeRaw === "model" || typeRaw === "dataset" ? typeRaw : "all",
     format: list(params, "format"),
     size: list(params, "size"),
     license: list(params, "license"),
@@ -102,7 +105,7 @@ export function readFacetState(params: URLSearchParams): FacetState {
 export function writeFacetState(s: FacetState): URLSearchParams {
   const p = new URLSearchParams();
   if (s.q.trim()) p.set("q", s.q);
-  if (s.type !== "model") p.set("type", s.type);
+  if (s.type !== "all") p.set("type", s.type);
   for (const k of LIST_KEYS) if (s[k].length > 0) p.set(k, s[k].join(","));
   if (s.sort !== "relevance") p.set("sort", s.sort);
   if (s.per !== 25) p.set("per", String(s.per));
@@ -138,13 +141,15 @@ function tokens(q: string): string[] {
   return q.trim().toLowerCase().split(/\s+/).filter(Boolean);
 }
 
-/** Text score: 0 = no match. Title/id hits weigh more than description. */
+/** Text score: 0 = no match. Infohash/title/id hits weigh more than description. */
 export function textScore(m: ParsedModelEvent, q: string): number {
   const toks = tokens(q);
   if (toks.length === 0) return 1;
   const title = m.title.toLowerCase();
   const id = m.modelId.toLowerCase();
-  const meta = [m.architecture, m.quantization, m.params, m.license, ...m.formats, ...m.categories]
+  const hash = m.infoHashHex.toLowerCase();
+  const hashV2 = (m.infoHashV2 ?? "").toLowerCase();
+  const meta = [m.type, m.architecture, m.quantization, m.params, m.license, ...m.formats, ...m.categories]
     .filter(Boolean)
     .join(" ")
     .toLowerCase();
@@ -152,6 +157,7 @@ export function textScore(m: ParsedModelEvent, q: string): number {
   let score = 0;
   for (const t of toks) {
     let s = 0;
+    if (hash.includes(t) || (hashV2 && hashV2.includes(t))) s += 6;
     if (title.includes(t)) s += 4;
     if (id.includes(t)) s += 3;
     if (meta.includes(t)) s += 2;
@@ -173,9 +179,9 @@ function matchesFacets(r: Row, s: FacetState, skip?: ListFacetKey): boolean {
   return true;
 }
 
-/** Rows of the selected type that match the text query (pre-facet). */
+/** Rows of the selected type (or all types) that match the text query (pre-facet). */
 export function baseRows(rows: Row[], s: FacetState): Row[] {
-  return rows.filter((r) => r.m.type === s.type && textScore(r.m, s.q) > 0);
+  return rows.filter((r) => (s.type === "all" || r.m.type === s.type) && textScore(r.m, s.q) > 0);
 }
 
 export function applyFacets(rows: Row[], s: FacetState): Row[] {
