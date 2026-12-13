@@ -73,19 +73,6 @@ export default function Home() {
   const [mutes] = useState<string[]>(() => loadMutes());
   const [primaryRelay] = useState<string>(() => loadRelays()[0] ?? "wss://relay.nostrface.co");
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      e.preventDefault();
-      setHeroTab("search");
-      requestAnimationFrame(() => searchRef.current?.focus());
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
   // Deduplicated-by-infohash catalog rows
   const catalog = useMemo(() => {
     const muteSet = new Set(mutes);

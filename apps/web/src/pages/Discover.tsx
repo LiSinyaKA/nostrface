@@ -71,19 +71,6 @@ export default function Discover() {
   const [mutes] = useState<string[]>(() => loadMutes());
   const followSet = useMemo(() => new Set(follows), [follows]);
 
-  // Press '/' outside inputs to focus the hero terminal query bar
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      e.preventDefault();
-      searchInputRef.current?.focus();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
   const setNav = (t: ModelType, p: number, s: SortKey = sort) => {
     const next = new URLSearchParams();
     if (t !== "model") next.set("type", t);

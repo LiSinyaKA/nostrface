@@ -5,13 +5,14 @@
  */
 import { useEffect, useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
-import { Menu, Moon, Sun, User, X } from "lucide-react";
+import { Menu, Moon, Search as SearchIcon, Sun, User, X } from "lucide-react";
 import { isNip07Available, loadOrCreateLocalKey } from "@nostrface/core";
 import { loadRelays, probeRelay, RELAYS_CHANGED_EVENT } from "../lib/store";
 import { truncPubkey } from "../lib/format";
 import { useTheme } from "../lib/theme";
 import { StatusDot } from "./ui";
 import NostrFaceLogo from "./NostrFaceLogo";
+import { openCommandPalette } from "./CommandPalette";
 
 const NAV_ITEMS = [
   { to: "/discover", label: "Discover", end: false },
@@ -132,6 +133,20 @@ export default function TopNavBar() {
 
         {/* Right utilities */}
         <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={openCommandPalette}
+            className="inline-flex items-center gap-2 rounded border border-edge bg-panel-subtle px-2.5 py-1.5 font-mono text-[11px] text-ink-dim hover:border-primary/60 hover:text-ink transition-colors cursor-pointer"
+            title="Quick search (/ or Cmd+K)"
+            aria-label="Open global search palette"
+          >
+            <SearchIcon className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+            <span className="hidden md:inline">Search</span>
+            <kbd className="hidden sm:inline-flex items-center rounded border border-edge-strong bg-panel px-1 py-0.5 text-[10px] text-ink-faint leading-none">
+              /
+            </kbd>
+          </button>
+
           <Link
             to="/settings#relays"
             className="inline-flex items-center gap-2 rounded border border-edge bg-panel-subtle px-2.5 py-1.5 font-mono text-[11px] text-ink-dim hover:border-edge-strong hover:text-ink transition-colors"

@@ -2,6 +2,7 @@
 import { lazy, Suspense } from "react";
 import { Link, Route, Routes, useLocation } from "react-router-dom";
 import TopNavBar from "./components/TopNavBar";
+import CommandPalette from "./components/CommandPalette";
 import NostrFaceLogo from "./components/NostrFaceLogo";
 import Home from "./pages/Home";
 import Discover from "./pages/Discover";
@@ -26,6 +27,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-grid-terminal text-ink font-sans flex flex-col">
       <TopNavBar />
+      <CommandPalette />
       <div className="flex-1">
         <Routes>
           <Route path="/" element={<Home />} />
