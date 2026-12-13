@@ -52,7 +52,7 @@ import {
   type ModelScrapeReport,
 } from "./scrape.js";
 
-const MAX_STORED = 10_000;
+const MAX_STORED = 20_000;
 /** Reject oversized frames (ws default is ~100 MB). */
 const MAX_PAYLOAD_BYTES = 1024 * 1024;
 const DELETION_KIND = 5;
@@ -184,7 +184,7 @@ function buildHttpViews(stored: Event[]) {
     seenModelHash.add(h);
     modelsRaw.push(ev);
     parsedModels.push(p);
-    if (modelsRaw.length >= 500) break;
+    if (modelsRaw.length >= 5000) break;
   }
 
   const healthByPair = new Map<string, Event>();

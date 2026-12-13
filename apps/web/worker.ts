@@ -459,38 +459,33 @@ export default {
       });
     }
 
-    if (pathname === "/api/stats.json") {
-      const stats = await fetchRelayJson<RelayStats>("/stats.json", 60);
-      if (!stats) {
+    if (pathname === "/api/stats.json" || pathname === "/api/catalog.json") {
+      const upstreamPath = pathname === "/api/stats.json" ? "/stats.json" : "/snapshot.json";
+      try {
+        const upstream = await fetch(`${RELAY_ORIGIN}${upstreamPath}`, {
+          cf: { cacheTtl: 60, cacheEverything: true },
+          headers: { Accept: "application/json" },
+        } as RequestInit);
+        if (!upstream.ok) {
+          return new Response(JSON.stringify({ error: "relay_unavailable" }), {
+            status: 503,
+            headers: { "Content-Type": "application/json; charset=utf-8" },
+          });
+        }
+        return new Response(upstream.body, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
+            "Access-Control-Allow-Origin": "*",
+          },
+        });
+      } catch {
         return new Response(JSON.stringify({ error: "relay_unavailable" }), {
           status: 503,
           headers: { "Content-Type": "application/json; charset=utf-8" },
         });
       }
-      return new Response(JSON.stringify(stats), {
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
-          "Access-Control-Allow-Origin": "*",
-        },
-      });
-    }
-
-    if (pathname === "/api/catalog.json") {
-      const snap = await fetchRelayJson<unknown>("/snapshot.json", 60);
-      if (!snap) {
-        return new Response(JSON.stringify({ error: "relay_unavailable" }), {
-          status: 503,
-          headers: { "Content-Type": "application/json; charset=utf-8" },
-        });
-      }
-      return new Response(JSON.stringify(snap), {
-        headers: {
-          "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
-          "Access-Control-Allow-Origin": "*",
-        },
-      });
     }
 
     // Edge-cached, SSRF-locked text/code preview proxy for Model Card (README.md) & config files.

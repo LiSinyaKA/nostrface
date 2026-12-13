@@ -71,6 +71,87 @@ export function getCachedModel(infoHashHex: string): ParsedModelEvent | undefine
   return cache.get(infoHashHex.toLowerCase());
 }
 
+export interface CatalogIndex {
+  byModelId: Map<string, ParsedModelEvent>;
+  byRepoName: Map<string, ParsedModelEvent[]>;
+  orgs: Set<string>;
+  allModelIds: string[];
+}
+
+export function buildCatalogIndex(models: Iterable<ParsedModelEvent>): CatalogIndex {
+  const byModelId = new Map<string, ParsedModelEvent>();
+  const byRepoName = new Map<string, ParsedModelEvent[]>();
+  const orgs = new Set<string>();
+  const allModelIds: string[] = [];
+
+  for (const m of models) {
+    const id = m.modelId.toLowerCase();
+    const prev = byModelId.get(id);
+    if (!prev || m.event.created_at > prev.event.created_at) {
+      byModelId.set(id, m);
+    }
+  }
+
+  for (const [id, m] of byModelId) {
+    allModelIds.push(id);
+    const slash = id.indexOf("/");
+    if (slash > 0) {
+      orgs.add(id.slice(0, slash));
+      const repo = id.slice(slash + 1);
+      const list = byRepoName.get(repo);
+      if (list) list.push(m);
+      else byRepoName.set(repo, [m]);
+    }
+  }
+
+  return { byModelId, byRepoName, orgs, allModelIds };
+}
+
+function hydrateCacheFromLocalStorage(): void {
+  const cachedInit = cacheGet<Event[]>(`models:${FEED_CACHE_VERSION}:null`);
+  if (!cachedInit || !Array.isArray(cachedInit.data)) return;
+  for (const p of parseAll(cachedInit.data)) {
+    const key = p.infoHashHex.toLowerCase();
+    if (!cache.has(key)) cache.set(key, p);
+  }
+}
+
+/**
+ * Lightweight catalog index for in-site link resolution (e.g., rewriting Hugging Face
+ * URLs inside README.md Model Cards to direct `/model/:infohash` or `/search?q=...` links).
+ * Reuses the in-memory feed cache, localStorage SWR cache, and the shared edge snapshot.
+ */
+export function useCatalogIndex(): CatalogIndex {
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    if (cache.size < 20) {
+      const before = cache.size;
+      hydrateCacheFromLocalStorage();
+      if (cache.size > before) setVersion((v) => v + 1);
+    }
+
+    if (cache.size >= 20) return;
+
+    let cancelled = false;
+    const relays = loadRelays();
+    fetchDefaultHttpSnapshot(relays).then((snap) => {
+      if (cancelled || !snap || !Array.isArray(snap.models) || snap.models.length === 0) return;
+      const before = cache.size;
+      for (const p of parseAll(snap.models)) {
+        cache.set(p.infoHashHex.toLowerCase(), p);
+      }
+      if (cache.size > before) setVersion((v) => v + 1);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return useMemo(() => buildCatalogIndex(cache.values()), [version]);
+}
+
 /**
  * Feed cache schema version. v1 stored ParsedModelEvent objects, which lack
  * the P2P-slice fields (type/formats/totalSize/trackers/webSeedEntries…).

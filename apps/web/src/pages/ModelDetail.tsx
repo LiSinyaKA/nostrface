@@ -29,6 +29,7 @@ import {
 } from "@nostrface/core";
 import {
   getCachedModel,
+  useCatalogIndex,
   useModelFeed,
   useComments,
   useSeedingStatus,
@@ -87,7 +88,11 @@ export default function ModelDetail() {
   useEffect(() => {
     setResolved(resolveFromCache(infohash));
     setPreviewFile(null);
+    setTab("card");
+    window.scrollTo({ top: 0, behavior: "instant" });
   }, [infohash]);
+
+  const catalog = useCatalogIndex();
 
   const { models, status } = useModelFeed(
     resolved ? undefined : { tagFilter: { x: [infohash.toLowerCase()] } },
@@ -642,6 +647,7 @@ export default function ModelDetail() {
             <div role="tabpanel">
               <ModelCardViewer
                 model={m}
+                catalog={catalog}
                 onSelectFile={(f) => {
                   setPreviewFile(f);
                   setTab("files");

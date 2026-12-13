@@ -9,16 +9,19 @@
  *   against the publisher's signed kind:2003 file hash.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import {
   AlertTriangle,
   Check,
   Code2,
   Copy,
+  ExternalLink,
   FileText,
   ShieldCheck,
   X,
 } from "lucide-react";
 import type { ParsedModelEvent } from "@nostrface/core";
+import type { CatalogIndex } from "../lib/feed";
 import { Badge, Button, LoadingLine } from "./ui";
 import { humanSize } from "../lib/format";
 
@@ -199,10 +202,223 @@ function stripFrontmatter(md: string): { frontmatter: Record<string, string>; bo
   return { frontmatter: fm, body: md.slice(m[0].length) };
 }
 
-/** Render inline markdown tokens safely (bold, inline code, safe https:// links). */
-function renderInline(text: string): ReactNode[] {
+export interface MarkdownLinkContext {
+  currentModel?: ParsedModelEvent;
+  catalog?: CatalogIndex;
+  onSelectFile?: (file: { name: string; size: number; sha256?: string }) => void;
+}
+
+const HF_HOSTS = new Set(["huggingface.co", "www.huggingface.co", "hf.co", "www.hf.co"]);
+const HF_NON_REPO_PREFIXES = new Set([
+  "docs",
+  "blog",
+  "spaces",
+  "papers",
+  "collections",
+  "settings",
+  "organizations",
+  "join",
+  "login",
+  "pricing",
+  "enterprise",
+  "tasks",
+  "models",
+  "chat",
+  "inference-endpoints",
+  "posts",
+  "learn",
+  "course",
+  "api",
+  "new",
+]);
+
+const GENERIC_HF_LABEL_RE =
+  /^(?:🤗\s*)?(?:hugging\s*face|hf(?:\s+(?:hub|repo|model|link|weights|checkpoint|dataset))?|🤗(?:\s+(?:download|model|weights|checkpoint|dataset|hub|repo))?)(?:\s+(?:hub|repo|model|link|weights|checkpoint|dataset))?$/i;
+
+function isGenericHfLabel(rawLabel: string): boolean {
+  const cleaned = rawLabel.replace(/[*_`~]/g, "").trim();
+  return GENERIC_HF_LABEL_RE.test(cleaned);
+}
+
+type ResolvedLink =
+  | { kind: "internal"; to: string; label: string; isBrandLabel: boolean; title: string }
+  | { kind: "file"; file: { name: string; size: number; sha256?: string }; label: string }
+  | { kind: "external"; href: string; label: string; isHfFallback: boolean }
+  | { kind: "text"; label: string };
+
+function findModelFile(
+  model: ParsedModelEvent | undefined,
+  rawPath: string,
+): { name: string; size: number; sha256?: string } | null {
+  if (!model) return null;
+  let cleaned = rawPath.split(/[?#]/)[0].replace(/^\.\//, "").replace(/^\/+/, "");
+  try {
+    cleaned = decodeURIComponent(cleaned);
+  } catch {
+    /* keep raw */
+  }
+  if (!cleaned) return null;
+  const exact = model.files.find((f) => f.name === cleaned);
+  if (exact && isPreviewableFile(exact.name, exact.size)) return exact;
+  const lower = cleaned.toLowerCase();
+  const ci = model.files.find((f) => f.name.toLowerCase() === lower);
+  if (ci && isPreviewableFile(ci.name, ci.size)) return ci;
+  return null;
+}
+
+export function resolveMarkdownLink(
+  href: string,
+  rawLabel: string,
+  ctx?: MarkdownLinkContext,
+): ResolvedLink {
+  const label = rawLabel.replace(/^\*\*|\*\*$/g, "").trim() || rawLabel;
+
+  // Relative / non-HTTP links: allow previewing matching files in the current manifest
+  if (!/^https?:\/\//i.test(href)) {
+    if (/^(?:mailto:|#)/i.test(href)) return { kind: "text", label };
+    const matchedFile = findModelFile(ctx?.currentModel, href);
+    if (matchedFile && ctx?.onSelectFile) {
+      return { kind: "file", file: matchedFile, label };
+    }
+    return { kind: "text", label };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(href);
+  } catch {
+    return { kind: "text", label };
+  }
+
+  const host = parsed.hostname.toLowerCase();
+  if (!HF_HOSTS.has(host)) {
+    return { kind: "external", href, label, isHfFallback: false };
+  }
+
+  const segs = parsed.pathname.split("/").filter(Boolean);
+  if (segs.length === 0) {
+    return { kind: "external", href, label, isHfFallback: true };
+  }
+
+  const firstLower = segs[0].toLowerCase();
+  if (HF_NON_REPO_PREFIXES.has(firstLower)) {
+    return { kind: "external", href, label, isHfFallback: true };
+  }
+
+  // Parse datasets/<org>/<repo> or <org>/<repo> or <org>
+  let org: string | null = null;
+  let repo: string | null = null;
+  let rest: string[] = [];
+
+  if (firstLower === "datasets") {
+    if (segs.length >= 3) {
+      org = segs[1];
+      repo = segs[2];
+      rest = segs.slice(3);
+    } else {
+      return { kind: "external", href, label, isHfFallback: true };
+    }
+  } else if (segs.length >= 2) {
+    org = segs[0];
+    repo = segs[1];
+    rest = segs.slice(2);
+  } else {
+    org = segs[0];
+  }
+
+  const catalog = ctx?.catalog;
+
+  // Single-segment org link (e.g. https://huggingface.co/deepseek-ai)
+  if (org && !repo) {
+    if (catalog?.orgs.has(org.toLowerCase())) {
+      const generic = isGenericHfLabel(label);
+      return {
+        kind: "internal",
+        to: `/search?q=${encodeURIComponent(org)}`,
+        label: generic ? "NostrFace" : label,
+        isBrandLabel: generic,
+        title: `Browse ${org} archives on NostrFace`,
+      };
+    }
+    return { kind: "external", href, label, isHfFallback: true };
+  }
+
+  if (!org || !repo) {
+    return { kind: "external", href, label, isHfFallback: true };
+  }
+
+  const repoId = `${org}/${repo}`;
+  const repoIdLower = repoId.toLowerCase();
+  const repoLower = repo.toLowerCase();
+
+  // Same-repo file link: https://huggingface.co/<current>/blob/<rev>/<path>
+  if (
+    ctx?.currentModel &&
+    ctx.currentModel.modelId.toLowerCase() === repoIdLower &&
+    rest.length >= 3 &&
+    (rest[0] === "blob" || rest[0] === "raw" || rest[0] === "resolve")
+  ) {
+    const filePath = rest.slice(2).join("/");
+    const matchedFile = findModelFile(ctx.currentModel, filePath);
+    if (matchedFile && ctx.onSelectFile) {
+      return { kind: "file", file: matchedFile, label };
+    }
+  }
+
+  // Skip deep links to non-repo tabs like discussions/community
+  if (rest.length > 0 && !["tree", "blob", "raw", "resolve"].includes(rest[0])) {
+    return { kind: "external", href, label, isHfFallback: true };
+  }
+
+  const generic = isGenericHfLabel(label);
+
+  // 1. Exact org/repo match in NostrFace catalog -> direct /model/<infohash>
+  const exactHit = catalog?.byModelId.get(repoIdLower);
+  if (exactHit) {
+    return {
+      kind: "internal",
+      to: `/model/${exactHit.infoHashHex}`,
+      label: generic ? "NostrFace" : label,
+      isBrandLabel: generic,
+      title: `Open ${exactHit.modelId} on NostrFace`,
+    };
+  }
+
+  // 2. Exact repo-name match under a different org (e.g. community mirror)
+  const sameRepoHits = catalog?.byRepoName.get(repoLower);
+  if (sameRepoHits && sameRepoHits.length === 1) {
+    return {
+      kind: "internal",
+      to: `/model/${sameRepoHits[0].infoHashHex}`,
+      label: generic ? "NostrFace" : label,
+      isBrandLabel: generic,
+      title: `Open ${sameRepoHits[0].modelId} on NostrFace`,
+    };
+  }
+
+  // 3. Variant / quantized / sibling match in catalog -> in-site /search?q=<repo>
+  if (
+    catalog &&
+    repoLower.length >= 3 &&
+    catalog.allModelIds.some((id) => id.includes(repoLower))
+  ) {
+    return {
+      kind: "internal",
+      to: `/search?q=${encodeURIComponent(repo)}`,
+      label: generic ? "NostrFace" : label,
+      isBrandLabel: generic,
+      title: `Search ${repo} variants on NostrFace`,
+    };
+  }
+
+  // 4. Not yet archived on NostrFace -> keep external HF link with subtle indicator
+  return { kind: "external", href, label, isHfFallback: true };
+}
+
+/** Render inline markdown tokens safely (bold, inline code, in-site & https:// links). */
+function renderInline(text: string, ctx?: MarkdownLinkContext): ReactNode[] {
   const nodes: ReactNode[] = [];
-  const tokenRe = /(`[^`]+`|\*\*[^*]+\*\*|\[[^\]]+\]\((https?:\/\/[^\s)]+)\))/g;
+  const tokenRe = /(`[^`]+`|\*\*[^*]+\*\*|!?\[[^\]]+\]\(([^\s)]+)\))/g;
   let last = 0;
   let match: RegExpExecArray | null;
   let k = 0;
@@ -224,20 +440,64 @@ function renderInline(text: string): ReactNode[] {
           {tok.slice(2, -2)}
         </strong>,
       );
+    } else if (tok.startsWith("!")) {
+      // Skip external markdown images (privacy/Tor-safe; zero third-party requests)
     } else if (tok.startsWith("[")) {
       const label = tok.slice(1, tok.indexOf("]("));
       const href = match[2];
-      nodes.push(
-        <a
-          key={k++}
-          href={href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-primary hover:underline break-words"
-        >
-          {label}
-        </a>,
-      );
+      const resolved = resolveMarkdownLink(href, label, ctx);
+
+      if (resolved.kind === "internal") {
+        nodes.push(
+          <Link
+            key={k++}
+            to={resolved.to}
+            title={resolved.title}
+            className="inline-flex items-center gap-1 text-primary hover:underline break-words font-medium"
+          >
+            {resolved.isBrandLabel && (
+              <span
+                className="inline-block w-1.5 h-1.5 rounded-full bg-primary shrink-0"
+                aria-hidden="true"
+              />
+            )}
+            <span>{resolved.label}</span>
+          </Link>,
+        );
+      } else if (resolved.kind === "file") {
+        nodes.push(
+          <button
+            key={k++}
+            type="button"
+            onClick={() => ctx?.onSelectFile?.(resolved.file)}
+            title={`Inspect ${resolved.file.name} (SHA-256 verified)`}
+            className="inline-flex items-center gap-1 text-primary hover:underline break-words cursor-pointer font-mono"
+          >
+            <Code2 className="w-3 h-3 shrink-0" aria-hidden="true" />
+            <span>{resolved.label}</span>
+          </button>,
+        );
+      } else if (resolved.kind === "external") {
+        nodes.push(
+          <a
+            key={k++}
+            href={resolved.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={resolved.isHfFallback ? "Not yet archived on NostrFace — opens Hugging Face" : undefined}
+            className={
+              resolved.isHfFallback
+                ? "inline-flex items-center gap-1 text-ink-dim hover:text-ink hover:underline break-words"
+                : "inline-flex items-center gap-1 text-primary hover:underline break-words"
+            }
+          >
+            <span>{resolved.label}</span>
+            <ExternalLink className="w-2.5 h-2.5 opacity-60 shrink-0" aria-hidden="true" />
+          </a>,
+        );
+      } else {
+        nodes.push(resolved.label);
+      }
     }
     last = match.index + tok.length;
   }
@@ -246,7 +506,13 @@ function renderInline(text: string): ReactNode[] {
 }
 
 /** Lightweight, 100% XSS-safe Markdown renderer (zero raw HTML injection). */
-export function SafeMarkdown({ text }: { text: string }) {
+export function SafeMarkdown({
+  text,
+  linkContext,
+}: {
+  text: string;
+  linkContext?: MarkdownLinkContext;
+}) {
   const { body } = useMemo(() => stripFrontmatter(text), [text]);
   const lines = useMemo(() => body.split(/\r?\n/), [body]);
 
@@ -302,7 +568,7 @@ export function SafeMarkdown({ text }: { text: string }) {
             : "font-display text-sm font-bold text-ink mt-4 mb-1.5";
       blocks.push(
         <div key={key++} className={cls}>
-          {renderInline(content)}
+          {renderInline(content, linkContext)}
         </div>,
       );
       i++;
@@ -336,7 +602,7 @@ export function SafeMarkdown({ text }: { text: string }) {
               <tr className="border-b border-edge bg-panel-subtle text-[10px] uppercase tracking-wider text-ink-faint">
                 {headers.map((h, idx) => (
                   <th key={idx} className="py-2 px-3">
-                    {renderInline(h)}
+                    {renderInline(h, linkContext)}
                   </th>
                 ))}
               </tr>
@@ -346,7 +612,7 @@ export function SafeMarkdown({ text }: { text: string }) {
                 <tr key={rIdx}>
                   {r.map((cell, cIdx) => (
                     <td key={cIdx} className="py-2 px-3 text-ink-dim">
-                      {renderInline(cell)}
+                      {renderInline(cell, linkContext)}
                     </td>
                   ))}
                 </tr>
@@ -369,7 +635,7 @@ export function SafeMarkdown({ text }: { text: string }) {
         <ul key={key++} className="list-disc list-inside space-y-1 text-sm text-ink-dim my-2.5 pl-1">
           {items.map((it, idx) => (
             <li key={idx} className="leading-relaxed">
-              {renderInline(it)}
+              {renderInline(it, linkContext)}
             </li>
           ))}
         </ul>,
@@ -389,7 +655,7 @@ export function SafeMarkdown({ text }: { text: string }) {
           key={key++}
           className="border-l-2 border-primary/60 pl-3 py-1 my-2.5 text-sm text-ink-dim italic"
         >
-          {renderInline(quoteLines.join(" "))}
+          {renderInline(quoteLines.join(" "), linkContext)}
         </blockquote>,
       );
       continue;
@@ -413,7 +679,7 @@ export function SafeMarkdown({ text }: { text: string }) {
     if (para.length > 0) {
       blocks.push(
         <p key={key++} className="text-sm text-ink-dim leading-relaxed my-2">
-          {renderInline(para.join(" "))}
+          {renderInline(para.join(" "), linkContext)}
         </p>,
       );
     }
@@ -588,9 +854,11 @@ export function CodeFileViewer({
 /** Model Card tab: renders signed Nostr event description + SHA-256 verified README.md + config quick-links. */
 export function ModelCardViewer({
   model,
+  catalog,
   onSelectFile,
 }: {
   model: ParsedModelEvent;
+  catalog?: CatalogIndex;
   onSelectFile: (file: { name: string; size: number; sha256?: string }) => void;
 }) {
   const readmeFile = useMemo(
@@ -706,7 +974,12 @@ export function ModelCardViewer({
             {state.status === "error" && (
               <p className="font-mono text-xs text-ink-faint">{state.error}</p>
             )}
-            {state.status === "ready" && state.text && <SafeMarkdown text={state.text} />}
+            {state.status === "ready" && state.text && (
+              <SafeMarkdown
+                text={state.text}
+                linkContext={{ currentModel: model, catalog, onSelectFile }}
+              />
+            )}
           </div>
         </div>
       )}
