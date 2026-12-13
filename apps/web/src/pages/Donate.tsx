@@ -1,8 +1,8 @@
 /**
  * Donate (`/donate` and `/donation`) — Support NostrFace relay infrastructure & development.
  */
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Activity,
   Check,
@@ -16,15 +16,24 @@ import {
 } from "lucide-react";
 import { Button, Panel } from "../components/ui";
 
-const DONATION_URL = "https://pwa.cash/s/xbtoshi";
+const DONATION_BASE_URL = "https://pwa.cash/s/xbtoshi";
 const X_URL = "https://x.com/nostrface";
 
 export default function Donate() {
+  const [searchParams] = useSearchParams();
+  const [memo, setMemo] = useState(() => (searchParams.get("memo") ?? "").slice(0, 200));
   const [copied, setCopied] = useState(false);
+
+  const donationUrl = useMemo(() => {
+    const params = new URLSearchParams({ r: "nostrface" });
+    const trimmed = memo.trim().slice(0, 200);
+    if (trimmed) params.set("memo", trimmed);
+    return `${DONATION_BASE_URL}?${params.toString()}`;
+  }, [memo]);
 
   const copyUrl = async () => {
     try {
-      await navigator.clipboard.writeText(DONATION_URL);
+      await navigator.clipboard.writeText(donationUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -62,7 +71,7 @@ export default function Donate() {
             </p>
           </div>
           <a
-            href={DONATION_URL}
+            href={donationUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="ow-btn-primary inline-flex items-center gap-2 rounded bg-primary px-5 py-2.5 font-mono text-xs font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover ow-glow shrink-0"
@@ -73,8 +82,29 @@ export default function Donate() {
           </a>
         </div>
 
+        {/* Optional seeding-priority memo (prefills pwa.cash memo field) */}
+        <div className="space-y-1.5">
+          <label
+            htmlFor="donate-memo"
+            className="block font-mono text-[10px] font-semibold uppercase tracking-widest text-ink-faint"
+          >
+            Optional memo — prioritize a model or infohash for seeding
+          </label>
+          <input
+            id="donate-memo"
+            type="text"
+            maxLength={200}
+            value={memo}
+            onChange={(e) => setMemo(e.target.value)}
+            placeholder="e.g. deepseek-ai/DeepSeek-R1 or 40-char infohash (prefilled on pwa.cash)"
+            className="w-full rounded border border-edge-strong bg-panel-subtle px-3 py-2 font-mono text-xs text-ink placeholder:text-ink-faint focus:outline-none focus:border-primary"
+          />
+        </div>
+
         <div className="flex items-center gap-2 rounded border border-edge-strong bg-panel-subtle px-3.5 py-2.5 font-mono text-xs sm:text-sm">
-          <code className="flex-1 min-w-0 truncate text-ink">{DONATION_URL}</code>
+          <code className="flex-1 min-w-0 truncate text-ink" title={donationUrl}>
+            {donationUrl}
+          </code>
           <Button variant="secondary" size="sm" onClick={copyUrl}>
             {copied ? (
               <Check className="w-3.5 h-3.5 text-ok" aria-hidden="true" />

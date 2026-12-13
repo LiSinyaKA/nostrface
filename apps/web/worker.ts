@@ -427,7 +427,7 @@ function buildLlmsTxt(stats: RelayStats | null): string {
     `- Tor v3 .onion Mirror: ${ONION_URL}`,
     `- Tor v3 .onion Relay: ${ONION_RELAY}`,
     "- Source Code (MIT): https://github.com/nostrface/nostrface",
-    "- Support / Donate: https://pwa.cash/s/xbtoshi",
+    "- Support / Donate: https://pwa.cash/s/xbtoshi?r=nostrface",
     "- X: https://x.com/nostrface",
     "",
     "## Live Network Stats",
