@@ -22,6 +22,8 @@ import {
   StatusDot,
 } from "../components/ui";
 import HeroSwarmBackdrop from "../components/HeroSwarmBackdrop";
+import CatalogStatsStrip, { computeCatalogKpi } from "../components/CatalogStatsStrip";
+import Swarm3DPreviewCard from "../components/Swarm3DPreviewCard";
 
 type HeroTab = "search" | "install";
 
@@ -62,6 +64,8 @@ export default function Home() {
 
   const [heroTab, setHeroTab] = useState<HeroTab>("search");
   const [queryText, setQueryText] = useState("");
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [typedPlaceholder, setTypedPlaceholder] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [mutes] = useState<string[]>(() => loadMutes());
   const [primaryRelay] = useState<string>(() => loadRelays()[0] ?? "wss://relay.nostrface.co");
@@ -94,19 +98,7 @@ export default function Home() {
     return out;
   }, [models, index, mutes]);
 
-  const kpi = useMemo(() => {
-    let bytes = 0;
-    let seeders = 0;
-    let endangered = 0;
-    let webseedOnly = 0;
-    for (const r of catalog) {
-      bytes += r.m.totalSize;
-      seeders += r.health.seeders;
-      if (r.health.seeders >= 1 && r.health.seeders < 3) endangered += 1;
-      else if (r.health.seeders === 0) webseedOnly += 1;
-    }
-    return { total: catalog.length, bytes, seeders, endangered, webseedOnly };
-  }, [catalog]);
+  const kpi = useMemo(() => computeCatalogKpi(catalog), [catalog]);
 
   // Featured Models: top 3 healthiest models (prefer SHA-256 verified + highest seeders)
   const featuredModels = useMemo(() => {
@@ -146,6 +138,61 @@ export default function Home() {
     const others = sorted.filter((r) => !featuredIds.has(r.m.infoHashHex.toLowerCase()));
     return (others.length >= 4 ? others : sorted).slice(0, 4);
   }, [catalog, featuredModels]);
+
+  // Rotating featured model names for the Hero search input typewriter
+  const typewriterKey = useMemo(() => {
+    const names = [...featuredModels, ...swarmingRows]
+      .map((r) => r.m.modelId)
+      .filter(Boolean);
+    const unique = [...new Set(names)].slice(0, 6);
+    return unique.length > 0
+      ? unique.join("\n")
+      : "Qwen/Qwen4-35B-A3B\ndeepseek-ai/DeepSeek-R1\nsearch models, datasets, infohashes...";
+  }, [featuredModels, swarmingRows]);
+
+  useEffect(() => {
+    if (heroTab !== "search" || queryText.length > 0 || searchFocused) return;
+    if (
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+    const items = typewriterKey.split("\n").filter(Boolean);
+    if (items.length === 0) return;
+
+    let itemIdx = 0;
+    let charIdx = 0;
+    let deleting = false;
+    let timer = 0;
+
+    const step = () => {
+      const current = items[itemIdx % items.length];
+      if (!deleting) {
+        charIdx += 1;
+        setTypedPlaceholder(current.slice(0, charIdx));
+        if (charIdx >= current.length) {
+          deleting = true;
+          timer = window.setTimeout(step, 2000);
+        } else {
+          timer = window.setTimeout(step, 52);
+        }
+      } else {
+        charIdx -= 1;
+        setTypedPlaceholder(current.slice(0, Math.max(0, charIdx)));
+        if (charIdx <= 0) {
+          deleting = false;
+          itemIdx = (itemIdx + 1) % items.length;
+          timer = window.setTimeout(step, 300);
+        } else {
+          timer = window.setTimeout(step, 24);
+        }
+      }
+    };
+
+    timer = window.setTimeout(step, 350);
+    return () => window.clearTimeout(timer);
+  }, [typewriterKey, heroTab, queryText, searchFocused]);
 
   const submitSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -226,14 +273,31 @@ export default function Home() {
                 <form onSubmit={submitSearch} className="flex items-stretch gap-2" role="search">
                   <div className="flex-1 flex items-center gap-2.5 rounded border border-edge-strong bg-panel-subtle px-3 focus-within:border-primary transition-colors min-w-0">
                     <span className="font-mono text-sm font-bold text-primary select-none">&gt;</span>
-                    <input
-                      ref={searchRef}
-                      value={queryText}
-                      onChange={(e) => setQueryText(e.target.value)}
-                      placeholder="search models, datasets, infohashes..."
-                      aria-label="Search open-weight models and datasets"
-                      className="flex-1 min-w-0 bg-transparent py-2.5 font-mono text-xs sm:text-sm text-ink placeholder:text-ink-faint focus:outline-none"
-                    />
+                    <div className="relative flex-1 min-w-0 flex items-center">
+                      <input
+                        ref={searchRef}
+                        value={queryText}
+                        onChange={(e) => setQueryText(e.target.value)}
+                        onFocus={() => setSearchFocused(true)}
+                        onBlur={() => setSearchFocused(false)}
+                        placeholder={
+                          searchFocused || !typedPlaceholder
+                            ? "search models, datasets, infohashes..."
+                            : ""
+                        }
+                        aria-label="Search open-weight models and datasets"
+                        className="w-full min-w-0 bg-transparent py-2.5 font-mono text-xs sm:text-sm text-ink placeholder:text-ink-faint focus:outline-none"
+                      />
+                      {!queryText && !searchFocused && typedPlaceholder && (
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-0 flex items-center font-mono text-xs sm:text-sm text-ink-faint truncate select-none"
+                        >
+                          <span className="truncate">{typedPlaceholder}</span>
+                          <span className="inline-block w-[7px] h-[1.05em] ml-0.5 bg-primary/80 animate-pulse shrink-0" />
+                        </span>
+                      )}
+                    </div>
                     <kbd className="hidden sm:inline-flex items-center justify-center rounded border border-edge-strong bg-panel px-1.5 py-0.5 font-mono text-[10px] text-ink-faint">
                       /
                     </kbd>
@@ -296,7 +360,19 @@ export default function Home() {
         </div>
       </section>
 
-      <div className="mx-auto max-w-[1080px] px-4 sm:px-6 pt-14 sm:pt-16 space-y-16 sm:space-y-20">
+      <div className="mx-auto max-w-[1200px] px-4 sm:px-6 pt-10 sm:pt-12 space-y-14 sm:space-y-16">
+
+      {/* Section 1.5 — Live 6-Card Catalog KPI Strip + Animated 3D Swarm Galaxy Card */}
+      <div className="space-y-5">
+        <CatalogStatsStrip kpi={kpi} />
+        <Swarm3DPreviewCard
+          total={kpi.total}
+          bytes={kpi.bytes}
+          seeders={kpi.seeders}
+          leechers={kpi.leechers}
+          p2pLive={kpi.p2pLive}
+        />
+      </div>
 
       {/* Section 2 — Featured Models (calm 3-card showcase) */}
       <section aria-label="Featured models" className="space-y-6">
@@ -589,19 +665,19 @@ export default function Home() {
             Open full catalog
             <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>
-          {kpi.endangered > 0 ? (
+          {kpi.endangeredP2p > 0 ? (
             <Link
               to="/swarm"
               className="inline-flex items-center gap-1.5 text-danger hover:underline"
             >
-              {kpi.endangered} endangered swarms (1–2 seeders) →
+              {kpi.endangeredP2p} endangered swarms (1–2 seeders) →
             </Link>
-          ) : kpi.webseedOnly > 0 ? (
+          ) : kpi.webseedReady > 0 ? (
             <Link
               to="/swarm"
               className="inline-flex items-center gap-1.5 text-info hover:underline"
             >
-              {kpi.webseedOnly} WebSeed-ready archives awaiting P2P seeders →
+              {kpi.webseedReady} WebSeed-ready archives awaiting P2P seeders →
             </Link>
           ) : null}
         </div>

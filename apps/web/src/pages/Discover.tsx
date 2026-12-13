@@ -7,20 +7,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  Activity,
   AlertTriangle,
-  ArrowDownToLine,
-  Box,
   Check,
   Copy,
-  Database,
-  HardDrive,
   LayoutGrid,
   Radio,
   Search as SearchIcon,
   ShieldCheck,
   Table2,
-  TrendingUp,
 } from "lucide-react";
 import type { ModelType, ParsedModelEvent } from "@nostrface/core";
 import { useModelFeed, useSwarmHealth } from "../lib/feed";
@@ -38,10 +32,9 @@ import {
   LoadingLine,
   Panel,
   Segmented,
-  StatTile,
   StatusDot,
-  SurvivalBar,
 } from "../components/ui";
+import CatalogStatsStrip, { computeCatalogKpi } from "../components/CatalogStatsStrip";
 import ModelCard from "../components/ModelCard";
 import ArchiveTable from "../components/ArchiveTable";
 import Pager from "../components/Pager";
@@ -56,22 +49,6 @@ const DISCOVER_SORTS: { value: SortKey; label: string }[] = [
   { value: "smallest", label: "Smallest" },
   { value: "name", label: "Name A–Z" },
 ];
-
-/** Bucket events into 6 daily bars ending today (real event timestamps only). */
-function recentDailyBars(items: ParsedModelEvent[], days = 6): { bars: number[]; total7d: number } {
-  const nowSec = Math.floor(Date.now() / 1000);
-  const daySec = 86400;
-  const bars = new Array(days).fill(0);
-  let total7d = 0;
-  for (const m of items) {
-    const ageDays = Math.floor((nowSec - m.event.created_at) / daySec);
-    if (ageDays >= 0 && ageDays < 7) total7d += 1;
-    if (ageDays >= 0 && ageDays < days) {
-      bars[days - 1 - ageDays] += 1;
-    }
-  }
-  return { bars, total7d };
-}
 
 export default function Discover() {
   const feed = useModelFeed();
@@ -130,75 +107,7 @@ export default function Discover() {
   );
 
   // Deduplicated-by-infohash catalog metrics (real data only)
-  const kpi = useMemo(() => {
-    const seen = new Set<string>();
-    const modelItems: ParsedModelEvent[] = [];
-    const datasetItems: ParsedModelEvent[] = [];
-    let bytes = 0;
-    let verifiedCount = 0;
-    let seeders = 0;
-    let leechers = 0;
-    let trustedHealth = 0;
-    const survival = { immortal: 0, vulnerable: 0, endangered: 0, unknown: 0 };
-    let endangeredP2p = 0;
-    let p2pLive = 0;
-    let webseedReady = 0;
-    let offline = 0;
-
-    for (const r of rows) {
-      const k = r.m.infoHashHex.toLowerCase();
-      if (seen.has(k)) continue;
-      seen.add(k);
-      if (r.m.type === "dataset") datasetItems.push(r.m);
-      else modelItems.push(r.m);
-      bytes += r.m.totalSize;
-      if (r.m.files.length > 0 && r.m.files.every((f) => Boolean(f.sha256))) verifiedCount += 1;
-      seeders += r.health.seeders;
-      leechers += r.health.leechers;
-      if (r.health.source === "trusted") trustedHealth += 1;
-      survival[healthBucket(r.health)] += 1;
-      if (r.health.seeders >= 1 && r.health.seeders < 3) endangeredP2p += 1;
-      if (r.health.seeders > 0) {
-        p2pLive += 1;
-      } else if (
-        r.m.webSeeds.length > 0 ||
-        Boolean(r.m.upstream) ||
-        /^[^/\s]+\/[^/\s]+$/.test(r.m.modelId)
-      ) {
-        webseedReady += 1;
-      } else {
-        offline += 1;
-      }
-    }
-
-    const total = seen.size;
-    const modelBars = recentDailyBars(modelItems);
-    const datasetBars = recentDailyBars(datasetItems);
-    const pct = (n: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
-
-    return {
-      total,
-      modelsCount: modelItems.length,
-      datasetsCount: datasetItems.length,
-      modelBars: modelBars.bars,
-      model7d: modelBars.total7d,
-      datasetBars: datasetBars.bars,
-      dataset7d: datasetBars.total7d,
-      bytes,
-      verifiedCount,
-      seeders,
-      leechers,
-      trustedHealth,
-      survival,
-      endangeredP2p,
-      p2pLive,
-      webseedReady,
-      offline,
-      p2pPct: pct(p2pLive),
-      webseedPct: pct(webseedReady),
-      offlinePct: pct(offline),
-    };
-  }, [rows]);
+  const kpi = useMemo(() => computeCatalogKpi(rows), [rows]);
 
   const typeCounts = useMemo(() => {
     const c = { model: 0, dataset: 0 };
@@ -286,9 +195,6 @@ export default function Discover() {
           ? "offline"
           : "connecting";
 
-  const ratioLabel =
-    kpi.leechers > 0 ? `${(kpi.seeders / kpi.leechers).toFixed(1)}:1` : kpi.seeders > 0 ? "∞" : "—";
-
   return (
     <main className="mx-auto max-w-[1440px] px-4 sm:px-6 py-6 space-y-5">
       {/* Hero Terminal Panel */}
@@ -374,92 +280,7 @@ export default function Discover() {
       </Panel>
 
       {/* 6 KPI Tiles (100% real catalog data) */}
-      <section aria-label="Catalog statistics" className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-        <StatTile
-          label="Models"
-          value={kpi.modelsCount.toLocaleString()}
-          icon={<Box className="w-3.5 h-3.5 text-primary" aria-hidden="true" />}
-          bars={kpi.modelBars}
-          barTone="bg-primary"
-          sub={kpi.model7d > 0 ? `+${kpi.model7d} / 7d` : "kind:2003"}
-        />
-        <StatTile
-          label="Datasets"
-          value={kpi.datasetsCount.toLocaleString()}
-          icon={<Database className="w-3.5 h-3.5 text-info" aria-hidden="true" />}
-          bars={kpi.datasetBars}
-          barTone="bg-info"
-          sub={kpi.dataset7d > 0 ? `+${kpi.dataset7d} / 7d` : "parquet / data"}
-        />
-        <StatTile
-          label="Indexed"
-          value={humanSize(kpi.bytes)}
-          icon={<HardDrive className="w-3.5 h-3.5 text-primary" aria-hidden="true" />}
-          sub={`${kpi.verifiedCount}/${kpi.total} SHA-256`}
-        />
-        <StatTile
-          label="Live Seeders"
-          value={kpi.seeders.toLocaleString()}
-          tone="text-ok"
-          icon={<Activity className="w-3.5 h-3.5 text-ok" aria-hidden="true" />}
-          sub={`${kpi.trustedHealth} trusted`}
-        />
-        <StatTile
-          label="Leechers"
-          value={kpi.leechers.toLocaleString()}
-          tone="text-warn"
-          icon={<ArrowDownToLine className="w-3.5 h-3.5 text-warn" aria-hidden="true" />}
-          sub={`S:L ${ratioLabel}`}
-        />
-        <Panel className="p-3.5 flex flex-col justify-between gap-2 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-ink-faint truncate">
-              Swarm Availability
-            </span>
-            <Link
-              to="/swarm"
-              className="text-primary hover:underline font-mono text-[10px]"
-              aria-label="Open Swarm health and seeding pledge simulator"
-            >
-              <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
-            </Link>
-          </div>
-          <div
-            className="h-2.5 w-full rounded-full overflow-hidden flex border border-edge bg-panel-subtle"
-            role="img"
-            title={`${kpi.p2pLive} live P2P swarms (${kpi.survival.immortal} immortal · ${kpi.survival.vulnerable} vulnerable) · ${kpi.webseedReady} verified HTTPS WebSeeds ready for nf pull --seed`}
-            aria-label={`${kpi.p2pPct}% P2P live, ${kpi.webseedPct}% WebSeed ready${kpi.offline > 0 ? `, ${kpi.offlinePct}% offline` : ""}`}
-          >
-            {kpi.total > 0 && kpi.p2pLive > 0 && (
-              <div
-                className="h-full bg-ok"
-                style={{ width: `${(kpi.p2pLive / kpi.total) * 100}%` }}
-              />
-            )}
-            {kpi.total > 0 && kpi.webseedReady > 0 && (
-              <div
-                className="h-full bg-info/80"
-                style={{ width: `${(kpi.webseedReady / kpi.total) * 100}%` }}
-              />
-            )}
-            {kpi.total > 0 && kpi.offline > 0 && (
-              <div
-                className="h-full bg-danger"
-                style={{ width: `${(kpi.offline / kpi.total) * 100}%` }}
-              />
-            )}
-          </div>
-          <div className="flex items-center justify-between gap-1 font-mono text-[10px] tabular-nums">
-            <span className="text-ok">{kpi.p2pPct}% P2P</span>
-            <span className="text-info">{kpi.webseedPct}% WEBSEED</span>
-            {kpi.offline > 0 ? (
-              <span className="text-danger">{kpi.offlinePct}% OFF</span>
-            ) : (
-              <span className="text-ink-faint">{kpi.p2pLive} LIVE</span>
-            )}
-          </div>
-        </Panel>
-      </section>
+      <CatalogStatsStrip kpi={kpi} />
 
       {/* Toolbar: Models|Datasets, Scope, Cards|Table, Sort */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
