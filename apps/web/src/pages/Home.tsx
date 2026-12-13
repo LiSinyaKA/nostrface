@@ -9,7 +9,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Check, Copy, Search as SearchIcon, ShieldCheck } from "lucide-react";
 import type { ParsedModelEvent } from "@nostrface/core";
 import { useModelFeed, useSwarmHealth } from "../lib/feed";
-import { healthBucket, resolveHealth } from "../lib/health";
+import { resolveHealth } from "../lib/health";
 import { loadMutes, loadRelays } from "../lib/store";
 import { downloadCommandFor, humanSize, toNpub, truncHex } from "../lib/format";
 import {
@@ -98,12 +98,14 @@ export default function Home() {
     let bytes = 0;
     let seeders = 0;
     let endangered = 0;
+    let webseedOnly = 0;
     for (const r of catalog) {
       bytes += r.m.totalSize;
       seeders += r.health.seeders;
-      if (healthBucket(r.health) === "endangered") endangered += 1;
+      if (r.health.seeders >= 1 && r.health.seeders < 3) endangered += 1;
+      else if (r.health.seeders === 0) webseedOnly += 1;
     }
-    return { total: catalog.length, bytes, seeders, endangered };
+    return { total: catalog.length, bytes, seeders, endangered, webseedOnly };
   }, [catalog]);
 
   // Featured Models: top 3 healthiest models (prefer SHA-256 verified + highest seeders)
@@ -587,14 +589,21 @@ export default function Home() {
             Open full catalog
             <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>
-          {kpi.endangered > 0 && (
+          {kpi.endangered > 0 ? (
             <Link
               to="/swarm"
               className="inline-flex items-center gap-1.5 text-danger hover:underline"
             >
-              {kpi.endangered} endangered archives need seeders →
+              {kpi.endangered} endangered swarms (1–2 seeders) →
             </Link>
-          )}
+          ) : kpi.webseedOnly > 0 ? (
+            <Link
+              to="/swarm"
+              className="inline-flex items-center gap-1.5 text-info hover:underline"
+            >
+              {kpi.webseedOnly} WebSeed-ready archives awaiting P2P seeders →
+            </Link>
+          ) : null}
         </div>
       </section>
       </div>

@@ -140,6 +140,7 @@ export default function Discover() {
     let leechers = 0;
     let trustedHealth = 0;
     const survival = { immortal: 0, vulnerable: 0, endangered: 0, unknown: 0 };
+    let endangeredP2p = 0;
     let p2pLive = 0;
     let webseedReady = 0;
     let offline = 0;
@@ -156,6 +157,7 @@ export default function Discover() {
       leechers += r.health.leechers;
       if (r.health.source === "trusted") trustedHealth += 1;
       survival[healthBucket(r.health)] += 1;
+      if (r.health.seeders >= 1 && r.health.seeders < 3) endangeredP2p += 1;
       if (r.health.seeders > 0) {
         p2pLive += 1;
       } else if (
@@ -188,6 +190,7 @@ export default function Discover() {
       leechers,
       trustedHealth,
       survival,
+      endangeredP2p,
       p2pLive,
       webseedReady,
       offline,
@@ -230,7 +233,7 @@ export default function Discover() {
     setAdvanceFrom(null);
   }, [sortedOfType]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Right rail: endangered items (fewest seeders first, then largest)
+  // Right rail: endangered items (active 1-2 P2P seeder swarms first, then WebSeed-only)
   const endangeredRail = useMemo(() => {
     const seen = new Set<string>();
     return rows
@@ -240,7 +243,11 @@ export default function Discover() {
         seen.add(k);
         return healthBucket(r.health) === "endangered";
       })
-      .sort((a, b) => a.health.seeders - b.health.seeders || b.m.totalSize - a.m.totalSize)
+      .sort((a, b) => {
+        const aP2p = a.health.seeders >= 1 ? 0 : 1;
+        const bP2p = b.health.seeders >= 1 ? 0 : 1;
+        return aP2p - bP2p || a.health.seeders - b.health.seeders || b.m.totalSize - a.m.totalSize;
+      })
       .slice(0, 4);
   }, [rows]);
 
@@ -637,7 +644,7 @@ export default function Discover() {
                 Endangered — needs seeders
               </div>
               <span className="font-mono text-[10px] text-ink-faint">
-                {kpi.survival.endangered} critical
+                {kpi.endangeredP2p} low-seeder
               </span>
             </div>
             {endangeredRail.length === 0 ? (

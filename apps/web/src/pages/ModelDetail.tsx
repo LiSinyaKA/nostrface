@@ -4,7 +4,7 @@
  * CLI download/seed + MAGNET/SEED/ZAP action bar, 2-col Swarm Health & Hybrid Torrent cards,
  * accessible tabs (Files | Comments | Seeding | Reports & Event), plus README + comments.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   Activity,
@@ -87,6 +87,20 @@ export default function ModelDetail() {
   const [autoSeed, setAutoSeed] = useState(true);
   const [resolved, setResolved] = useState<ParsedModelEvent | null>(null);
   const [previewFile, setPreviewFile] = useState<{ name: string; size: number; sha256?: string } | null>(null);
+  const previewAnchorRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!previewFile || tab !== "files") return;
+    const raf = requestAnimationFrame(() => {
+      const el = previewAnchorRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.top < 68 || rect.top > window.innerHeight * 0.55) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [previewFile, tab]);
 
   useEffect(() => {
     setResolved(resolveFromCache(infohash));
@@ -662,11 +676,13 @@ export default function ModelDetail() {
           {tab === "files" && (
             <div role="tabpanel" className="space-y-4">
               {previewFile && (
-                <CodeFileViewer
-                  model={m}
-                  file={previewFile}
-                  onClose={() => setPreviewFile(null)}
-                />
+                <div ref={previewAnchorRef} className="scroll-mt-20">
+                  <CodeFileViewer
+                    model={m}
+                    file={previewFile}
+                    onClose={() => setPreviewFile(null)}
+                  />
+                </div>
               )}
               {m.files.length === 0 ? (
                 <p className="font-mono text-xs text-ink-dim">No file entries published in this event.</p>

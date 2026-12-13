@@ -41,6 +41,11 @@
   --ow-grid-light: rgba(13, 21, 18, 0.028);
   --ow-scroll-track-light: #ecefe9;
   --ow-scroll-thumb-light: #9aa89f;
+  --ow-syn-kw-light: #7c22b8;
+  --ow-syn-str-light: #087a3e;
+  --ow-syn-key-light: #096d90;
+  --ow-syn-num-light: #9a5b00;
+  --ow-syn-fn-light: #b81d40;
 
   /* Raw palette — Dark (near-black terminal + neon green / amber / red / cyan) */
   --ow-bg-dark: #07090b;
@@ -67,6 +72,11 @@
   --ow-grid-dark: rgba(57, 255, 136, 0.032);
   --ow-scroll-track-dark: #0b0f12;
   --ow-scroll-thumb-dark: #2d4237;
+  --ow-syn-kw-dark: #c792ea;
+  --ow-syn-str-dark: #39ff88;
+  --ow-syn-key-dark: #4dd8ff;
+  --ow-syn-num-dark: #ffb000;
+  --ow-syn-fn-dark: #ff758f;
 
   /* Semantic tokens via light-dark() */
   --ow-bg: light-dark(var(--ow-bg-light), var(--ow-bg-dark));
@@ -93,6 +103,11 @@
   --ow-grid: light-dark(var(--ow-grid-light), var(--ow-grid-dark));
   --ow-scroll-track: light-dark(var(--ow-scroll-track-light), var(--ow-scroll-track-dark));
   --ow-scroll-thumb: light-dark(var(--ow-scroll-thumb-light), var(--ow-scroll-thumb-dark));
+  --ow-syn-kw: light-dark(var(--ow-syn-kw-light), var(--ow-syn-kw-dark));
+  --ow-syn-str: light-dark(var(--ow-syn-str-light), var(--ow-syn-str-dark));
+  --ow-syn-key: light-dark(var(--ow-syn-key-light), var(--ow-syn-key-dark));
+  --ow-syn-num: light-dark(var(--ow-syn-num-light), var(--ow-syn-num-dark));
+  --ow-syn-fn: light-dark(var(--ow-syn-fn-light), var(--ow-syn-fn-dark));
 
   /* Non-color dark-mode glow */
   --ow-glow: none;
@@ -134,6 +149,11 @@
   --color-ink: var(--ow-ink);
   --color-ink-dim: var(--ow-ink-dim);
   --color-ink-faint: var(--ow-ink-faint);
+  --color-syn-kw: var(--ow-syn-kw);
+  --color-syn-str: var(--ow-syn-str);
+  --color-syn-key: var(--ow-syn-key);
+  --color-syn-num: var(--ow-syn-num);
+  --color-syn-fn: var(--ow-syn-fn);
 
   --font-sans: "Space Grotesk Variable", "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Space Grotesk Variable", "Space Grotesk", ui-sans-serif, system-ui, sans-serif;

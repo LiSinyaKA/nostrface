@@ -24,6 +24,7 @@ import type { ParsedModelEvent } from "@nostrface/core";
 import type { CatalogIndex } from "../lib/feed";
 import { Badge, Button, LoadingLine } from "./ui";
 import { humanSize } from "../lib/format";
+import { detectSyntaxLang, highlightLine, syntaxLangLabel } from "../lib/syntax";
 
 export const MAX_PREVIEW_BYTES = 524_288; // 512 KiB
 
@@ -746,6 +747,56 @@ function renderHtmlTableBlock(
   }
 }
 
+/** Highlighted fenced code block inside SafeMarkdown with copy-to-clipboard. */
+function FencedCodeBlock({ lang, codeLines }: { lang: string; codeLines: string[] }) {
+  const [copied, setCopied] = useState(false);
+  const syntaxLang = useMemo(() => detectSyntaxLang(lang), [lang]);
+  const raw = useMemo(() => codeLines.join("\n"), [codeLines]);
+  const highlighted = useMemo(
+    () => codeLines.map((ln) => highlightLine(ln, syntaxLang)),
+    [codeLines, syntaxLang],
+  );
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(raw);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* denied */
+    }
+  };
+
+  return (
+    <div className="rounded border border-edge bg-panel-subtle overflow-hidden my-3">
+      <div className="flex items-center justify-between gap-2 px-3 py-1 border-b border-edge bg-panel">
+        <span className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+          {lang || "text"}
+        </span>
+        <button
+          type="button"
+          onClick={copyCode}
+          className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-ink-faint hover:text-primary transition-colors cursor-pointer"
+          aria-label="Copy code block"
+        >
+          {copied ? <Check className="w-3 h-3 text-ok" /> : <Copy className="w-3 h-3" />}
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <pre className="p-3 font-mono text-xs text-ink overflow-x-auto leading-relaxed">
+        <code>
+          {highlighted.map((nodes, idx) => (
+            <span key={idx}>
+              {nodes}
+              {idx < highlighted.length - 1 ? "\n" : null}
+            </span>
+          ))}
+        </code>
+      </pre>
+    </div>
+  );
+}
+
 /** Lightweight, 100% XSS-safe Markdown renderer (zero raw HTML injection). */
 export function SafeMarkdown({
   text,
@@ -814,18 +865,7 @@ export function SafeMarkdown({
         i++;
       }
       if (i < lines.length) i++;
-      blocks.push(
-        <div key={key++} className="rounded border border-edge bg-panel-subtle overflow-hidden my-3">
-          {lang && (
-            <div className="px-3 py-1 border-b border-edge bg-panel font-mono text-[10px] uppercase tracking-widest text-ink-faint">
-              {lang}
-            </div>
-          )}
-          <pre className="p-3 font-mono text-xs text-ink overflow-x-auto leading-relaxed">
-            {codeLines.join("\n")}
-          </pre>
-        </div>,
-      );
+      blocks.push(<FencedCodeBlock key={key++} lang={lang} codeLines={codeLines} />);
       continue;
     }
 
@@ -998,6 +1038,8 @@ export function CodeFileViewer({
 
   const hfUrl = useMemo(() => resolvePreviewUrl(model, file.name), [model, file.name]);
   const isJson = file.name.toLowerCase().endsWith(".json");
+  const syntaxLang = useMemo(() => detectSyntaxLang(file.name), [file.name]);
+  const langLabel = syntaxLangLabel(syntaxLang);
 
   useEffect(() => {
     if (!hfUrl) {
@@ -1027,6 +1069,10 @@ export function CodeFileViewer({
   }, [state, isJson, prettyJson]);
 
   const lines = useMemo(() => renderedText.split("\n"), [renderedText]);
+  const highlightedLines = useMemo(
+    () => lines.map((ln) => highlightLine(ln, syntaxLang)),
+    [lines, syntaxLang],
+  );
 
   const copyText = async () => {
     try {
@@ -1049,6 +1095,11 @@ export function CodeFileViewer({
           <span className="font-mono text-[11px] text-ink-faint shrink-0">
             {humanSize(file.size)}
           </span>
+          {langLabel && (
+            <span className="rounded border border-edge bg-panel-subtle px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-ink-faint shrink-0">
+              {langLabel}
+            </span>
+          )}
           {state.status === "ready" && <ShaBadge state={state} />}
         </div>
         <div className="flex items-center gap-1.5">
@@ -1108,12 +1159,12 @@ export function CodeFileViewer({
           <div className="max-h-[460px] overflow-auto font-mono text-xs leading-relaxed">
             <table className="w-full border-collapse">
               <tbody>
-                {lines.map((ln, idx) => (
+                {highlightedLines.map((nodes, idx) => (
                   <tr key={idx} className="hover:bg-panel-elevated/40">
                     <td className="select-none text-right pr-3 pl-3 py-0.5 text-ink-faint/60 border-r border-edge/50 align-top tabular-nums w-10">
                       {idx + 1}
                     </td>
-                    <td className="pl-3 pr-4 py-0.5 text-ink whitespace-pre">{ln}</td>
+                    <td className="pl-3 pr-4 py-0.5 text-ink whitespace-pre">{nodes}</td>
                   </tr>
                 ))}
               </tbody>
