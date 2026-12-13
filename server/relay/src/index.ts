@@ -54,7 +54,7 @@ import {
 
 const MAX_STORED = 20_000;
 /** Reject oversized frames (ws default is ~100 MB). */
-const MAX_PAYLOAD_BYTES = 1024 * 1024;
+const MAX_PAYLOAD_BYTES = 2 * 1024 * 1024;
 const DELETION_KIND = 5;
 
 function matchesFilter(event: Event, filter: Record<string, any>): boolean {
@@ -395,14 +395,26 @@ export async function startRelay(
   });
 
   const wss = new WebSocketServer({ server, maxPayload: MAX_PAYLOAD_BYTES });
+  wss.on("error", () => {
+    /* keep relay alive on transport-level socket errors */
+  });
   // connection -> subId -> filters
   const subs = new Map<WebSocket, Map<string, Record<string, any>[]>>();
+
+  const safeSend = (ws: WebSocket, payload: string): void => {
+    if (ws.readyState !== 1) return;
+    try {
+      ws.send(payload);
+    } catch {
+      subs.delete(ws);
+    }
+  };
 
   const sendToSubscribers = (event: Event): void => {
     for (const [ws, connSubs] of subs) {
       for (const filters of connSubs.values()) {
         if (filters.some((f) => matchesFilter(event, f))) {
-          ws.send(JSON.stringify(["EVENT", "push", event]));
+          safeSend(ws, JSON.stringify(["EVENT", "push", event]));
         }
       }
     }
@@ -488,6 +500,15 @@ export async function startRelay(
 
   wss.on("connection", (ws) => {
     subs.set(ws, new Map());
+    ws.on("error", () => {
+      // Never let a single bad/oversized client frame crash the relay process
+      subs.delete(ws);
+      try {
+        ws.terminate();
+      } catch {
+        /* ignore */
+      }
+    });
     ws.on("message", (data) => {
       let msg: unknown;
       try {
@@ -501,9 +522,9 @@ export async function startRelay(
       if (type === "EVENT" && rest[0] && typeof rest[0] === "object") {
         const event = rest[0] as Event;
         if (ingest(event)) {
-          ws.send(JSON.stringify(["OK", event.id, true, ""]));
+          safeSend(ws, JSON.stringify(["OK", event.id, true, ""]));
         } else {
-          ws.send(JSON.stringify(["OK", event.id ?? "", false, "invalid: bad signature"]));
+          safeSend(ws, JSON.stringify(["OK", event.id ?? "", false, "invalid: bad signature"]));
         }
       } else if (type === "REQ" && typeof rest[0] === "string" && rest.length >= 2) {
         const [subId, ...filters] = rest as [string, ...Record<string, any>[]];
@@ -516,12 +537,12 @@ export async function startRelay(
           for (const event of ordered) {
             if (limit !== undefined && sent >= limit) break;
             if (matchesFilter(event, filter)) {
-              ws.send(JSON.stringify(["EVENT", subId, event]));
+              safeSend(ws, JSON.stringify(["EVENT", subId, event]));
               sent++;
             }
           }
         }
-        ws.send(JSON.stringify(["EOSE", subId]));
+        safeSend(ws, JSON.stringify(["EOSE", subId]));
       } else if (type === "CLOSE" && typeof rest[0] === "string") {
         subs.get(ws)?.delete(rest[0]);
       }
