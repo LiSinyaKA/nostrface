@@ -7,6 +7,8 @@ export interface ParsedArgs {
   positional: string[];
   /** flag name (without leading dashes) -> collected values */
   flags: Map<string, string[]>;
+  /** raw arguments appearing after `--` (forwarded to child runtimes) */
+  extra: string[];
 }
 
 export function parseArgs(
@@ -27,12 +29,20 @@ export function parseArgs(
     "dry-run",
     "with-health",
     "scrape",
+    "auto",
+    "daemon",
+    "chat",
   ]),
 ): ParsedArgs {
   const positional: string[] = [];
   const flags = new Map<string, string[]>();
+  const extra: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     const tok = argv[i];
+    if (tok === "--") {
+      extra.push(...argv.slice(i + 1));
+      break;
+    }
     if (tok.startsWith("--")) {
       const eq = tok.indexOf("=");
       if (eq >= 0) {
@@ -57,7 +67,7 @@ export function parseArgs(
     }
     positional.push(tok);
   }
-  return { positional, flags };
+  return { positional, flags, extra };
 }
 
 function push(flags: Map<string, string[]>, name: string, value: string): void {

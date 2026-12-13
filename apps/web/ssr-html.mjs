@@ -365,9 +365,10 @@ export function renderCliSsr(opts) {
 <div class="nf-ssr-box">
   <div class="nf-ssr-sub">1. INSTALL (NODE.JS 22+ REQUIRED)</div>
   <code class="nf-ssr-cmd"><b>$</b> ${escapeHtml(installCmd)}</code>
-  <div class="nf-ssr-sub" style="margin-top:14px">2. SEARCH &amp; PULL WITH AUTO-SEED</div>
+  <div class="nf-ssr-sub" style="margin-top:14px">2. SEARCH, PULL, OR VERIFY &amp; RUN LOCALLY</div>
   <code class="nf-ssr-cmd"><b>$</b> nf search "qwen"</code>
   <code class="nf-ssr-cmd"><b>$</b> nf pull Qwen/Qwen4-35B-A3B --dir ./models --seed</code>
+  <code class="nf-ssr-cmd"><b>$</b> nf run OBLITERATUS/Inkling-2-Mini-OBLITERATED --port 8080</code>
   <div class="nf-ssr-sub" style="margin-top:14px">3. CROSS-SEED OLLAMA / LM STUDIO / MODELSCOPE / HF / NAS (0 EXTRA DISK)</div>
   <code class="nf-ssr-cmd"><b>$</b> nf cross-seed --auto --dry-run</code>
   <code class="nf-ssr-cmd"><b>$</b> nf cross-seed --auto --dir /mnt/nas/models --daemon</code>

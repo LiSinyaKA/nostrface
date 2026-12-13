@@ -47,6 +47,7 @@ import { runTorznabServer } from "./torznab.js";
 import { runSeed } from "./seed.js";
 import { runSeedHfCache } from "./seed-hf-cache.js";
 import { runCrossSeed } from "./cross-seed.js";
+import { runModel, type RuntimeChoice } from "./run.js";
 import { runScrape } from "./scrape.js";
 import { runImport, type ImportSource } from "./import.js";
 import type { SeedPolicy } from "./download.js";
@@ -61,6 +62,7 @@ const USAGE = [
   "usage (NostrFace CLI — https://nostrface.co):",
   "  nf pull|download <org/name> --dir ./models [--revision sha] [--author npub]... [--relay ws://a | --relays a,b]",
   "       [--no-p2p] [--no-dht] [--tracker url]... [--peer-timeout 15s] [--seed [--seed-ratio N] [--seed-time 1h]]",
+  "  nf run <org/name|infohash> [--dir ./models] [--runtime auto|llama-server|llama-cli|mlx-lm|vllm|ollama] [--file quant.gguf] [--port 8080] [--chat] [--dry-run] [-- <runtime args>]",
   "  nf seed <dir> --id <org/name> [--torrent f.torrent] [--name N] [--piece-length N] [--seed-ratio N] [--seed-time 1h]",
   "  nf seed-hf-cache [cacheDir] [--publish --nsec nsec1...] [--dry-run] [--filter substr] [--type model|dataset] [--limit N] [--seed-ratio N] [--seed-time 1h]",
   "  nf cross-seed [--auto] [--dir <path>]... [--staging-dir <path>] [--dry-run] [--watch 30m | --daemon] [--filter substr] [--type model|dataset] [--limit N] [--seed-ratio N] [--seed-time 1h]",
@@ -278,6 +280,48 @@ export async function main(argv: string[]): Promise<number> {
           stallTimeoutMs: durationFlag(args, "stall-timeout"),
           trackers: flagAll(args, "tracker"),
           seed: seedPolicy(args),
+          engineOptions: engineOptions(args),
+          log: (s) => process.stderr.write(s),
+        },
+        (s) => process.stdout.write(s),
+      );
+    }
+    case "run": {
+      const target = args.positional[0];
+      if (!target) {
+        throw new Error(
+          "run: usage: nf run <org/name|infohash> [--runtime auto|llama-server|llama-cli|mlx-lm|vllm|ollama] [--file quant.gguf] [--port 8080] [--chat] [--dry-run]",
+        );
+      }
+      const rt = (flag(args, "runtime") ?? "auto") as RuntimeChoice;
+      const validRts = new Set(["auto", "llama-server", "llama-cli", "mlx-lm", "vllm", "ollama"]);
+      if (!validRts.has(rt)) {
+        throw new Error(`run: invalid --runtime "${rt}" (expected auto|llama-server|llama-cli|mlx-lm|vllm|ollama)`);
+      }
+      const portStr = flag(args, "port");
+      const port = portStr !== undefined ? Number(portStr) : undefined;
+      if (port !== undefined && (!Number.isInteger(port) || port <= 0 || port > 65535)) {
+        throw new Error("run: --port must be an integer between 1 and 65535");
+      }
+      const relays = relayList(args);
+      return await runModel(
+        {
+          target,
+          dir: flag(args, "dir"),
+          relays: relays.length > 0 ? relays : envRelays(),
+          revision: flag(args, "revision"),
+          authors: trustedAuthors(args),
+          runtime: rt,
+          file: flag(args, "file"),
+          host: flag(args, "host"),
+          port,
+          chat: hasFlag(args, "chat"),
+          dryRun: hasFlag(args, "dry-run"),
+          noP2p: hasFlag(args, "no-p2p"),
+          trackers: flagAll(args, "tracker"),
+          peerTimeoutMs: durationFlag(args, "peer-timeout"),
+          stallTimeoutMs: durationFlag(args, "stall-timeout"),
+          extraArgs: args.extra,
           engineOptions: engineOptions(args),
           log: (s) => process.stderr.write(s),
         },

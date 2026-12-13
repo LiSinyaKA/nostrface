@@ -379,6 +379,7 @@ function buildLlmsTxt(stats: RelayStats | null): string {
     "curl -fsSL https://nostrface.co/install.sh | sh",
     "nf search \"qwen\"",
     "nf pull Qwen/Qwen4-35B-A3B --seed",
+    "nf run OBLITERATUS/Inkling-2-Mini-OBLITERATED --port 8080",
     "nf cross-seed --auto --daemon",
     "nf seed-hf-cache --publish --nsec $NF_NSEC",
     "```",

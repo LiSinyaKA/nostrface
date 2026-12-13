@@ -46,6 +46,7 @@ import {
   Badge,
   Button,
   Chip,
+  CopyCommand,
   MonoInput,
   Panel,
   Segmented,
@@ -448,6 +449,17 @@ export default function ModelDetail() {
                 <code className="whitespace-nowrap">{downloadCmd}</code>
               </div>
             </div>
+
+            {m.type !== "dataset" && (
+              <div className="space-y-1.5">
+                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                  Or verify SHA-256 on disk &amp; launch local inference in one command (llama-server / mlx_lm / vllm / ollama)
+                </div>
+                <CopyCommand
+                  command={`nf run ${m.modelId}${m.revision ? ` --revision ${m.revision}` : ""}`}
+                />
+              </div>
+            )}
 
             <div className="flex items-center justify-between gap-3 flex-wrap font-mono text-[11px] text-ink-faint">
               <div className="flex items-center gap-2 flex-wrap">

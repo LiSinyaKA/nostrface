@@ -252,6 +252,10 @@ export default function Cli() {
                 </p>
                 <div className="space-y-2">
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                    Pull, SHA-256 verify on disk &amp; launch local inference (llama-server / mlx / vllm / ollama)
+                  </div>
+                  <CopyCommand command="nf run OBLITERATUS/Inkling-2-Mini-OBLITERATED --port 8080" />
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
                     Download &amp; keep seeding
                   </div>
                   <CopyCommand command="nf pull Qwen/Qwen4-35B-A3B --dir ./models --seed" />

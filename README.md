@@ -149,6 +149,10 @@ nf download openweights/demo-model --dir ./models --no-dht --tracker udp://my.tr
 nf download openweights/demo-model --dir ./models --no-p2p              # web seeds only
 # --peer-timeout 15s (120s when there are no web seeds), --stall-timeout 60s
 
+# pull, SHA-256 verify on disk before load, and boot local llama-server / mlx_lm / vllm / ollama
+nf run OBLITERATUS/Inkling-2-Mini-OBLITERATED --port 8080
+nf run Qwen/Qwen3-8B-GGUF --chat -- -ngl 99 -c 8192
+
 # seed files you already have (rebuilds the hybrid torrent, checks it
 # matches the event's infohash, then announces)
 nf seed ./models --id openweights/demo-model [--torrent demo-model.torrent] [--seed-time 24h]

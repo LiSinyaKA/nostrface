@@ -1,0 +1,570 @@
+/**
+ * nf run <org/model|infohash> [--dir <cacheDir>] [--revision sha] [--author npub]...
+ *        [--runtime auto|llama-server|llama-cli|mlx-lm|vllm|ollama]
+ *        [--file <subpath.gguf>] [--host 127.0.0.1] [--port 8080] [--chat]
+ *        [--no-p2p] [--no-dht] [--dry-run] [--relay ws://...] [-- <runtime args>]
+ *
+ * End-to-end local inference launcher with cryptographic pre-load verification:
+ *   1. Resolves the Ed25519-signed kind-2003 manifest (by org/model or infohash).
+ *   2. Pulls weights into local disk cache (~/.local/share/nostrface/models/<infohash>)
+ *      if not already cached.
+ *   3. ALWAYS re-verifies every file on disk via SHA-256 against the publisher's
+ *      signed manifest BEFORE loading into any runtime — refusing tampered bytes.
+ *   4. Auto-detects installed local inference runtimes (llama-server / llama-cli
+ *      for GGUF, mlx_lm.server for MLX, vllm for safetensors, or ollama) and boots
+ *      inference locally with zero cloud dependency.
+ */
+
+import { spawn, spawnSync } from "node:child_process";
+import { mkdir, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+
+import { RelayPool, parseModelEvent, type ParsedModelEvent } from "@nostrface/core/node";
+import {
+  resolveModelEvent,
+  runDownload,
+  verifyAgainstEvent,
+  type DownloadFileResult,
+} from "./download.js";
+import type { EngineFactory, EngineOptions } from "./engine/index.js";
+import { safeJoin } from "./engine/store.js";
+
+export type RuntimeName = "llama-server" | "llama-cli" | "mlx-lm" | "vllm" | "ollama";
+export type RuntimeChoice = "auto" | RuntimeName;
+
+export interface RunInput {
+  target: string;
+  relays: string[];
+  dir?: string;
+  revision?: string;
+  authors?: string[];
+  runtime?: RuntimeChoice;
+  file?: string;
+  host?: string;
+  port?: number;
+  chat?: boolean;
+  dryRun?: boolean;
+  noP2p?: boolean;
+  trackers?: string[];
+  peerTimeoutMs?: number;
+  stallTimeoutMs?: number;
+  extraArgs?: string[];
+  engineOptions?: EngineOptions;
+  engineFactory?: EngineFactory;
+  log?: (s: string) => void;
+  /** test hooks */
+  whichFn?: (bin: string) => boolean;
+  spawnFn?: (cmd: string, args: string[], cwd: string) => Promise<number>;
+}
+
+export interface RuntimePlan {
+  runtime: RuntimeName;
+  bin: string;
+  args: string[];
+  entrypoint: string;
+  endpoint?: string;
+  ollamaModelName?: string;
+  ollamaModelfilePath?: string;
+}
+
+/** Default local model cache directory (`~/.local/share/nostrface/models/<infohash>`). */
+export function defaultModelCacheDir(infoHashHex: string): string {
+  const xdgData = process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share");
+  return path.join(xdgData, "nostrface", "models", infoHashHex.toLowerCase());
+}
+
+/** Check if an executable exists in PATH. */
+export function defaultWhich(bin: string): boolean {
+  const probe = process.platform === "win32" ? "where" : "which";
+  const res = spawnSync(probe, [bin], { stdio: "ignore" });
+  return res.status === 0;
+}
+
+const GGUF_PREF_RE = [
+  /q4_k_m/i,
+  /iq4_nl/i,
+  /iq4_xs/i,
+  /q5_k_m/i,
+  /q6_k/i,
+  /q8_0/i,
+  /q4_0/i,
+];
+
+/** Pick the best GGUF file from a model's file list (skipping mmproj helpers & preferring first split). */
+export function pickGgufFile(
+  files: { name: string; size: number }[],
+  explicit?: string,
+): string | null {
+  const ggufs = files.filter((f) => f.name.toLowerCase().endsWith(".gguf"));
+  if (ggufs.length === 0) return null;
+
+  if (explicit) {
+    const clean = explicit.trim().toLowerCase();
+    const exact = ggufs.find(
+      (f) => f.name.toLowerCase() === clean || path.basename(f.name).toLowerCase() === clean,
+    );
+    if (exact) return exact.name;
+    const partial = ggufs.find((f) => f.name.toLowerCase().includes(clean));
+    if (partial) return partial.name;
+    throw new Error(`run: --file "${explicit}" not found among GGUF files: ${ggufs.map((g) => g.name).join(", ")}`);
+  }
+
+  // Filter out multimodal projector files unless they are the only GGUF
+  const primary = ggufs.filter((f) => !/mmproj/i.test(path.basename(f.name)));
+  const pool = primary.length > 0 ? primary : ggufs;
+
+  // For split GGUFs (e.g. model-00001-of-00004.gguf), always pick shard 00001
+  const firstSplits = pool.filter((f) => /-00001-of-\d+\.gguf$/i.test(f.name));
+  const candidates = firstSplits.length > 0 ? firstSplits : pool;
+
+  for (const re of GGUF_PREF_RE) {
+    const hit = candidates.find((f) => re.test(f.name));
+    if (hit) return hit.name;
+  }
+  return [...candidates].sort((a, b) => b.size - a.size)[0].name;
+}
+
+function isMlxRepo(ev: ParsedModelEvent): boolean {
+  if (ev.formats.some((f) => f.toLowerCase() === "mlx")) return true;
+  if (/\bmlx\b/i.test(ev.modelId) || /\bmlx\b/i.test(ev.title)) return true;
+  return false;
+}
+
+/** Plan which local inference runtime + argv to launch for a verified model directory. */
+export function planRuntime(
+  ev: ParsedModelEvent,
+  modelDir: string,
+  opts: {
+    runtime?: RuntimeChoice;
+    file?: string;
+    host?: string;
+    port?: number;
+    chat?: boolean;
+    extraArgs?: string[];
+    whichFn?: (bin: string) => boolean;
+  } = {},
+): { plan: RuntimePlan | null; kind: "gguf" | "mlx" | "safetensors" | "unknown"; installHints: string[] } {
+  const has = opts.whichFn ?? defaultWhich;
+  const host = opts.host ?? "127.0.0.1";
+  const port = opts.port ?? 8080;
+  const extra = opts.extraArgs ?? [];
+  const wanted = opts.runtime ?? "auto";
+
+  const ggufRel = pickGgufFile(ev.files, opts.file);
+  const hasSafetensors = ev.files.some((f) => f.name.toLowerCase().endsWith(".safetensors"));
+  const mlx = isMlxRepo(ev);
+
+  const kind: "gguf" | "mlx" | "safetensors" | "unknown" = ggufRel
+    ? "gguf"
+    : mlx
+      ? "mlx"
+      : hasSafetensors
+        ? "safetensors"
+        : "unknown";
+
+  const makeGgufPlan = (rt: "llama-server" | "llama-cli" | "ollama"): RuntimePlan | null => {
+    if (!ggufRel) return null;
+    const ggufAbs = safeJoin(modelDir, ggufRel);
+    if (!ggufAbs) throw new Error(`run: unsafe GGUF path in event: ${ggufRel}`);
+    if (rt === "llama-server") {
+      return {
+        runtime: "llama-server",
+        bin: "llama-server",
+        args: ["-m", ggufAbs, "--host", host, "--port", String(port), ...extra],
+        entrypoint: ggufAbs,
+        endpoint: `http://${host}:${port}/v1`,
+      };
+    }
+    if (rt === "llama-cli") {
+      return {
+        runtime: "llama-cli",
+        bin: "llama-cli",
+        args: ["-m", ggufAbs, "-cnv", ...extra],
+        entrypoint: ggufAbs,
+      };
+    }
+    const slug = `nf-${ev.modelId.toLowerCase().replace(/[^a-z0-9._-]+/g, "-")}-${ev.infoHashHex.slice(0, 8)}`;
+    return {
+      runtime: "ollama",
+      bin: "ollama",
+      args: ["run", slug, ...extra],
+      entrypoint: ggufAbs,
+      ollamaModelName: slug,
+      ollamaModelfilePath: path.join(modelDir, ".Modelfile.nostrface"),
+    };
+  };
+
+  const makeMlxPlan = (): RuntimePlan => ({
+    runtime: "mlx-lm",
+    bin: "mlx_lm.server",
+    args: ["--model", modelDir, "--host", host, "--port", String(port), ...extra],
+    entrypoint: modelDir,
+    endpoint: `http://${host}:${port}/v1`,
+  });
+
+  const makeVllmPlan = (): RuntimePlan => ({
+    runtime: "vllm",
+    bin: "vllm",
+    args: ["serve", modelDir, "--host", host, "--port", String(port), ...extra],
+    entrypoint: modelDir,
+    endpoint: `http://${host}:${port}/v1`,
+  });
+
+  if (wanted !== "auto") {
+    if (wanted === "llama-server" || wanted === "llama-cli" || wanted === "ollama") {
+      if (!ggufRel) {
+        throw new Error(`run: --runtime ${wanted} requires a GGUF model, but ${ev.modelId} has no .gguf files`);
+      }
+      if (!has(wanted)) {
+        throw new Error(`run: requested runtime "${wanted}" was not found in PATH`);
+      }
+      return { plan: makeGgufPlan(wanted), kind, installHints: [] };
+    }
+    if (wanted === "mlx-lm") {
+      if (!has("mlx_lm.server")) throw new Error(`run: requested runtime "mlx_lm.server" was not found in PATH`);
+      return { plan: makeMlxPlan(), kind, installHints: [] };
+    }
+    if (wanted === "vllm") {
+      if (!has("vllm")) throw new Error(`run: requested runtime "vllm" was not found in PATH`);
+      return { plan: makeVllmPlan(), kind, installHints: [] };
+    }
+  }
+
+  // Auto-detect best installed runtime for the model's format
+  if (kind === "gguf") {
+    const order: ("llama-server" | "llama-cli" | "ollama")[] = opts.chat
+      ? ["llama-cli", "ollama", "llama-server"]
+      : ["llama-server", "llama-cli", "ollama"];
+    for (const rt of order) {
+      if (has(rt)) return { plan: makeGgufPlan(rt), kind, installHints: [] };
+    }
+    return {
+      plan: null,
+      kind,
+      installHints: [
+        "brew install llama.cpp   # provides llama-server & llama-cli",
+        "https://ollama.com/download   # alternative GGUF runtime",
+      ],
+    };
+  }
+
+  if (kind === "mlx") {
+    if (has("mlx_lm.server")) return { plan: makeMlxPlan(), kind, installHints: [] };
+    return {
+      plan: null,
+      kind,
+      installHints: ["pip install mlx-lm   # provides mlx_lm.server (Apple Silicon)"],
+    };
+  }
+
+  if (kind === "safetensors") {
+    if (has("vllm")) return { plan: makeVllmPlan(), kind, installHints: [] };
+    if (process.platform === "darwin" && has("mlx_lm.server")) {
+      return { plan: makeMlxPlan(), kind, installHints: [] };
+    }
+    return {
+      plan: null,
+      kind,
+      installHints: [
+        "pip install vllm   # OpenAI-compatible server for safetensors (Linux/CUDA)",
+        "pip install mlx-lm   # Apple Silicon server for safetensors/MLX",
+      ],
+    };
+  }
+
+  return {
+    plan: null,
+    kind,
+    installHints: ["No GGUF, MLX, or safetensors weights detected in this archive."],
+  };
+}
+
+/** Resolve by `org/model` or directly by 40/64-char hex infohash. */
+async function resolveRunTarget(input: RunInput): Promise<ParsedModelEvent | null> {
+  const clean = input.target.trim();
+  if (/^[0-9a-f]{40,64}$/i.test(clean)) {
+    const want = clean.toLowerCase();
+    const pool = new RelayPool(input.relays, { timeoutMs: 8000 });
+    await pool.connect();
+    try {
+      const events = await pool.query({ kinds: [2003], "#x": [want] });
+      const parsed = events
+        .map((e) => parseModelEvent(e))
+        .filter((p): p is ParsedModelEvent => p !== null);
+      if (parsed.length > 0) {
+        return parsed.sort((a, b) => b.event.created_at - a.event.created_at)[0];
+      }
+      // Also allow matching v2 infohash
+      const fallback = await pool.query({ kinds: [2003], limit: 1000 });
+      const hit = fallback
+        .map((e) => parseModelEvent(e))
+        .filter((p): p is ParsedModelEvent => p !== null)
+        .find((p) => p.infoHashHex.toLowerCase() === want || p.infoHashV2?.toLowerCase() === want);
+      return hit ?? null;
+    } finally {
+      pool.close();
+    }
+  }
+  const { selected } = await resolveModelEvent({
+    modelId: clean,
+    relays: input.relays,
+    revision: input.revision,
+    authors: input.authors,
+  });
+  return selected;
+}
+
+function allFilesVerified(checks: DownloadFileResult[]): boolean {
+  return checks.length > 0 && checks.every((c) => c.status === "verified");
+}
+
+function defaultSpawn(cmd: string, args: string[], cwd: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { cwd, stdio: "inherit" });
+    const onSig = (sig: NodeJS.Signals) => {
+      try {
+        child.kill(sig);
+      } catch {
+        /* already exited */
+      }
+    };
+    process.on("SIGINT", onSig);
+    process.on("SIGTERM", onSig);
+    child.on("error", (err) => {
+      process.off("SIGINT", onSig);
+      process.off("SIGTERM", onSig);
+      reject(err);
+    });
+    child.on("exit", (code, signal) => {
+      process.off("SIGINT", onSig);
+      process.off("SIGTERM", onSig);
+      resolve(code ?? (signal ? 130 : 0));
+    });
+  });
+}
+
+export async function runModel(
+  input: RunInput,
+  write: (s: string) => void = (s) => process.stdout.write(s),
+): Promise<number> {
+  const ev = await resolveRunTarget(input);
+  if (!ev) {
+    write(
+      JSON.stringify(
+        {
+          ok: false,
+          error: `model not found on configured relays: ${input.target}`,
+          relays: input.relays,
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    return 1;
+  }
+
+  if (ev.type === "dataset") {
+    write(
+      JSON.stringify(
+        {
+          ok: false,
+          error: `${ev.modelId} is a dataset, not a runnable model — use \`nf pull ${ev.modelId}\``,
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    return 1;
+  }
+
+  const modelDir = path.resolve(input.dir ?? defaultModelCacheDir(ev.infoHashHex));
+  const { plan, kind, installHints } = planRuntime(ev, modelDir, {
+    runtime: input.runtime,
+    file: input.file,
+    host: input.host,
+    port: input.port,
+    chat: input.chat,
+    extraArgs: input.extraArgs,
+    whichFn: input.whichFn,
+  });
+
+  // Check local disk cache first via strict SHA-256 verification
+  input.log?.(`run: checking local cache ${modelDir} (SHA-256)…\n`);
+  let checks = await verifyAgainstEvent(ev.files, modelDir);
+  let cached = allFilesVerified(checks);
+  const tamperedBeforePull = checks.filter((c) => c.status === "tampered");
+
+  // Hard security gate: if cached files are tampered on disk, NEVER silently run them!
+  if (tamperedBeforePull.length > 0) {
+    write(
+      JSON.stringify(
+        {
+          ok: false,
+          verified: false,
+          error: "SHA-256 verification failed on cached weights before load — refusing to execute tampered files",
+          modelId: ev.modelId,
+          infoHash: ev.infoHashHex,
+          modelDir,
+          tampered: tamperedBeforePull,
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    return 1;
+  }
+
+  if (input.dryRun) {
+    write(
+      JSON.stringify(
+        {
+          ok: true,
+          dryRun: true,
+          modelId: ev.modelId,
+          infoHash: ev.infoHashHex,
+          modelDir,
+          cached,
+          verified: cached,
+          formatKind: kind,
+          runtime: plan?.runtime ?? null,
+          command: plan ? [plan.bin, ...plan.args] : null,
+          endpoint: plan?.endpoint ?? null,
+          installHints,
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    return 0;
+  }
+
+  // Pull missing weights via BitTorrent v1+v2 + HTTP WebSeeds
+  if (!cached) {
+    await mkdir(modelDir, { recursive: true });
+    input.log?.(`run: pulling ${ev.modelId} into ${modelDir}…\n`);
+    let dlOut = "";
+    const dlRc = await runDownload(
+      {
+        modelId: ev.modelId,
+        dir: modelDir,
+        relays: input.relays,
+        revision: ev.revision ?? input.revision,
+        authors: input.authors,
+        p2p: !input.noP2p,
+        trackers: input.trackers,
+        peerTimeoutMs: input.peerTimeoutMs,
+        stallTimeoutMs: input.stallTimeoutMs,
+        engineOptions: input.engineOptions,
+        engineFactory: input.engineFactory,
+        log: input.log,
+      },
+      (s) => {
+        dlOut += s;
+      },
+    );
+    if (dlRc !== 0) {
+      write(
+        JSON.stringify(
+          {
+            ok: false,
+            error: "failed to pull verified weights before load",
+            modelId: ev.modelId,
+            modelDir,
+            downloadOutput: dlOut.trim() || undefined,
+          },
+          null,
+          2,
+        ) + "\n",
+      );
+      return dlRc;
+    }
+
+    // Re-verify every single file on disk after pull before launching runtime
+    checks = await verifyAgainstEvent(ev.files, modelDir);
+    if (!allFilesVerified(checks)) {
+      write(
+        JSON.stringify(
+          {
+            ok: false,
+            verified: false,
+            error: "SHA-256 verification failed after pull — refusing to load unverified weights",
+            modelId: ev.modelId,
+            modelDir,
+            files: checks,
+          },
+          null,
+          2,
+        ) + "\n",
+      );
+      return 1;
+    }
+  }
+
+  if (!plan) {
+    write(
+      JSON.stringify(
+        {
+          ok: false,
+          verified: true,
+          cached,
+          modelId: ev.modelId,
+          infoHash: ev.infoHashHex,
+          modelDir,
+          formatKind: kind,
+          error: `weights are SHA-256 verified on disk, but no local ${kind} runtime was found in PATH`,
+          installHints,
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    return 1;
+  }
+
+  // If using Ollama, write a Modelfile pointing directly to the verified local GGUF and register it
+  const runner = input.spawnFn ?? defaultSpawn;
+  if (plan.runtime === "ollama" && plan.ollamaModelfilePath && plan.ollamaModelName) {
+    await writeFile(plan.ollamaModelfilePath, `FROM ${plan.entrypoint}\n`, "utf8");
+    input.log?.(`run: registering verified GGUF in ollama as ${plan.ollamaModelName}…\n`);
+    const createRc = await runner("ollama", ["create", plan.ollamaModelName, "-f", plan.ollamaModelfilePath], modelDir);
+    if (createRc !== 0) {
+      write(
+        JSON.stringify(
+          {
+            ok: false,
+            verified: true,
+            error: `ollama create exited with code ${createRc}`,
+            modelId: ev.modelId,
+            modelDir,
+          },
+          null,
+          2,
+        ) + "\n",
+      );
+      return createRc;
+    }
+  }
+
+  write(
+    JSON.stringify(
+      {
+        ok: true,
+        verified: true,
+        cached,
+        modelId: ev.modelId,
+        infoHash: ev.infoHashHex,
+        modelDir,
+        runtime: plan.runtime,
+        entrypoint: plan.entrypoint,
+        endpoint: plan.endpoint ?? null,
+        command: [plan.bin, ...plan.args],
+      },
+      null,
+      2,
+    ) + "\n",
+  );
+
+  input.log?.(`run: launching ${plan.bin} (${plan.endpoint ?? "interactive"})…\n`);
+  return await runner(plan.bin, plan.args, modelDir);
+}
