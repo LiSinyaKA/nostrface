@@ -945,8 +945,44 @@ export default {
       }
     }
 
-    const query = url.searchParams.get("q") ?? "";
+    const KNOWN_STATIC_ROUTES = new Set([
+      "/",
+      "/discover",
+      "/search",
+      "/swarm",
+      "/swarm/3d",
+      "/publish",
+      "/cli",
+      "/settings",
+      "/donate",
+      "/donation",
+      "/privacy",
+      "/terms",
+    ]);
+
     const profileMatch = cleanPath.match(/^\/p\/([^/]+)$/i);
+
+    // If this path isn't a known route, /model/:hash, /p/:id, or a matched HF org/repo archive,
+    // check env.ASSETS first (in case it's a root static file), else return 404.
+    const isKnownSpaRoute =
+      KNOWN_STATIC_ROUTES.has(cleanPath) ||
+      Boolean(modelMatch) ||
+      Boolean(profileMatch) ||
+      Boolean(matchedModel);
+    if (!isKnownSpaRoute) {
+      const directAsset = await env.ASSETS.fetch(request);
+      if (directAsset.status !== 404) return directAsset;
+      const notFoundPage = await env.ASSETS.fetch(new Request(`${url.origin}/404.html`));
+      return new Response(notFoundPage.body, {
+        status: 404,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "public, max-age=60",
+        },
+      });
+    }
+
+    const query = url.searchParams.get("q") ?? "";
     const matchedProfile = profileMatch
       ? await resolveProfileForOg(profileMatch[1], env, url.origin, ctx)
       : null;
