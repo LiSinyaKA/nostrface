@@ -168,7 +168,7 @@ function renderArchiveCard(a) {
   <div class="nf-ssr-sub">${escapeHtml(a.modelId)}</div>
   <div class="nf-ssr-chips">${chips.map((c) => `<span class="nf-ssr-chip">${escapeHtml(c)}</span>`).join("")}</div>
   <div>${asciiBar(a.seeders)} <span class="nf-ssr-sub">seeders · ${a.leechers} leechers</span></div>
-  <code class="nf-ssr-cmd"><b>$</b> ${escapeHtml(a.pullCmd)}</code>
+  <code class="nf-ssr-cmd"><b>$</b> ${escapeHtml(`nf pull ${a.modelId} --seed`)}</code>
   <div class="nf-ssr-actions">
     <a class="nf-ssr-btn" href="${escapeHtml(magnet)}">Magnet</a>
     <a class="nf-ssr-btn2" href="/model/${encodeURIComponent(a.infoHashHex)}">Details &rarr;</a>
@@ -298,7 +298,7 @@ export function renderModelSsr(a, opts) {
     <a class="nf-ssr-btn2" href="/cli">Install nf CLI</a>
   </div>
   <div class="nf-ssr-sub" style="margin-top:14px">CLI PULL &amp; AUTO-SEED</div>
-  <code class="nf-ssr-cmd"><b>$</b> ${escapeHtml(a.pullCmd)}</code>
+  <code class="nf-ssr-cmd"><b>$</b> ${escapeHtml(`nf pull ${a.modelId} --seed`)}</code>
   <div class="nf-ssr-sub" style="margin-top:12px">RAW MAGNET URI</div>
   <code class="nf-ssr-cmd">${escapeHtml(magnet)}</code>
 </div>
@@ -365,9 +365,10 @@ export function renderCliSsr(opts) {
 <div class="nf-ssr-box">
   <div class="nf-ssr-sub">1. INSTALL (NODE.JS 22+ REQUIRED)</div>
   <code class="nf-ssr-cmd"><b>$</b> ${escapeHtml(installCmd)}</code>
-  <div class="nf-ssr-sub" style="margin-top:14px">2. SEARCH, PULL, OR VERIFY &amp; RUN LOCALLY</div>
+  <div class="nf-ssr-sub" style="margin-top:14px">2. SEARCH, PULL, SERVE AS HF_ENDPOINT, OR RUN LOCALLY</div>
   <code class="nf-ssr-cmd"><b>$</b> nf search "qwen"</code>
-  <code class="nf-ssr-cmd"><b>$</b> nf pull Qwen/Qwen4-35B-A3B --dir ./models --seed</code>
+  <code class="nf-ssr-cmd"><b>$</b> nf pull Qwen/Qwen4-35B-A3B --seed</code>
+  <code class="nf-ssr-cmd"><b>$</b> nf serve --port 8765</code>
   <code class="nf-ssr-cmd"><b>$</b> nf run OBLITERATUS/Inkling-2-Mini-OBLITERATED --port 8080</code>
   <div class="nf-ssr-sub" style="margin-top:14px">3. CROSS-SEED OLLAMA / LM STUDIO / MODELSCOPE / HF / NAS (0 EXTRA DISK)</div>
   <code class="nf-ssr-cmd"><b>$</b> nf cross-seed --auto --dry-run</code>
@@ -375,7 +376,8 @@ export function renderCliSsr(opts) {
   <code class="nf-ssr-cmd"><b>$</b> nf seed-hf-cache --publish --nsec $NF_NSEC</code>
   <div class="nf-ssr-sub" style="margin-top:14px">4. SELF-HOST A NOSTR RELAY + HEALTH SCRAPER</div>
   <code class="nf-ssr-cmd"><b>$</b> NF_SCRAPE_NSEC=$NF_NSEC nf-relay --port=7777 --data=./events.json --scrape-interval=15m</code>
-  <div class="nf-ssr-sub" style="margin-top:14px">5. MACHINE-READABLE ENDPOINTS</div>
+  <div class="nf-ssr-sub" style="margin-top:14px">5. STANDALONE NATIVE BINARIES &amp; MACHINE-READABLE ENDPOINTS</div>
+  <p style="margin-top:6px">Rust CLI (<a href="https://github.com/nostrface/nf-rs">nostrface/nf-rs</a>, librqbit) · Go CLI (<a href="https://github.com/nostrface/nf-go">nostrface/nf-go</a>, anacrolix/torrent)</p>
   <p style="margin-top:6px"><a href="/llms.txt">/llms.txt</a> · <a href="/api/stats.json">/api/stats.json</a> · Relay: <code>${escapeHtml(opts.relayUrl)}</code></p>
 </div>`;
   return renderShell({ active: "/cli", body, ...opts });

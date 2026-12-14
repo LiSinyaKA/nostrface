@@ -482,8 +482,9 @@ function buildLlmsTxt(stats: RelayStats | null): string {
     for (const a of stats.topArchives.slice(0, 25)) {
       const fmt = a.formats.length > 0 ? a.formats.join("/") : a.type;
       const lic = a.license ? ` · ${a.license}` : "";
+      const cmd = `nf pull ${a.modelId} --seed`;
       lines.push(
-        `- [${a.title}](${a.url}) (${a.modelId}) — ${a.type} · ${fmt} · ${humanSize(a.totalSize)}${lic} · ${a.seeders} seeders · \`${a.pullCmd}\``,
+        `- [${a.title}](${a.url}) (${a.modelId}) — ${a.type} · ${fmt} · ${humanSize(a.totalSize)}${lic} · ${a.seeders} seeders · \`${cmd}\``,
       );
     }
   }
@@ -999,11 +1000,12 @@ export default {
     let fallbackHtml: string;
 
     if (matchedModel) {
+      const cleanPull = `nf pull ${matchedModel.modelId} --seed`;
       pageTitle = `${matchedModel.title} (${humanSize(matchedModel.totalSize)}) — NostrFace`;
-      pageDesc = `Download ${matchedModel.modelId} (${humanSize(matchedModel.totalSize)}, ${matchedModel.seeders} seeders) via BitTorrent v1+v2 & HTTP WebSeeds: ${matchedModel.pullCmd}`;
+      pageDesc = `Download ${matchedModel.modelId} (${humanSize(matchedModel.totalSize)}, ${matchedModel.seeders} seeders) via BitTorrent v1+v2 & HTTP WebSeeds: ${cleanPull}`;
       pageOgImage = `https://nostrface.co/og/model/${encodeURIComponent(matchedModel.infoHashHex.toLowerCase())}.png`;
       pageOgAlt = `${matchedModel.title} (${matchedModel.modelId}) — ${humanSize(matchedModel.totalSize)}, ${matchedModel.seeders} seeders on NostrFace`;
-      fallbackHtml = renderModelSsr(matchedModel, ssrOpts);
+      fallbackHtml = renderModelSsr({ ...matchedModel, pullCmd: cleanPull }, ssrOpts);
     } else if (matchedProfile) {
       pageTitle = `${matchedProfile.displayName}${matchedProfile.nip05 ? ` (${matchedProfile.nip05})` : ""} — NostrFace Publisher`;
       pageDesc = `${matchedProfile.archivesCount} open-weight archives (${humanSize(matchedProfile.totalBytes)}, ${matchedProfile.totalSeeders} live seeders) published on NostrFace via signed Nostr kind:2003 events.`;

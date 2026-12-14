@@ -227,18 +227,32 @@ export default function Cli() {
                     </div>
                   </li>
                   <li className="rounded border border-edge bg-panel-subtle p-3">
-                    <div className="text-ink font-semibold">Single-binary Go CLI (zero Node.js)</div>
-                    <div className="text-[11px] text-ink-faint mt-0.5">
-                      Prefer a single static binary with native BitTorrent (<code className="text-ink-dim">anacrolix/torrent</code>) and constant-time BIP-340 Schnorr? Build from{" "}
-                      <a
-                        href="https://github.com/nostrface/nf-go"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-primary hover:underline"
-                      >
-                        github.com/nostrface/nf-go
-                      </a>{" "}
-                      (<code className="text-ink-dim">go build -o nf ./cmd/nf</code>).
+                    <div className="text-ink font-semibold">Single-binary Rust &amp; Go CLIs (zero Node.js)</div>
+                    <div className="text-[11px] text-ink-faint mt-1 space-y-1">
+                      <div>
+                        <span className="text-ink-dim font-semibold">Rust</span> (<code className="text-ink-dim">librqbit</code> 9.x + <code className="text-ink-dim">k256</code> Schnorr, ~15 MB):{" "}
+                        <a
+                          href="https://github.com/nostrface/nf-rs"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-primary hover:underline"
+                        >
+                          github.com/nostrface/nf-rs
+                        </a>{" "}
+                        (<code className="text-ink-dim">cargo build --release -p nf</code>)
+                      </div>
+                      <div>
+                        <span className="text-ink-dim font-semibold">Go</span> (<code className="text-ink-dim">anacrolix/torrent</code> + <code className="text-ink-dim">btcec/v2</code>, ~24 MB):{" "}
+                        <a
+                          href="https://github.com/nostrface/nf-go"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-primary hover:underline"
+                        >
+                          github.com/nostrface/nf-go
+                        </a>{" "}
+                        (<code className="text-ink-dim">go build -o nf ./cmd/nf</code>)
+                      </div>
                     </div>
                   </li>
                   <li className="rounded border border-edge bg-panel-subtle p-3">

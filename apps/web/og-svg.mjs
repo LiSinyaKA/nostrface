@@ -169,7 +169,7 @@ export function buildModelOgSvg(a) {
 
   // Pixelated health bar
   const bar = renderPixelBarSvg(92, 378, a.seeders ?? 0, health.color);
-  const pullCmd = trunc(a.pullCmd || `nf pull ${a.modelId} --seed`, 66);
+  const pullCmd = trunc(`nf pull ${a.modelId} --seed`, 66);
   const shortBtih = a.infoHashHex ? `btih:${a.infoHashHex.slice(0, 12)}...${a.infoHashHex.slice(-8)}` : "";
 
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
