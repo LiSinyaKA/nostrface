@@ -26,6 +26,8 @@ import {
 import {
   classifyTrust,
   computeSliceCoverage,
+  DEFAULT_IPFS_GATEWAYS,
+  ipfsGatewayUrls,
   partitionModelSlices,
   REPORT_TYPES,
   type ParsedModelEvent,
@@ -633,39 +635,101 @@ export default function ModelDetail({ routeType }: { routeType?: "model" | "data
               </div>
             </div>
 
-            {webSeedList.length === 0 ? (
+            {webSeedList.length === 0 && m.ipfsCids.length === 0 ? (
               <p className="font-mono text-xs text-ink-faint">
-                No HTTP WebSeed URLs published on this kind-2003 event — use CLI Pull or BitTorrent to fetch from P2P peers.
+                No HTTP WebSeed or IPFS URLs published on this kind-2003 event — use CLI Pull or BitTorrent to fetch from P2P peers.
               </p>
             ) : (
-              <div className="space-y-1.5">
-                {webSeedList.map((w) => (
-                  <div
-                    key={w.url}
-                    className="flex items-center justify-between gap-2 rounded border border-edge bg-panel-subtle px-3 py-2 font-mono text-xs"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Badge tone={w.flat ? "info" : "verified"}>
-                        {w.flat ? "FLAT HF" : "BEP-19"}
-                      </Badge>
-                      <span className="truncate text-ink-dim" title={w.url}>
-                        {w.url}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => copy(`ws:${w.url}`, w.url)}
-                      className="text-ink-faint hover:text-primary shrink-0 cursor-pointer"
-                      aria-label={`Copy WebSeed URL ${w.url}`}
-                    >
-                      {copied === `ws:${w.url}` ? (
-                        <Check className="w-3.5 h-3.5 text-ok" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                    </button>
+              <div className="space-y-2.5">
+                {webSeedList.length > 0 && (
+                  <div className="space-y-1.5">
+                    {webSeedList.map((w) => (
+                      <div
+                        key={w.url}
+                        className="flex items-center justify-between gap-2 rounded border border-edge bg-panel-subtle px-3 py-2 font-mono text-xs"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Badge tone={w.flat ? "info" : "verified"}>
+                            {w.flat ? "FLAT HF" : "BEP-19"}
+                          </Badge>
+                          <span className="truncate text-ink-dim" title={w.url}>
+                            {w.url}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => copy(`ws:${w.url}`, w.url)}
+                          className="text-ink-faint hover:text-primary shrink-0 cursor-pointer"
+                          aria-label={`Copy WebSeed URL ${w.url}`}
+                        >
+                          {copied === `ws:${w.url}` ? (
+                            <Check className="w-3.5 h-3.5 text-ok" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
+
+                {m.ipfsCids.length > 0 && (
+                  <div className="space-y-1.5">
+                    {m.ipfsCids.map((cid) => {
+                      const gateways = ipfsGatewayUrls(cid, undefined, DEFAULT_IPFS_GATEWAYS);
+                      return (
+                        <div
+                          key={cid}
+                          className="rounded border border-edge bg-panel-subtle px-3 py-2 font-mono text-xs space-y-1.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Badge tone="wot">IPFS</Badge>
+                              <span className="truncate text-ink-dim" title={`ipfs://${cid}`}>
+                                ipfs://{cid}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => copy(`ipfs:${cid}`, cid)}
+                              className="text-ink-faint hover:text-primary shrink-0 cursor-pointer"
+                              aria-label={`Copy IPFS CID ${cid}`}
+                            >
+                              {copied === `ipfs:${cid}` ? (
+                                <Check className="w-3.5 h-3.5 text-ok" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                          </div>
+                          {!isOnionBrowser() && (
+                            <div className="flex items-center gap-2 flex-wrap text-[11px]">
+                              <span className="text-ink-faint">Public gateways:</span>
+                              {gateways.map((gwUrl) => {
+                                const host = gwUrl.replace(/^https?:\/\//, "").split("/")[0];
+                                return (
+                                  <a
+                                    key={gwUrl}
+                                    href={gwUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 rounded border border-edge-strong bg-panel px-2 py-0.5 text-ink-dim hover:border-primary hover:text-primary transition-colors"
+                                  >
+                                    {host}
+                                    <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
+                                  </a>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                    <p className="font-mono text-[11px] text-ink-faint">
+                      IPFS gateways are used automatically by <code className="text-ink-dim">nf pull</code> as a SHA-256-verified fallback if BitTorrent peers and Hugging Face are unreachable.
+                    </p>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -1314,6 +1378,7 @@ export default function ModelDetail({ routeType }: { routeType?: "model" | "data
                 <div className="text-ink-faint uppercase">WebSeeds</div>
                 <div className="text-ink font-semibold mt-0.5">
                   {bep19Seeds.length} BEP-19 · {flatSeeds.length} HF
+                  {m.ipfsCids.length > 0 ? ` · ${m.ipfsCids.length} IPFS` : ""}
                 </div>
               </div>
             </div>

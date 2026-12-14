@@ -13,11 +13,13 @@ import {
   createModelEvent,
   createSwarmHealthEvent,
   detectFormats,
+  isValidIpfsCid,
   parseMagnet,
   parseModelEvent,
   type ModelFile,
   type ModelPublishInput,
   type ModelType,
+  type ParsedModelEvent,
 } from "@nostrface/core/node";
 import { scrapeSwarms } from "@nostrface/relay/scrape";
 import { decodeSecretKey } from "./nsec.js";
@@ -25,9 +27,11 @@ import { formatParams } from "./hf.js";
 
 export const OPENFACE_CATALOG_URL = "https://openface.co/api/v1/snapshot/catalog.jsonl";
 export const PIRATEFACE_BASE_URL = "https://pirateface.co";
+export const SIXTYFIVE29_REGISTRY_BASE =
+  "https://raw.githubusercontent.com/6529-Collections/6529-ai/main/pins/registry";
 export const IMPORT_TIMEOUT_MS = 20_000;
 
-export type ImportSource = "openface" | "pirateface";
+export type ImportSource = "openface" | "pirateface" | "6529";
 
 export interface ImportedRecord {
   source: ImportSource;
@@ -537,13 +541,288 @@ export async function fetchPirateFaceRecords(opts: {
 }
 
 // ---------------------------------------------------------------------------
-// Runner (`ow import <openface|pirateface>`)
+// 6529-Collections/6529-ai IPFS pin enrichment
+// ---------------------------------------------------------------------------
+
+export interface Pin6529Record {
+  name: string;
+  filesCid: string;
+  hfRepo?: string;
+  hfRevision?: string;
+  fileSha256s: string[];
+  totalBytes: number;
+}
+
+export function parse6529Manifest(
+  name: string,
+  filesCid: string,
+  raw: Record<string, unknown>,
+  totalBytes = 0,
+): Pin6529Record | null {
+  if (!isValidIpfsCid(filesCid)) return null;
+  const files = Array.isArray(raw.files) ? (raw.files as Record<string, unknown>[]) : [];
+  let hfRepo: string | undefined;
+  let hfRevision: string | undefined;
+  const shaSet = new Set<string>();
+  let bytesSum = 0;
+
+  for (const f of files) {
+    if (typeof f.bytes === "number" && Number.isFinite(f.bytes)) bytesSum += f.bytes;
+    if (typeof f.sha256 === "string" && /^[0-9a-f]{64}$/i.test(f.sha256)) {
+      shaSet.add(f.sha256.toLowerCase());
+    }
+    const src = f.source as Record<string, unknown> | undefined;
+    if (!hfRepo && src && typeof src.repo === "string" && src.repo.includes("/")) {
+      // Prefer weights file's source repo over README model-card source
+      if (f.role === "weights" || !hfRepo) {
+        hfRepo = src.repo;
+        if (typeof src.revision === "string" && src.revision.trim()) {
+          hfRevision = src.revision.trim();
+        }
+      }
+    }
+  }
+
+  return {
+    name,
+    filesCid: filesCid.trim(),
+    hfRepo,
+    hfRevision,
+    fileSha256s: [...shaSet],
+    totalBytes: totalBytes || bytesSum,
+  };
+}
+
+export async function fetch6529Pins(opts: {
+  baseUrl?: string;
+  limit?: number;
+  fetchImpl?: typeof fetch;
+  timeoutMs?: number;
+}): Promise<Pin6529Record[]> {
+  const fetchFn = opts.fetchImpl ?? fetch;
+  const base = (opts.baseUrl ?? SIXTYFIVE29_REGISTRY_BASE).replace(/\/+$/, "");
+  const timeout = opts.timeoutMs ?? IMPORT_TIMEOUT_MS;
+  const idxRes = await fetchFn(`${base}/index.json`, {
+    headers: { accept: "application/json", "user-agent": "nostrface-cli/0.2" },
+    signal: AbortSignal.timeout(timeout),
+  });
+  if (!idxRes.ok) throw new Error(`6529 index HTTP ${idxRes.status}`);
+  const idx = (await idxRes.json()) as {
+    models?: { name?: string; filesCid?: string; totalBytes?: number }[];
+  };
+  const entries = (idx.models ?? [])
+    .filter((m): m is { name: string; filesCid: string; totalBytes?: number } =>
+      Boolean(m.name && m.filesCid && isValidIpfsCid(m.filesCid)),
+    )
+    .slice(0, opts.limit ?? 300);
+
+  const out: Pin6529Record[] = [];
+  const CONCURRENCY = 8;
+  for (let i = 0; i < entries.length; i += CONCURRENCY) {
+    const batch = entries.slice(i, i + CONCURRENCY);
+    const results = await Promise.all(
+      batch.map(async (e) => {
+        try {
+          const mRes = await fetchFn(`${base}/manifests/${encodeURIComponent(e.name)}.json`, {
+            headers: { accept: "application/json", "user-agent": "nostrface-cli/0.2" },
+            signal: AbortSignal.timeout(timeout),
+          });
+          if (!mRes.ok) return null;
+          const raw = (await mRes.json()) as Record<string, unknown>;
+          return parse6529Manifest(e.name, e.filesCid, raw, e.totalBytes ?? 0);
+        } catch {
+          return null;
+        }
+      }),
+    );
+    for (const r of results) if (r) out.push(r);
+  }
+  return out;
+}
+
+async function runImport6529(
+  opts: RunImportOptions,
+  write: (s: string) => void,
+): Promise<number> {
+  if (opts.relays.length === 0) {
+    throw new Error("import 6529: --relays ws://... or NF_RELAYS env is required");
+  }
+  if (!opts.dryRun && !opts.nsec) {
+    throw new Error("import 6529: --nsec nsec1... or NF_NSEC env is required (or pass --dry-run)");
+  }
+
+  const pins = await fetch6529Pins({
+    baseUrl: opts.url,
+    limit: opts.limit ?? 300,
+    fetchImpl: opts.fetchImpl,
+    timeoutMs: opts.timeoutMs,
+  });
+
+  const pool = new RelayPool(opts.relays, { timeoutMs: 25_000 });
+  await pool.connect();
+  try {
+    const rawEvents = await pool.query({ kinds: [2003], limit: 5000 });
+    const latestByHash = new Map<string, ParsedModelEvent>();
+    for (const raw of rawEvents) {
+      const p = parseModelEvent(raw);
+      if (!p) continue;
+      const k = p.infoHashHex.toLowerCase();
+      const prev = latestByHash.get(k);
+      if (!prev || p.event.created_at > prev.event.created_at) latestByHash.set(k, p);
+    }
+
+    const byRepoRev = new Map<string, ParsedModelEvent[]>();
+    const bySha = new Map<string, ParsedModelEvent[]>();
+    for (const ev of latestByHash.values()) {
+      if (ev.revision) {
+        const key = `${ev.modelId.toLowerCase()}@${ev.revision.toLowerCase()}`;
+        const list = byRepoRev.get(key) ?? [];
+        list.push(ev);
+        byRepoRev.set(key, list);
+      }
+      for (const f of ev.files) {
+        if (!f.sha256 || f.size < 1024 * 1024) continue; // match weight files >= 1 MiB
+        const key = f.sha256.toLowerCase();
+        const list = bySha.get(key) ?? [];
+        list.push(ev);
+        bySha.set(key, list);
+      }
+    }
+
+    const matches: { event: ParsedModelEvent; pin: Pin6529Record; matchedBy: "repo+revision" | "sha256" }[] = [];
+    const seenPair = new Set<string>();
+    for (const pin of pins) {
+      const repoRevHits =
+        pin.hfRepo && pin.hfRevision
+          ? byRepoRev.get(`${pin.hfRepo.toLowerCase()}@${pin.hfRevision.toLowerCase()}`) ?? []
+          : [];
+      for (const ev of repoRevHits) {
+        const pk = `${ev.infoHashHex}:${pin.filesCid}`;
+        if (!seenPair.has(pk)) {
+          seenPair.add(pk);
+          matches.push({ event: ev, pin, matchedBy: "repo+revision" });
+        }
+      }
+      for (const sha of pin.fileSha256s) {
+        for (const ev of bySha.get(sha) ?? []) {
+          const pk = `${ev.infoHashHex}:${pin.filesCid}`;
+          if (!seenPair.has(pk)) {
+            seenPair.add(pk);
+            matches.push({ event: ev, pin, matchedBy: "sha256" });
+          }
+        }
+      }
+    }
+
+    if (opts.dryRun) {
+      write(
+        JSON.stringify(
+          {
+            ok: true,
+            dryRun: true,
+            source: "6529",
+            pinsScanned: pins.length,
+            matched: matches.length,
+            items: matches.map((m) => ({
+              modelId: m.event.modelId,
+              infoHashV1: m.event.infoHashHex,
+              ipfsCid: m.pin.filesCid,
+              pinName: m.pin.name,
+              matchedBy: m.matchedBy,
+              alreadyTagged: m.event.ipfsCids.includes(m.pin.filesCid),
+            })),
+          },
+          null,
+          2,
+        ) + "\n",
+      );
+      return 0;
+    }
+
+    const secretKey = decodeSecretKey(opts.nsec!);
+    let published = 0;
+    let skippedExisting = 0;
+    const errors: { modelId: string; error: string }[] = [];
+    const items: Record<string, unknown>[] = [];
+
+    for (const { event: ev, pin, matchedBy } of matches) {
+      if (!opts.force && ev.ipfsCids.includes(pin.filesCid)) {
+        skippedExisting += 1;
+        items.push({ modelId: ev.modelId, infoHashV1: ev.infoHashHex, ipfsCid: pin.filesCid, status: "skipped-existing" });
+        continue;
+      }
+      try {
+        const updated = createModelEvent(
+          {
+            title: ev.title,
+            modelId: ev.modelId,
+            infoHashHex: ev.infoHashHex,
+            infoHashV2Hex: ev.infoHashV2,
+            type: ev.type,
+            revision: ev.revision,
+            upstream: ev.upstream,
+            formats: ev.formats,
+            totalSize: ev.totalSize,
+            trackers: ev.trackers,
+            license: ev.license,
+            architecture: ev.architecture,
+            quantization: ev.quantization,
+            params: ev.params,
+            files: ev.files,
+            webSeeds: ev.webSeedEntries.filter((w) => !w.flat).map((w) => w.url),
+            flatWebSeeds: ev.webSeedEntries.filter((w) => w.flat).map((w) => w.url),
+            ipfsCids: [...new Set([...ev.ipfsCids, pin.filesCid])],
+            categories: [...new Set([...ev.categories, "ipfs-6529"])],
+            description: ev.description,
+            createdAt: Math.max(Math.floor(Date.now() / 1000), ev.event.created_at + 1),
+          },
+          secretKey,
+        );
+        const res = await pool.publish(updated);
+        if (res.accepted) {
+          published += 1;
+          items.push({ modelId: ev.modelId, infoHashV1: ev.infoHashHex, ipfsCid: pin.filesCid, matchedBy, eventId: updated.id, status: "enriched" });
+        } else {
+          items.push({ modelId: ev.modelId, infoHashV1: ev.infoHashHex, ipfsCid: pin.filesCid, status: "rejected" });
+        }
+      } catch (err) {
+        errors.push({ modelId: ev.modelId, error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+
+    write(
+      JSON.stringify(
+        {
+          ok: errors.length === 0,
+          source: "6529",
+          pinsScanned: pins.length,
+          matched: matches.length,
+          published,
+          skippedExisting,
+          errors,
+          items,
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+    return errors.length === 0 ? 0 : 1;
+  } finally {
+    pool.close();
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Runner (`nf import <openface|pirateface|6529>`)
 // ---------------------------------------------------------------------------
 
 export async function runImport(
   opts: RunImportOptions,
   write: (s: string) => void = (s) => process.stdout.write(s),
 ): Promise<number> {
+  if (opts.source === "6529") {
+    return await runImport6529(opts, write);
+  }
   const limit = opts.limit ?? (opts.source === "openface" ? 50 : 25);
 
   let records =

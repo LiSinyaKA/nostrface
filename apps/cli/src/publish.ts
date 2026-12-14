@@ -52,6 +52,8 @@ export interface PublishInput {
   webSeeds: string[];
   /** flat web seeds (base + path), e.g. HF resolve bases; event-only */
   flatWebSeeds?: string[];
+  /** optional IPFS root directory CIDs (`["ipfs", "<cid>"]`) */
+  ipfsCids?: string[];
   /** power of two >= 16384; default derived from total size */
   pieceLength?: number;
   /** announce trackers; default DEFAULT_TRACKERS */
@@ -259,6 +261,7 @@ export async function runPublish(
       files: files.map((f) => ({ name: f.name, size: f.size, sha256: f.sha256, piecesRoot: f.piecesRoot })),
       webSeeds: input.webSeeds,
       flatWebSeeds: input.flatWebSeeds,
+      ipfsCids: input.ipfsCids,
       seeders: input.seeders,
       leechers: input.leechers,
     },

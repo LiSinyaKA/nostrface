@@ -303,4 +303,81 @@ describe("ow import (OpenFace + PirateFace)", () => {
     expect(j.published).toBe(1);
     expect(j.items[0].infoHashV1).toBe(V1_PF);
   });
+
+  it("enriches existing kind-2003 relay events with 6529-ai IPFS CIDs", async () => {
+    const relay = await startRelay(0);
+    relays.push(relay);
+    const sk = generateSecretKey();
+    const nsec = nip19.nsecEncode(sk);
+
+    // Seed a kind-2003 event matching a 6529 pin by repo+revision
+    const tmp = await mkdtemp(path.join(tmpdir(), "ow-imp-6529-"));
+    tmpDirs.push(tmp);
+    const jsonlPath = path.join(tmp, "catalog.jsonl");
+    await writeFile(jsonlPath, JSON.stringify(OPENFACE_MODEL) + "\n", "utf8");
+    await runImport({ source: "openface", file: jsonlPath, relays: [relay.url], nsec }, () => {});
+
+    const CID = "bafybeicmmuhtbhi6jntxg347rukzvlad7clu2w2xdn5pkwdtjnsjinsqva";
+    const fakeFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.endsWith("/index.json")) {
+        return new Response(
+          JSON.stringify({
+            models: [{ name: "qwen2.5-7b-gguf", filesCid: CID, totalBytes: 4_683_075_360 }],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith("/manifests/qwen2.5-7b-gguf.json")) {
+        return new Response(
+          JSON.stringify({
+            name: "qwen2.5-7b-gguf",
+            files: [
+              {
+                path: "qwen2.5-7b-instruct-q4_k_m.gguf",
+                bytes: 4_700_000_000,
+                role: "weights",
+                sha256: SHA_A,
+                source: {
+                  host: "huggingface.co",
+                  repo: "Qwen/Qwen2.5-7B-Instruct-GGUF",
+                  revision: "4de83c75b119a35a7f09bd15f824cf4543de45f3",
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    };
+
+    let out = "";
+    const code = await runImport(
+      {
+        source: "6529",
+        relays: [relay.url],
+        nsec,
+        fetchImpl: fakeFetch,
+      },
+      (s) => {
+        out += s;
+      },
+    );
+    expect(code).toBe(0);
+    const j = JSON.parse(out);
+    expect(j.matched).toBe(1);
+    expect(j.published).toBe(1);
+    expect(j.items[0].ipfsCid).toBe(CID);
+
+    const pool = new RelayPool([relay.url]);
+    await pool.connect();
+    const events = await pool.query({ kinds: [2003], "#x": [V1_A] });
+    pool.close();
+    const newest = events
+      .map(parseModelEvent)
+      .filter((p): p is NonNullable<typeof p> => p !== null)
+      .sort((a, b) => b.event.created_at - a.event.created_at)[0];
+    expect(newest.ipfsCids).toEqual([CID]);
+  });
 });

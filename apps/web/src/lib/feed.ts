@@ -170,6 +170,7 @@ function summaryToParsedModel(a: HttpStatsArchive): ParsedModelEvent {
       : [],
     webSeeds: [],
     webSeedEntries: [],
+    ipfsCids: [],
     categories: [],
     description: "",
   };

@@ -5,6 +5,8 @@ import {
   parseModelEvent,
   MODEL_EVENT_KIND,
   buildModelTags,
+  ipfsGatewayUrls,
+  isValidIpfsCid,
 } from "../src/nip35.js";
 
 const secretKey = generateSecretKey();
@@ -107,5 +109,18 @@ describe("NIP-35 kind-2003 create/parse", () => {
     expect(() =>
       buildModelTags({ ...input, infoHashHex: "not-a-hash" }),
     ).toThrow(/invalid infohash/);
+  });
+
+  it("round-trips optional IPFS CIDs and builds gateway fallback URLs", () => {
+    const cid = "bafybeicmmuhtbhi6jntxg347rukzvlad7clu2w2xdn5pkwdtjnsjinsqva";
+    const ev = createModelEvent({ ...input, ipfsCids: [cid, cid] }, secretKey);
+    const parsed = parseModelEvent(ev)!;
+    expect(parsed.ipfsCids).toEqual([cid]);
+    expect(isValidIpfsCid(cid)).toBe(true);
+    expect(isValidIpfsCid("not-a-cid")).toBe(false);
+    expect(() => buildModelTags({ ...input, ipfsCids: ["not-a-cid"] })).toThrow(/invalid IPFS CID/);
+    const urls = ipfsGatewayUrls(cid, "sub/model.gguf");
+    expect(urls.length).toBeGreaterThanOrEqual(2);
+    expect(urls[0]).toContain(`/ipfs/${cid}/sub/model.gguf`);
   });
 });

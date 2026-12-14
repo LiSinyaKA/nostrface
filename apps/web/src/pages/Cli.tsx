@@ -108,7 +108,7 @@ export default function Cli() {
               Install <code className="font-mono text-primary">nf</code> CLI &amp; Run a Node
             </h1>
             <p className="font-mono text-xs text-ink-dim max-w-2xl">
-              Pull SHA-256 verified open-weight models and datasets via hybrid BitTorrent v1+v2 + HTTP WebSeeds, seed endangered archives, publish signed kind-2003 events, or host your own Nostr relay.
+              Pull SHA-256 verified open-weight models and datasets via hybrid BitTorrent v1+v2, stateless BEP-19 WebSeeds, and IPFS fallbacks. Seed full archives or piece-aligned BEP-47/52 slices, cross-seed local caches with zero extra disk, or run your own Nostr relay.
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
@@ -227,7 +227,22 @@ export default function Cli() {
                     </div>
                   </li>
                   <li className="rounded border border-edge bg-panel-subtle p-3">
-                    <div className="text-ink font-semibold">Native requirements</div>
+                    <div className="text-ink font-semibold">Single-binary Go CLI (zero Node.js)</div>
+                    <div className="text-[11px] text-ink-faint mt-0.5">
+                      Prefer a single static binary with native BitTorrent (<code className="text-ink-dim">anacrolix/torrent</code>) and constant-time BIP-340 Schnorr? Build from{" "}
+                      <a
+                        href="https://github.com/nostrface/nf-go"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-primary hover:underline"
+                      >
+                        github.com/nostrface/nf-go
+                      </a>{" "}
+                      (<code className="text-ink-dim">go build -o nf ./cmd/nf</code>).
+                    </div>
+                  </li>
+                  <li className="rounded border border-edge bg-panel-subtle p-3">
+                    <div className="text-ink font-semibold">Native Node.js requirements</div>
                     <div className="text-[11px] text-ink-faint mt-0.5">
                       Native <code className="text-ink-dim">install.sh</code> requires Node.js 22+ (<code className="text-ink-dim">webtorrent@3</code>). Override relays via{" "}
                       <code className="text-ink-dim">NF_RELAYS=wss://relay.nostrface.co,wss://relay2.nostrface.co</code>.
@@ -248,25 +263,29 @@ export default function Cli() {
                   </h2>
                 </div>
                 <p className="font-mono text-xs text-ink-dim">
-                  Fetches from BitTorrent peers first (TCP/uTP/DHT/trackers), falls back to BEP-19 and flat Hugging Face WebSeeds for any missing files, and verifies every byte against the publisher&apos;s SHA-256 digests.
+                  Fetches from BitTorrent peers first (TCP/uTP/DHT/trackers), falls back automatically to BEP-19 WebSeeds, flat Hugging Face URLs, and IPFS gateways for any missing files, and verifies every byte against the publisher&apos;s SHA-256 digests. Defaults to <code className="text-ink">./&lt;org&gt;/&lt;repo&gt;</code>.
                 </p>
                 <div className="space-y-2">
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                    Download into ./&lt;org&gt;/&lt;repo&gt; &amp; keep seeding
+                  </div>
+                  <CopyCommand command="nf pull jondurbin/bagel-34b-v0.2 --seed" />
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
+                    Seed a single piece-aligned BEP-47/52 slice (great for 70B+ models on limited disk)
+                  </div>
+                  <CopyCommand command="nf pull jondurbin/bagel-34b-v0.2 --slice s03 --seed" />
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
                     Pull, SHA-256 verify on disk &amp; launch local inference (llama-server / mlx / vllm / ollama)
                   </div>
                   <CopyCommand command="nf run OBLITERATUS/Inkling-2-Mini-OBLITERATED --port 8080" />
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
-                    Download &amp; keep seeding
-                  </div>
-                  <CopyCommand command="nf pull Qwen/Qwen4-35B-A3B --dir ./models --seed" />
-                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
                     Pin exact revision &amp; trusted publisher
                   </div>
-                  <CopyCommand command="nf pull meta-llama/Llama-3.1-8B-Instruct --revision 0946190d --author npub1... --dir ./models" />
+                  <CopyCommand command="nf pull meta-llama/Llama-3.1-8B-Instruct --revision 0946190d --author npub1..." />
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
-                    Seed until 2.0 ratio or 4 hours
+                    Seed until 2.0 ratio or 4 hours (with upload cap)
                   </div>
-                  <CopyCommand command="nf pull Qwen/Qwen3-0.6B-FP8 --dir ./models --seed --seed-ratio 2.0 --seed-time 4h" />
+                  <CopyCommand command="nf pull Qwen/Qwen3-0.6B-FP8 --seed --upload-limit 5M --seed-ratio 2.0 --seed-time 4h" />
                 </div>
               </div>
 
@@ -288,10 +307,14 @@ export default function Cli() {
                   <CopyCommand command="nf pledge --dry-run --disk 50G" />
                   <CopyCommand command="nf pledge --uninstall" />
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
-                    Cross-seed Ollama, LM Studio, ModelScope, HF &amp; NAS (0 extra disk)
+                    Cross-seed Ollama, LM Studio, ModelScope, OpenAgents, HF &amp; NAS (0 extra disk · PirateFace PACKING_SPEC v1)
                   </div>
                   <CopyCommand command="nf cross-seed --auto --dry-run" />
                   <CopyCommand command="nf cross-seed --auto --dir /mnt/nas/models --daemon --upload-limit 5M --bt-port 51413" />
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
+                    Publish a signed slice seeding receipt (kind:2005)
+                  </div>
+                  <CopyCommand command="nf seed-status <infohash> --slice s03 --nsec $NF_NSEC" />
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
                     Auto-seed or publish your Hugging Face cache
                   </div>
@@ -327,9 +350,9 @@ export default function Cli() {
                   </div>
                   <CopyCommand command="nf seed-hf-cache --publish --nsec $NF_NSEC" />
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
-                    Publish with Hugging Face revision pin + auto flat WebSeed
+                    Publish with Hugging Face revision pin + auto flat WebSeed + optional IPFS CID
                   </div>
-                  <CopyCommand command="nf publish ./model-dir --id org/model --from-hf org/model --nsec $NF_NSEC" />
+                  <CopyCommand command="nf publish ./model-dir --id org/model --from-hf org/model --ipfs bafybei... --nsec $NF_NSEC" />
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
                     Publish a dataset (auto-detects parquet/formats)
                   </div>
@@ -349,11 +372,12 @@ export default function Cli() {
                   </h2>
                 </div>
                 <p className="font-mono text-xs text-ink-dim">
-                  Bridge verified OpenFace and PirateFace hybrid manifests into any Nostr relay, deduplicated by infohash, and publish live signed kind-2005 tracker scrapes.
+                  Bridge verified OpenFace and PirateFace hybrid manifests into any Nostr relay, enrich existing archives with 6529-ai IPFS CIDs, and publish live signed kind-2005 tracker scrapes.
                 </p>
                 <div className="space-y-2">
                   <CopyCommand command="nf import openface --limit 50 --min-seeders 1 --with-health --scrape --nsec $NF_NSEC" />
                   <CopyCommand command="nf import pirateface --limit 25 --with-health --nsec $NF_NSEC" />
+                  <CopyCommand command="nf import 6529 --nsec $NF_NSEC" />
                   <CopyCommand command="nf scrape --all --publish --nsec $NF_NSEC" />
                 </div>
               </div>
@@ -574,11 +598,13 @@ export default function Cli() {
 
                 <div className="space-y-2">
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
-                    Public HTTPS endpoints (AI agents &amp; crawlers)
+                    Public HTTPS endpoints, drop-in HF URLs &amp; stateless BEP-19 WebSeed
                   </div>
                   <CopyCommand command="curl -fsSL https://nostrface.co/llms.txt" />
                   <CopyCommand command="curl -fsSL https://nostrface.co/api/stats.json" />
                   <CopyCommand command="curl -fsSL https://nostrface.co/api/catalog.json" />
+                  <CopyCommand command="https://nostrface.co/jondurbin/bagel-34b-v0.2" />
+                  <CopyCommand command="https://nostrface.co/ws/model/<org>/<repo>/<revision>/" />
                 </div>
 
                 <div className="space-y-2 pt-1">
@@ -616,7 +642,11 @@ export default function Cli() {
                       </tr>
                       <tr>
                         <td className="py-2 px-3 text-primary">NF_UPLOAD_LIMIT</td>
-                        <td className="py-2 px-3 text-ink-dim">Max BitTorrent upload rate for <code>nf pledge</code> (e.g. <code>5M</code>, <code>10M</code>)</td>
+                        <td className="py-2 px-3 text-ink-dim">Max BitTorrent upload rate (e.g. <code>5M</code>, <code>10M</code>)</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2 px-3 text-primary">NF_DOWNLOAD_LIMIT</td>
+                        <td className="py-2 px-3 text-ink-dim">Max BitTorrent download rate (e.g. <code>20M</code>, <code>50M</code>)</td>
                       </tr>
                       <tr>
                         <td className="py-2 px-3 text-primary">NF_NSEC</td>

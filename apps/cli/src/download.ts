@@ -39,6 +39,7 @@ import {
   RelayPool,
   createMagnet,
   findSlice,
+  ipfsGatewayUrls,
   parseModelEvent,
   partitionModelSlices,
   sha256File,
@@ -500,7 +501,10 @@ export async function runDownload(
   };
   const warnings: string[] = [];
   const log = input.log;
-  const httpSeeds = parsed.webSeedEntries;
+  const ipfsFallbackSeeds: WebSeed[] = (parsed.ipfsCids ?? []).flatMap((cid) =>
+    ipfsGatewayUrls(cid).map((url) => ({ url, flat: true })),
+  );
+  const httpSeeds: WebSeed[] = [...parsed.webSeedEntries, ...ipfsFallbackSeeds];
   const v1 = v1Of(parsed);
   const trackers = [...new Set([...(parsed.trackers ?? []), ...(input.trackers ?? [])])];
 

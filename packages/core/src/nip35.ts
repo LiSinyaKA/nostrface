@@ -23,6 +23,8 @@
  *   ["webseed", url, "flat"?]        repeatable web seeds; "flat" ⇒ file URL
  *                                    is base + path (HF resolve layout)
  *                                    instead of BEP-19 base + name/path
+ *   ["ipfs", cid]                    optional repeatable IPFS root directory CID
+ *                                    (e.g. 6529-ai pins) for SHA-256-verified fallback
  *   ["category", cat]                repeatable
  *   ["seeders", n] ["leechers", n]   optional self-reported swarm stats
  */
@@ -30,6 +32,42 @@
 import { finalizeEvent, verifyEvent, type Event, type EventTemplate } from "nostr-tools";
 
 export const MODEL_EVENT_KIND = 2003;
+
+/** Public IPFS HTTP gateways used as SHA-256-verified fallbacks when P2P + HF are unreachable. */
+export const DEFAULT_IPFS_GATEWAYS: readonly string[] = [
+  "https://ipfs.orbitor.dev/ipfs/",
+  "https://ipfs.filebase.io/ipfs/",
+  "https://dweb.link/ipfs/",
+];
+
+const IPFS_CID_V0_RE = /^Qm[1-9A-HJ-NP-Za-km-z]{44}$/;
+const IPFS_CID_V1_RE = /^(?:bafy|bafk|k51)[a-z0-9]{20,}$/i;
+
+export function isValidIpfsCid(raw: string): boolean {
+  const s = raw.trim();
+  return IPFS_CID_V0_RE.test(s) || IPFS_CID_V1_RE.test(s);
+}
+
+/** Build flat HTTP gateway URLs for an IPFS directory CID (and optional relative path). */
+export function ipfsGatewayUrls(
+  cid: string,
+  relPath?: string,
+  gateways: readonly string[] = DEFAULT_IPFS_GATEWAYS,
+): string[] {
+  const clean = cid.trim();
+  if (!isValidIpfsCid(clean)) return [];
+  const suffix = relPath
+    ? relPath
+        .split("/")
+        .filter(Boolean)
+        .map(encodeURIComponent)
+        .join("/")
+    : "";
+  return gateways.map((gw) => {
+    const base = gw.endsWith("/") ? gw : `${gw}/`;
+    return suffix ? `${base}${clean}/${suffix}` : `${base}${clean}/`;
+  });
+}
 
 export type ModelType = "model" | "dataset";
 export const MODEL_TYPES: readonly ModelType[] = ["model", "dataset"];
@@ -77,6 +115,8 @@ export interface ModelPublishInput {
   webSeeds?: string[];
   /** flat web seeds (`["webseed", url, "flat"]`), e.g. HF resolve bases */
   flatWebSeeds?: string[];
+  /** optional IPFS root directory CIDs (`["ipfs", cid]`) for censorship-resistant fallback */
+  ipfsCids?: string[];
   categories?: string[];
   description?: string;
   /** reported swarm stats (PRD §5.2), optional */
@@ -136,6 +176,17 @@ export function buildModelTags(input: ModelPublishInput): string[][] {
   }
   for (const ws of input.webSeeds ?? []) tags.push(["webseed", ws]);
   for (const ws of input.flatWebSeeds ?? []) tags.push(["webseed", ws, "flat"]);
+  const seenIpfs = new Set<string>();
+  for (const rawCid of input.ipfsCids ?? []) {
+    const cid = rawCid.trim();
+    if (!cid || !isValidIpfsCid(cid)) {
+      throw new Error(`buildModelTags: invalid IPFS CID "${rawCid}"`);
+    }
+    if (!seenIpfs.has(cid)) {
+      seenIpfs.add(cid);
+      tags.push(["ipfs", cid]);
+    }
+  }
   for (const c of input.categories ?? []) tags.push(["category", c]);
   if (Number.isInteger(input.seeders)) tags.push(["seeders", String(input.seeders)]);
   if (Number.isInteger(input.leechers)) tags.push(["leechers", String(input.leechers)]);
@@ -188,6 +239,8 @@ export interface ParsedModelEvent {
   webSeeds: string[];
   /** web seeds with their URL semantics */
   webSeedEntries: WebSeed[];
+  /** optional IPFS root directory CIDs from `["ipfs", "<cid>"]` tags */
+  ipfsCids: string[];
   categories: string[];
   description: string;
 }
@@ -246,6 +299,14 @@ export function parseModelEvent(event: Event): ParsedModelEvent | null {
     .filter((t) => Boolean(t[1]))
     .map((t) => ({ url: t[1], flat: t[2] === "flat" }));
 
+  const ipfsCids = [
+    ...new Set(
+      byTag("ipfs")
+        .map((t) => t[1]?.trim())
+        .filter((cid): cid is string => Boolean(cid && isValidIpfsCid(cid))),
+    ),
+  ];
+
   const out: ParsedModelEvent = {
     event,
     title,
@@ -268,6 +329,7 @@ export function parseModelEvent(event: Event): ParsedModelEvent | null {
     files,
     webSeeds: webSeedEntries.map((w) => w.url),
     webSeedEntries,
+    ipfsCids,
     categories: byTag("category").map((t) => t[1]).filter(Boolean),
     description: event.content,
   };

@@ -74,7 +74,7 @@ const USAGE = [
   "  nf verify --event-file ev.json --dir ./downloads",
   "  nf scrape <org/name> | --all [--tracker url]... [--no-default-trackers] [--timeout 8s] [--publish --nsec nsec1...]",
   "  nf hf-import <org/name> [--dataset] [--revision rev] [--out dir]",
-  "  nf import <openface|pirateface> [org/name ...] [--limit N] [--type model|dataset] [--min-seeders N] [--with-health] [--scrape] [--dry-run] [--relays ws://...] [--nsec nsec1...]",
+  "  nf import <openface|pirateface|6529> [org/name ...] [--limit N] [--type model|dataset] [--min-seeders N] [--with-health] [--scrape] [--dry-run] [--relays ws://...] [--nsec nsec1...]",
   "  nf publish <dir> --from-hf <org/name> [--dataset] [meta flags]   (HF prefill + revision pin + flat webseed)",
   "  nf comment <modelId> --content ... [--relay ws://a | --relays a,b]",
   "  nf seed-status <modelId> [--slice s00]... [--seeding | --no-seeding] [--relay ws://a | --relays a,b]",
@@ -296,6 +296,7 @@ export async function main(argv: string[]): Promise<number> {
           nsec: nsec ?? "",
           webSeeds: flagAll(args, "webseed"),
           flatWebSeeds,
+          ipfsCids: flagAll(args, "ipfs"),
           pieceLength,
           trackers: resolveTrackers({
             trackers: flagAll(args, "tracker"),
@@ -577,9 +578,9 @@ export async function main(argv: string[]): Promise<number> {
     }
     case "import": {
       const source = args.positional[0] as ImportSource | undefined;
-      if (source !== "openface" && source !== "pirateface") {
+      if (source !== "openface" && source !== "pirateface" && source !== "6529") {
         throw new Error(
-          "import: usage: ow import <openface|pirateface> [org/name ...] [--limit N] [--type model|dataset] [--min-seeders N] [--with-health] [--scrape] [--dry-run] [--relays ws://...] [--nsec ...]",
+          "import: usage: nf import <openface|pirateface|6529> [org/name ...] [--limit N] [--type model|dataset] [--min-seeders N] [--with-health] [--scrape] [--dry-run] [--relays ws://...] [--nsec ...]",
         );
       }
       const typeFlag = flag(args, "type") ?? (hasFlag(args, "dataset") ? "dataset" : undefined);
