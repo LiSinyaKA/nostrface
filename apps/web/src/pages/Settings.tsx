@@ -67,18 +67,39 @@ export default function Settings() {
   const [newMute, setNewMute] = useState("");
   const [muteError, setMuteError] = useState<string | null>(null);
 
-  const [cacheBytes, setCacheBytes] = useState(() => cacheSizeBytes());
-  const [cacheCount, setCacheCount] = useState(() => cacheKeyCount());
+  const [cacheBytes, setCacheBytes] = useState(() => {
+    try {
+      return cacheSizeBytes();
+    } catch {
+      return 0;
+    }
+  });
+  const [cacheCount, setCacheCount] = useState(() => {
+    try {
+      return cacheKeyCount();
+    } catch {
+      return 0;
+    }
+  });
   const refreshCacheStats = () => {
-    setCacheBytes(cacheSizeBytes());
-    setCacheCount(cacheKeyCount());
+    try {
+      setCacheBytes(cacheSizeBytes());
+      setCacheCount(cacheKeyCount());
+    } catch {
+      setCacheBytes(0);
+      setCacheCount(0);
+    }
   };
 
   const [nip07, setNip07] = useState(() => isNip07Available());
   const [nip07Pubkey, setNip07Pubkey] = useState<string | null>(null);
-  const [localKeyHex, setLocalKeyHex] = useState<string | null>(() =>
-    hasLocalKey() ? exportLocalKeyHex() : null,
-  );
+  const [localKeyHex, setLocalKeyHex] = useState<string | null>(() => {
+    try {
+      return hasLocalKey() ? exportLocalKeyHex() : null;
+    } catch {
+      return null;
+    }
+  });
   const [localPubkey, setLocalPubkey] = useState<string | null>(() => {
     try {
       return hasLocalKey() ? loadOrCreateLocalKey().pubkey : null;
@@ -286,10 +307,10 @@ export default function Settings() {
   ];
 
   return (
-    <main className="mx-auto max-w-[1440px] px-4 sm:px-6 py-6 space-y-5">
+    <main className="mx-auto max-w-[1440px] px-4 sm:px-6 py-5 sm:py-6 space-y-5 overflow-x-clip">
       {/* Header */}
-      <div className="flex items-end justify-between gap-4 flex-wrap">
-        <div className="space-y-1">
+      <div className="flex items-end justify-between gap-3 flex-wrap">
+        <div className="space-y-1 min-w-0">
           <div className="font-mono text-[11px] font-semibold uppercase tracking-widest text-primary">
             // NODE CONFIGURATION &amp; IDENTITY
           </div>
@@ -297,7 +318,7 @@ export default function Settings() {
             Settings
           </h1>
         </div>
-        <div className="font-mono text-xs text-ink-faint">
+        <div className="font-mono text-[11px] sm:text-xs text-ink-faint">
           STORAGE: LOCAL-ONLY · NIP-07:{" "}
           <span className={nip07 ? "text-ok font-semibold" : "text-ink-dim"}>
             {nip07 ? "ACTIVE" : "INACTIVE"}
@@ -305,19 +326,19 @@ export default function Settings() {
         </div>
       </div>
 
-      {/* 2-Col layout: sticky left section nav + settings panels */}
-      <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-5 items-start">
-        <aside className="lg:sticky lg:top-20" aria-label="Settings sections">
+      {/* 2-Col layout: compact horizontal pills on mobile, sticky left nav on desktop */}
+      <div className="grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-5 items-start">
+        <aside className="min-w-0 lg:sticky lg:top-20" aria-label="Settings sections">
           <Panel className="p-2">
-            <div className="px-2.5 py-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-ink-faint border-b border-edge mb-1">
+            <div className="hidden lg:block px-2.5 py-2 font-mono text-[10px] font-semibold uppercase tracking-widest text-ink-faint border-b border-edge mb-1">
               Sections
             </div>
-            <nav className="space-y-0.5">
+            <nav className="flex lg:flex-col gap-1 lg:gap-0.5 overflow-x-auto lg:overflow-visible pb-0.5 lg:pb-0">
               {sections.map((sec) => (
                 <a
                   key={sec.id}
                   href={`#${sec.id}`}
-                  className="flex items-center justify-between gap-2 rounded px-2.5 py-2 font-mono text-xs text-ink-dim hover:bg-panel-elevated hover:text-primary transition-colors"
+                  className="shrink-0 lg:shrink flex items-center justify-between gap-2 rounded border border-edge lg:border-transparent bg-panel-subtle lg:bg-transparent px-2.5 py-1.5 lg:py-2 font-mono text-xs text-ink-dim hover:bg-panel-elevated hover:text-primary transition-colors whitespace-nowrap"
                 >
                   <span>{sec.label}</span>
                   <span className="text-[10px] text-ink-faint">{sec.badge}</span>
@@ -329,12 +350,12 @@ export default function Settings() {
 
         <div className="space-y-5 min-w-0">
           {/* Relays */}
-          <section id="relays" className="scroll-mt-20">
-            <Panel className="p-5 space-y-4">
+          <section id="relays" className="scroll-mt-20 min-w-0">
+            <Panel className="p-4 sm:p-5 space-y-4">
               <div className="flex items-start justify-between gap-3 flex-wrap">
-                <div>
+                <div className="min-w-0">
                   <h2 className="font-display text-base font-bold text-ink flex items-center gap-2">
-                    <Radio className="w-4 h-4 text-primary" aria-hidden="true" />
+                    <Radio className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
                     Relays
                   </h2>
                   <p className="font-mono text-xs text-ink-dim mt-0.5">
@@ -346,8 +367,47 @@ export default function Settings() {
                 </Badge>
               </div>
 
-              <div tabIndex={0} role="region" aria-label="Configured relays" className="table-wrapper rounded border border-edge">
-                <table className="w-full text-left border-collapse min-w-[460px] font-mono text-xs">
+              {/* Mobile card layout (< sm) — zero horizontal overflow */}
+              <ul className="sm:hidden divide-y divide-edge/70 rounded border border-edge bg-panel-subtle font-mono text-xs">
+                {relays.map((r) => {
+                  const probe = probes[r] ?? { status: "connecting", ms: null };
+                  return (
+                    <li key={r} className="p-3 space-y-2">
+                      <div className="text-ink break-all text-[11px]">{r}</div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-2">
+                          <StatusDot state={probe.status} />
+                          <span
+                            className={
+                              probe.status === "online"
+                                ? "text-ok"
+                                : probe.status === "offline"
+                                  ? "text-danger"
+                                  : "text-warn"
+                            }
+                          >
+                            {probe.status === "online"
+                              ? `connected${probe.ms ? ` · ${probe.ms}ms` : ""}`
+                              : probe.status}
+                          </span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => removeRelay(r)}
+                          className="font-mono text-[10px] uppercase tracking-wider text-ink-faint hover:text-danger cursor-pointer"
+                          aria-label={`Remove ${r}`}
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {/* Desktop table layout (>= sm) */}
+              <div tabIndex={0} role="region" aria-label="Configured relays" className="hidden sm:block table-wrapper rounded border border-edge">
+                <table className="w-full text-left border-collapse font-mono text-xs">
                   <thead>
                     <tr className="border-b border-edge bg-panel-subtle text-[10px] uppercase tracking-widest text-ink-faint">
                       <th scope="col" className="py-2 px-3">Relay URL</th>
@@ -403,9 +463,10 @@ export default function Settings() {
                   placeholder="wss://relay.example.com"
                   onKeyDown={(e) => e.key === "Enter" && addRelay()}
                   aria-label="New relay WebSocket URL"
+                  className="min-w-0 flex-1"
                 />
                 <div className="flex gap-2 shrink-0">
-                  <Button onClick={addRelay} disabled={!/^wss?:\/\/\S+$/i.test(newRelay.trim())}>
+                  <Button onClick={addRelay} disabled={!/^wss?:\/\/\S+$/i.test(newRelay.trim())} className="flex-1 sm:flex-none">
                     <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                     Add Relay
                   </Button>
@@ -414,19 +475,19 @@ export default function Settings() {
                   </Button>
                 </div>
               </div>
-              <p className="font-mono text-[11px] text-ink-faint">
+              <p className="font-mono text-[11px] text-ink-faint break-all">
                 Default: {DEFAULT_RELAYS.join(", ")}. Stored in this browser only.
               </p>
             </Panel>
           </section>
 
           {/* Keys */}
-          <section id="keys" className="scroll-mt-20">
-            <Panel className="p-5 space-y-4">
+          <section id="keys" className="scroll-mt-20 min-w-0">
+            <Panel className="p-4 sm:p-5 space-y-4">
               <div className="flex items-start justify-between gap-3 flex-wrap">
-                <div>
+                <div className="min-w-0">
                   <h2 className="font-display text-base font-bold text-ink flex items-center gap-2">
-                    <KeyRound className="w-4 h-4 text-primary" aria-hidden="true" />
+                    <KeyRound className="w-4 h-4 text-primary shrink-0" aria-hidden="true" />
                     Keys
                   </h2>
                   <p className="font-mono text-xs text-ink-dim mt-0.5">
@@ -443,9 +504,9 @@ export default function Settings() {
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
                     Active Public Key (npub)
                   </div>
-                  <div className="flex gap-2">
-                    <MonoInput readOnly value={activeNpub} className="text-xs" aria-label="Active npub" />
-                    <Button variant="secondary" onClick={() => copyText("npub", activeNpub)}>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <MonoInput readOnly value={activeNpub} className="min-w-0 flex-1 text-xs" aria-label="Active npub" />
+                    <Button variant="secondary" onClick={() => copyText("npub", activeNpub)} className="shrink-0">
                       {copied === "npub" ? <Check className="w-3.5 h-3.5 text-ok" /> : <Copy className="w-3.5 h-3.5" />}
                       {copied === "npub" ? "Copied" : "Copy"}
                     </Button>
@@ -455,7 +516,7 @@ export default function Settings() {
 
               <div className="rounded border border-warn/40 bg-warn-tint px-3.5 py-2.5 flex items-start gap-2.5 font-mono text-[11px] text-warn">
                 <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>
+                <span className="min-w-0 break-words">
                   Local nsec keys never leave your client, but sit in localStorage. Prefer a NIP-07 browser signer and back up your key.
                 </span>
               </div>
@@ -465,22 +526,24 @@ export default function Settings() {
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
                     Local Secret Key (64-hex)
                   </div>
-                  <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                     <MonoInput
                       readOnly
                       type={keyVisible ? "text" : "password"}
                       value={localKeyHex}
-                      className="flex-1 text-xs"
+                      className="min-w-0 flex-1 text-xs"
                       aria-label="Local nsec hex"
                     />
-                    <Button variant="secondary" size="sm" onClick={() => setKeyVisible((v) => !v)}>
-                      {keyVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                      {keyVisible ? "Hide" : "Show"}
-                    </Button>
-                    <Button variant="secondary" size="sm" onClick={() => copyText("nsec", localKeyHex)}>
-                      {copied === "nsec" ? <Check className="w-3.5 h-3.5 text-ok" /> : <Copy className="w-3.5 h-3.5" />}
-                      {copied === "nsec" ? "Copied" : "Copy"}
-                    </Button>
+                    <div className="flex gap-2 shrink-0">
+                      <Button variant="secondary" size="sm" onClick={() => setKeyVisible((v) => !v)} className="flex-1 sm:flex-none">
+                        {keyVisible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                        {keyVisible ? "Hide" : "Show"}
+                      </Button>
+                      <Button variant="secondary" size="sm" onClick={() => copyText("nsec", localKeyHex)} className="flex-1 sm:flex-none">
+                        {copied === "nsec" ? <Check className="w-3.5 h-3.5 text-ok" /> : <Copy className="w-3.5 h-3.5" />}
+                        {copied === "nsec" ? "Copied" : "Copy"}
+                      </Button>
+                    </div>
                   </div>
                   <div className="flex gap-2 flex-wrap">
                     <Button variant="danger" size="sm" onClick={doDelete}>
@@ -508,24 +571,25 @@ export default function Settings() {
                     value={importText}
                     onChange={(e) => setImportText(e.target.value)}
                     placeholder="64 hex chars…"
-                    className="flex-1 text-xs"
+                    className="min-w-0 flex-1 text-xs"
                   />
                   <Button
                     variant="secondary"
                     onClick={doImport}
                     disabled={importText.trim().length === 0}
+                    className="shrink-0"
                   >
                     Import Key
                   </Button>
                 </div>
-                {keyMessage && <p className="font-mono text-xs text-primary">{keyMessage}</p>}
+                {keyMessage && <p className="font-mono text-xs text-primary break-words">{keyMessage}</p>}
               </div>
             </Panel>
           </section>
 
           {/* Web-of-Trust */}
-          <section id="wot" className="scroll-mt-20">
-            <Panel className="p-5 space-y-4">
+          <section id="wot" className="scroll-mt-20 min-w-0">
+            <Panel className="p-4 sm:p-5 space-y-4">
               <div className="flex items-start justify-between gap-3 flex-wrap">
                 <div>
                   <h2 className="font-display text-base font-bold text-ink flex items-center gap-2">
@@ -571,8 +635,9 @@ export default function Settings() {
                   onChange={(e) => setNewFollow(e.target.value)}
                   placeholder="npub1… or 64-hex pubkey"
                   onKeyDown={(e) => e.key === "Enter" && addFollow()}
+                  className="min-w-0 flex-1"
                 />
-                <Button onClick={addFollow} disabled={!newFollow.trim()}>
+                <Button onClick={addFollow} disabled={!newFollow.trim()} className="shrink-0">
                   Follow
                 </Button>
               </div>
@@ -581,8 +646,8 @@ export default function Settings() {
           </section>
 
           {/* Mute list */}
-          <section id="mutes" className="scroll-mt-20">
-            <Panel className="p-5 space-y-4">
+          <section id="mutes" className="scroll-mt-20 min-w-0">
+            <Panel className="p-4 sm:p-5 space-y-4">
               <div className="flex items-start justify-between gap-3 flex-wrap">
                 <div>
                   <h2 className="font-display text-base font-bold text-ink flex items-center gap-2">
@@ -623,8 +688,9 @@ export default function Settings() {
                   onChange={(e) => setNewMute(e.target.value)}
                   placeholder="npub1… or 64-hex pubkey"
                   onKeyDown={(e) => e.key === "Enter" && addMute()}
+                  className="min-w-0 flex-1"
                 />
-                <Button variant="secondary" onClick={addMute} disabled={!newMute.trim()}>
+                <Button variant="secondary" onClick={addMute} disabled={!newMute.trim()} className="shrink-0">
                   Mute
                 </Button>
               </div>
@@ -633,8 +699,8 @@ export default function Settings() {
           </section>
 
           {/* Offline Cache */}
-          <section id="cache" className="scroll-mt-20">
-            <Panel className="p-5 space-y-4">
+          <section id="cache" className="scroll-mt-20 min-w-0">
+            <Panel className="p-4 sm:p-5 space-y-4">
               <div>
                 <h2 className="font-display text-base font-bold text-ink flex items-center gap-2">
                   <HardDrive className="w-4 h-4 text-primary" aria-hidden="true" />
@@ -683,8 +749,8 @@ export default function Settings() {
           </section>
 
           {/* Appearance (3-state: System / Dark / Light) */}
-          <section id="appearance" className="scroll-mt-20">
-            <Panel className="p-5 space-y-4">
+          <section id="appearance" className="scroll-mt-20 min-w-0">
+            <Panel className="p-4 sm:p-5 space-y-4">
               <div>
                 <h2 className="font-display text-base font-bold text-ink flex items-center gap-2">
                   <Sun className="w-4 h-4 text-primary" aria-hidden="true" />
@@ -728,11 +794,11 @@ export default function Settings() {
           </section>
 
           {/* Network / Privacy */}
-          <section id="privacy" className="scroll-mt-20">
-            <Panel className="p-5 space-y-3">
+          <section id="privacy" className="scroll-mt-20 min-w-0">
+            <Panel className="p-4 sm:p-5 space-y-3">
               <div>
                 <h2 className="font-display text-base font-bold text-ink flex items-center gap-2">
-                  <Shield className="w-4 h-4 text-ok" aria-hidden="true" />
+                  <Shield className="w-4 h-4 text-ok shrink-0" aria-hidden="true" />
                   Network / Privacy
                 </h2>
                 <p className="font-mono text-xs text-ink-dim mt-0.5">
@@ -740,23 +806,23 @@ export default function Settings() {
                 </p>
               </div>
               <div className="space-y-2 font-mono text-xs">
-                <div className="flex items-center justify-between gap-3 rounded border border-edge bg-panel-subtle px-3.5 py-2.5">
-                  <div>
+                <div className="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5 rounded border border-edge bg-panel-subtle px-3.5 py-2.5">
+                  <div className="min-w-0">
                     <div className="text-ink font-semibold">Zero Telemetry &amp; Self-Hosted Fonts</div>
-                    <div className="text-[11px] text-ink-faint">
+                    <div className="text-[11px] text-ink-faint break-words">
                       The web client talks only to your configured Nostr relays — no analytics, no Google Fonts CDN.
                     </div>
                   </div>
-                  <Badge tone="verified">ENFORCED</Badge>
+                  <Badge tone="verified" className="shrink-0">ENFORCED</Badge>
                 </div>
-                <div className="flex items-center justify-between gap-3 rounded border border-edge bg-panel-subtle px-3.5 py-2.5">
-                  <div>
+                <div className="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2.5 rounded border border-edge bg-panel-subtle px-3.5 py-2.5">
+                  <div className="min-w-0">
                     <div className="text-ink font-semibold">Tor / .onion Relay Support</div>
-                    <div className="text-[11px] text-ink-faint">
+                    <div className="text-[11px] text-ink-faint break-words">
                       Add <code className="text-ink">ws://….onion</code> relays in Tor Browser or via a local SOCKS5 proxy.
                     </div>
                   </div>
-                  <Badge tone="info">SOCKS5</Badge>
+                  <Badge tone="info" className="shrink-0">SOCKS5</Badge>
                 </div>
               </div>
             </Panel>
