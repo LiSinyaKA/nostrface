@@ -26,8 +26,41 @@ import { Badge, Chip, CopyCommand, MonoInput, Panel, Tabs } from "../components/
 import { ONION_RELAY_URL, ONION_URL } from "../lib/store";
 
 type CliTab = "install" | "pull" | "publish" | "verify" | "relay" | "agents";
+type InstallFlavor = "rust" | "go" | "docker" | "node";
 
-const INSTALL_CMD = "curl -fsSL https://nostrface.co/install.sh | sh";
+const NF_RS_TAG = "v0.1.0";
+const NF_GO_TAG = "v0.1.0";
+
+const INSTALL_CMDS: Record<InstallFlavor, { label: string; badge: string; cmd: string; releasesUrl: string; note: string }> = {
+  rust: {
+    label: "Rust Binary",
+    badge: "Recommended · 15 MB · zero Node.js",
+    cmd: `mkdir -p ~/.local/bin && T=$(uname -ms | sed 's/Darwin arm64/aarch64-apple-darwin/;s/Darwin x86_64/x86_64-apple-darwin/;s/Linux x86_64/x86_64-unknown-linux-gnu/;s/Linux aarch64/aarch64-unknown-linux-gnu/') && curl -fsSL "https://github.com/nostrface/nf-rs/releases/download/${NF_RS_TAG}/nf-${NF_RS_TAG}-\${T}.tar.gz" | tar -xz -C ~/.local/bin nf`,
+    releasesUrl: "https://github.com/nostrface/nf-rs/releases/latest",
+    note: "Native Rust binary (librqbit 9.x + k256 Schnorr) — macOS arm64/x64, Linux x64/arm64, Windows x64. Zero runtime dependencies.",
+  },
+  go: {
+    label: "Go Binary",
+    badge: "Static · 24 MB · zero Node.js",
+    cmd: `mkdir -p ~/.local/bin && OS=$(uname -s | tr A-Z a-z) ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') && curl -fsSL "https://github.com/nostrface/nf-go/releases/latest/download/nf-\${OS}-\${ARCH}" -o ~/.local/bin/nf && chmod +x ~/.local/bin/nf`,
+    releasesUrl: "https://github.com/nostrface/nf-go/releases/latest",
+    note: "Static CGO-free Go binary (anacrolix/torrent + btcec/v2 Schnorr) — macOS, Linux, Windows. Zero runtime dependencies.",
+  },
+  docker: {
+    label: "Docker",
+    badge: "amd64 + arm64 · homelab/NAS",
+    cmd: "docker run -d --name nostrface-seeder -p 51413:51413/tcp -p 51413:51413/udp -v nf-data:/data ghcr.io/nostrface/nf pledge --disk 50G --upload-limit 5M --yes",
+    releasesUrl: "https://github.com/nostrface/nostrface/pkgs/container/nf",
+    note: "Multi-arch container with BitTorrent transports pre-built. Ideal for Unraid, Synology, Proxmox, or headless VPS.",
+  },
+  node: {
+    label: "Node.js + Relay",
+    badge: "Node >= 22 · includes nf-relay",
+    cmd: "curl -fsSL https://nostrface.co/install.sh | sh",
+    releasesUrl: "/releases/nostrface-cli.tar.gz",
+    note: "Reference TypeScript bundle (installs both nf and nf-relay). Requires Node.js 22+; use Rust or Go above to avoid runtime setup.",
+  },
+};
 
 function toHexPubkey(raw: string): string | null {
   const s = raw.trim();
@@ -48,6 +81,8 @@ export default function Cli() {
   const [tab, setTab] = useState<CliTab>(() =>
     location.hash === "#verify" ? "verify" : "install",
   );
+  const [flavor, setFlavor] = useState<InstallFlavor>("rust");
+  const activeInstall = INSTALL_CMDS[flavor];
   const [handleInput, setHandleInput] = useState("yourlab");
   const [keyInput, setKeyInput] = useState(() => {
     try {
@@ -112,37 +147,65 @@ export default function Cli() {
             </p>
           </div>
           <div className="flex items-center gap-2 flex-wrap">
-            <Chip tone="primary">Node.js &gt;= 22</Chip>
-            <Chip>macOS / Linux</Chip>
-            <Chip>v0.2.0 · MIT</Chip>
+            <Chip tone="primary">Zero-Runtime (Rust / Go)</Chip>
+            <Chip>macOS / Linux / Windows</Chip>
+            <Chip>Docker / Node.js</Chip>
+            <Chip>MIT</Chip>
           </div>
         </div>
 
+        {/* Interactive runtime flavor selector */}
+        <div className="flex items-center gap-2 flex-wrap">
+          {(["rust", "go", "docker", "node"] as InstallFlavor[]).map((f) => {
+            const item = INSTALL_CMDS[f];
+            const active = flavor === f;
+            return (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setFlavor(f)}
+                className={`inline-flex items-center gap-2 rounded border px-3 py-1.5 font-mono text-xs transition-colors ${
+                  active
+                    ? "border-primary bg-primary/15 text-primary font-semibold"
+                    : "border-edge bg-panel-subtle text-ink-dim hover:border-edge-strong hover:text-ink"
+                }`}
+              >
+                <span>{item.label}</span>
+                <span className="text-[10px] opacity-75 hidden sm:inline">({item.badge})</span>
+              </button>
+            );
+          })}
+        </div>
+
         <div className="flex items-center gap-2.5 flex-wrap">
-          <CopyCommand command={INSTALL_CMD} className="flex-1 min-w-[280px]" />
+          <CopyCommand command={activeInstall.cmd} className="flex-1 min-w-[280px]" />
           <a
-            href="/releases/nostrface-cli.tar.gz"
-            download="nostrface-cli.tar.gz"
+            href={activeInstall.releasesUrl}
+            target={activeInstall.releasesUrl.startsWith("http") ? "_blank" : undefined}
+            rel={activeInstall.releasesUrl.startsWith("http") ? "noopener noreferrer" : undefined}
             className="ow-btn-primary inline-flex items-center gap-1.5 rounded bg-primary px-4 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-on-primary hover:bg-primary-hover ow-glow"
           >
             <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            Download .tar.gz
+            {flavor === "node" ? "Download .tar.gz" : "All Releases & SHA256SUMS"}
           </a>
-          <a
-            href="/install.sh"
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex items-center gap-1.5 rounded border border-edge-strong bg-panel-subtle px-3.5 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-ink hover:border-primary hover:text-primary transition-colors"
-          >
-            Inspect install.sh
-          </a>
+          {flavor === "node" && (
+            <a
+              href="/install.sh"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded border border-edge-strong bg-panel-subtle px-3.5 py-2 font-mono text-xs font-semibold uppercase tracking-wider text-ink hover:border-primary hover:text-primary transition-colors"
+            >
+              Inspect install.sh
+            </a>
+          )}
         </div>
+
+        <div className="font-mono text-[11px] text-ink-dim">{activeInstall.note}</div>
 
         <div className="flex items-center gap-4 flex-wrap font-mono text-[11px] text-ink-faint">
           <span className="inline-flex items-center gap-1.5">
             <ShieldCheck className="w-3.5 h-3.5 text-ok" aria-hidden="true" />
-            Installs <code className="text-ink-dim">nf</code> and{" "}
-            <code className="text-ink-dim">nf-relay</code> into{" "}
+            Installs <code className="text-ink-dim">nf</code> into{" "}
             <code className="text-ink-dim">~/.local/bin</code>
           </span>
           <span>·</span>
@@ -151,12 +214,30 @@ export default function Cli() {
           </span>
           <span>·</span>
           <a
+            href="https://github.com/nostrface/nf-rs"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-primary hover:underline"
+          >
+            nf-rs (Rust) →
+          </a>
+          <span>·</span>
+          <a
+            href="https://github.com/nostrface/nf-go"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-primary hover:underline"
+          >
+            nf-go (Go) →
+          </a>
+          <span>·</span>
+          <a
             href="https://github.com/nostrface/nostrface"
             target="_blank"
             rel="noopener noreferrer"
             className="text-primary hover:underline"
           >
-            github.com/nostrface/nostrface →
+            nostrface (TS) →
           </a>
         </div>
       </Panel>
@@ -186,16 +267,28 @@ export default function Cli() {
                 <div className="flex items-center gap-2">
                   <Terminal className="w-4 h-4 text-primary" aria-hidden="true" />
                   <h2 className="font-display text-base font-bold text-ink">
-                    1. One-line install (macOS &amp; Linux)
+                    1. Single-binary native CLIs (Zero Runtime — Recommended)
                   </h2>
                 </div>
                 <p className="font-mono text-xs text-ink-dim leading-relaxed">
-                  Downloads the pre-built release bundle from <code className="text-ink">nostrface.co</code> into{" "}
-                  <code className="text-ink">~/.local/share/nostrface</code>, installs runtime dependencies (including BitTorrent transports), and links{" "}
-                  <code className="text-ink">nf</code> + <code className="text-ink">nf-relay</code> into{" "}
-                  <code className="text-ink">~/.local/bin</code>.
+                  Skip Node.js completely. Both <code className="text-ink">nf-rs</code> (Rust, ~15 MB, <code className="text-ink">librqbit</code> 9.x) and <code className="text-ink">nf-go</code> (Go, ~24 MB, <code className="text-ink">anacrolix/torrent</code>) ship pre-built binaries for macOS, Linux, and Windows with full BitTorrent P2P, BEP-47/52 slice seeding, <code className="text-ink">nf serve</code> (<code className="text-ink">HF_ENDPOINT</code>), and IPFS fallback.
                 </p>
-                <CopyCommand command={INSTALL_CMD} />
+
+                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
+                  Rust binary (nf-rs {NF_RS_TAG} · macOS &amp; Linux · 15 MB)
+                </div>
+                <CopyCommand command={INSTALL_CMDS.rust.cmd} />
+
+                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
+                  Go static binary (nf-go {NF_GO_TAG} · macOS &amp; Linux · 24 MB)
+                </div>
+                <CopyCommand command={INSTALL_CMDS.go.cmd} />
+
+                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
+                  Or build from source / go install
+                </div>
+                <CopyCommand command="go install github.com/nostrface/nf-go/cmd/nf@latest" />
+
                 <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-2">
                   Verify install or launch the autopilot seeder wizard
                 </div>
@@ -207,17 +300,21 @@ export default function Cli() {
                 <div className="flex items-center gap-2">
                   <Server className="w-4 h-4 text-primary" aria-hidden="true" />
                   <h2 className="font-display text-base font-bold text-ink">
-                    2. Docker 1-liner (Homelab / NAS — zero Node setup)
+                    2. Docker (Homelab / NAS) &amp; Node.js Bundle
                   </h2>
                 </div>
                 <p className="font-mono text-xs text-ink-dim leading-relaxed">
                   Multi-arch (<code className="text-ink">amd64</code> + <code className="text-ink">arm64</code>) container with <code className="text-ink">nf</code> and BitTorrent transports pre-built. Pledge disk to auto-rescue endangered swarms, or mount existing caches read-only:
                 </p>
-                <CopyCommand command="docker run -d --name nostrface-seeder -p 51413:51413/tcp -p 51413:51413/udp -v nf-data:/data ghcr.io/nostrface/nf pledge --disk 50G --upload-limit 5M --yes" />
+                <CopyCommand command={INSTALL_CMDS.docker.cmd} />
                 <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
                   Or cross-seed existing local caches (0 extra disk) via docker compose
                 </div>
                 <CopyCommand command="docker compose -f docker-compose.seeder.yml up -d" />
+                <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint pt-1">
+                  Node.js reference install (Node 22+ · installs both nf and nf-relay)
+                </div>
+                <CopyCommand command={INSTALL_CMDS.node.cmd} />
                 <ul className="space-y-2 font-mono text-xs text-ink-dim pt-1">
                   <li className="rounded border border-edge bg-panel-subtle p-3">
                     <div className="text-ink font-semibold">Bandwidth &amp; privacy controls</div>
@@ -227,38 +324,27 @@ export default function Cli() {
                     </div>
                   </li>
                   <li className="rounded border border-edge bg-panel-subtle p-3">
-                    <div className="text-ink font-semibold">Single-binary Rust &amp; Go CLIs (zero Node.js)</div>
-                    <div className="text-[11px] text-ink-faint mt-1 space-y-1">
-                      <div>
-                        <span className="text-ink-dim font-semibold">Rust</span> (<code className="text-ink-dim">librqbit</code> 9.x + <code className="text-ink-dim">k256</code> Schnorr, ~15 MB):{" "}
-                        <a
-                          href="https://github.com/nostrface/nf-rs"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-primary hover:underline"
-                        >
-                          github.com/nostrface/nf-rs
-                        </a>{" "}
-                        (<code className="text-ink-dim">cargo build --release -p nf</code>)
-                      </div>
-                      <div>
-                        <span className="text-ink-dim font-semibold">Go</span> (<code className="text-ink-dim">anacrolix/torrent</code> + <code className="text-ink-dim">btcec/v2</code>, ~24 MB):{" "}
-                        <a
-                          href="https://github.com/nostrface/nf-go"
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-primary hover:underline"
-                        >
-                          github.com/nostrface/nf-go
-                        </a>{" "}
-                        (<code className="text-ink-dim">go build -o nf ./cmd/nf</code>)
-                      </div>
-                    </div>
-                  </li>
-                  <li className="rounded border border-edge bg-panel-subtle p-3">
-                    <div className="text-ink font-semibold">Native Node.js requirements</div>
+                    <div className="text-ink font-semibold">Windows &amp; checksum verification</div>
                     <div className="text-[11px] text-ink-faint mt-0.5">
-                      Native <code className="text-ink-dim">install.sh</code> requires Node.js 22+ (<code className="text-ink-dim">webtorrent@3</code>). Override relays via{" "}
+                      Pre-built <code className="text-ink-dim">windows/amd64</code> executables and signed <code className="text-ink-dim">SHA256SUMS</code> are attached to{" "}
+                      <a
+                        href="https://github.com/nostrface/nf-rs/releases/latest"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-primary hover:underline"
+                      >
+                        nf-rs Releases
+                      </a>{" "}
+                      and{" "}
+                      <a
+                        href="https://github.com/nostrface/nf-go/releases/latest"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-primary hover:underline"
+                      >
+                        nf-go Releases
+                      </a>
+                      . Override relays via{" "}
                       <code className="text-ink-dim">NF_RELAYS=wss://relay.nostrface.co,wss://relay2.nostrface.co</code>.
                     </div>
                   </li>
