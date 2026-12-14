@@ -133,7 +133,14 @@ export function defaultPledgeDir(): string {
   return path.join(os.homedir(), ".local", "share", "nostrface", "seeded");
 }
 
-/** Recursively sum real file bytes inside a directory (ignores symlinks so cross-seed trees don't double count). */
+const PARTIAL_SUFFIXES = [".part", ".tmp", ".incomplete", ".downloading"];
+
+function isPartialFile(name: string): boolean {
+  const low = name.toLowerCase();
+  return PARTIAL_SUFFIXES.some((s) => low.endsWith(s));
+}
+
+/** Recursively sum completed file bytes inside a directory (ignores symlinks and in-flight/orphaned .part files). */
 export async function dirUsageBytes(dir: string): Promise<number> {
   if (!existsSync(dir)) return 0;
   let total = 0;
@@ -149,7 +156,7 @@ export async function dirUsageBytes(dir: string): Promise<number> {
       const p = path.join(d, ent.name);
       if (ent.isDirectory()) {
         await walk(p);
-      } else if (ent.isFile()) {
+      } else if (ent.isFile() && !isPartialFile(ent.name)) {
         try {
           total += (await stat(p)).size;
         } catch {
@@ -160,6 +167,58 @@ export async function dirUsageBytes(dir: string): Promise<number> {
   }
   await walk(dir);
   return total;
+}
+
+/** Check whether a folder has at least one completed file and zero partial/incomplete files. */
+async function isCompletedModelFolder(dir: string): Promise<boolean> {
+  let hasFile = false;
+  async function walk(d: string): Promise<boolean> {
+    let ents;
+    try {
+      ents = await readdir(d, { withFileTypes: true });
+    } catch {
+      return true;
+    }
+    for (const ent of ents) {
+      if (ent.isSymbolicLink()) continue;
+      const p = path.join(d, ent.name);
+      if (ent.isDirectory()) {
+        if (!(await walk(p))) return false;
+      } else if (ent.isFile()) {
+        if (isPartialFile(ent.name)) return false;
+        hasFile = true;
+      }
+    }
+    return true;
+  }
+  const clean = await walk(dir);
+  return clean && hasFile;
+}
+
+/** Remove orphaned .part/.tmp/.incomplete files inside a folder after a failed download. */
+async function removePartialFiles(dir: string): Promise<number> {
+  if (!existsSync(dir)) return 0;
+  let removed = 0;
+  async function walk(d: string): Promise<void> {
+    let ents;
+    try {
+      ents = await readdir(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const ent of ents) {
+      if (ent.isSymbolicLink()) continue;
+      const p = path.join(d, ent.name);
+      if (ent.isDirectory()) {
+        await walk(p);
+      } else if (ent.isFile() && isPartialFile(ent.name)) {
+        await unlink(p).catch(() => {});
+        removed += 1;
+      }
+    }
+  }
+  await walk(dir);
+  return removed;
 }
 
 async function freeDiskBytes(dir: string): Promise<number | null> {
@@ -553,12 +612,14 @@ export async function runPledge(
   const usedBytes = await dirUsageBytes(cfg.dir);
   const remainingBudget = Math.max(0, cfg.diskBudgetBytes - usedBytes);
 
-  // Discover folders already downloaded inside cfg.dir
+  // Discover completed folders already downloaded inside cfg.dir (folders with orphaned .part files are NOT treated as complete)
   const alreadyFolders = new Set<string>();
   if (existsSync(cfg.dir)) {
     try {
       for (const ent of await readdir(cfg.dir, { withFileTypes: true })) {
-        if (ent.isDirectory()) alreadyFolders.add(ent.name.toLowerCase());
+        if (ent.isDirectory() && (await isCompletedModelFolder(path.join(cfg.dir, ent.name)))) {
+          alreadyFolders.add(ent.name.toLowerCase());
+        }
       }
     } catch {
       /* ignore */
@@ -620,9 +681,56 @@ export async function runPledge(
     return 0;
   }
 
+  // Start unified rate-limited BitTorrent seeder daemon immediately (so port 51413
+  // opens right away for existing caches & already-downloaded models, and adopts each
+  // newly verified rescue model as soon as it lands instead of waiting for the full batch).
+  const engineOptions: EngineOptions = {
+    dht: true,
+    torrentPort: cfg.btPort,
+    maxConns: cfg.maxConns,
+    uploadLimit: cfg.uploadLimitBytes,
+    downloadLimit: cfg.downloadLimitBytes,
+  };
+
+  let stopRequested = false;
+  const onStop = () => {
+    stopRequested = true;
+  };
+  process.on("SIGINT", onStop);
+  process.on("SIGTERM", onStop);
+  input.seedStop?.then(onStop, onStop);
+
+  const rescanHolder: { fn: (() => Promise<void>) | null; pending: boolean } = {
+    fn: null,
+    pending: false,
+  };
+
+  const crossSeedPromise = runCrossSeed(
+    {
+      auto: cfg.includeCrossSeed,
+      dirs: [cfg.dir],
+      relays: cfg.relays,
+      watchIntervalMs: 30 * 60_000,
+      engineOptions,
+      engineFactory: input.engineFactory,
+      log: input.log,
+      seedStop: input.seedStop,
+      onRescanReady: (fn) => {
+        rescanHolder.fn = fn;
+        if (rescanHolder.pending) {
+          rescanHolder.pending = false;
+          void fn();
+        }
+      },
+    },
+    write,
+  );
+
   // Pull selected endangered models sequentially via pinned HTTPS WebSeeds (SHA-256 verified)
+  // and immediately trigger the running seeder daemon to adopt each verified model.
   const pulled: { modelId: string; ok: boolean; bytes: number }[] = [];
   for (const item of plan.picked) {
+    if (stopRequested) break;
     const dest = path.join(cfg.dir, safeModelFolder(item.modelId));
     input.log?.(
       `pledge: rescuing ${item.modelId} (${fmtSize(item.totalSize)}, S:${item.seeders} L:${item.leechers}) → ${dest}\n`,
@@ -642,11 +750,20 @@ export async function runPledge(
           downloadOut += s;
         },
       );
-      pulled.push({ modelId: item.modelId, ok: code === 0, bytes: item.totalSize });
-      if (code !== 0) {
-        input.log?.(`pledge: warn: ${item.modelId} did not fully verify; skipping\n`);
+      pulled.push({ modelId: item.modelId, ok: code === 0, bytes: code === 0 ? item.totalSize : 0 });
+      if (code === 0) {
+        input.log?.(`pledge: verified ${item.modelId} — adopting into live seeder now\n`);
+        if (rescanHolder.fn) {
+          await rescanHolder.fn();
+        } else {
+          rescanHolder.pending = true;
+        }
+      } else {
+        await removePartialFiles(dest);
+        input.log?.(`pledge: warn: ${item.modelId} did not fully verify; cleaned partials and skipping\n`);
       }
     } catch (err) {
+      await removePartialFiles(dest);
       pulled.push({ modelId: item.modelId, ok: false, bytes: 0 });
       input.log?.(
         `pledge: warn: failed pulling ${item.modelId} (${err instanceof Error ? err.message : String(err)}); continuing\n`,
@@ -673,26 +790,10 @@ export async function runPledge(
     ) + "\n",
   );
 
-  // Hand off cfg.dir + any local stores into unified rate-limited BitTorrent seeder daemon
-  const engineOptions: EngineOptions = {
-    dht: true,
-    torrentPort: cfg.btPort,
-    maxConns: cfg.maxConns,
-    uploadLimit: cfg.uploadLimitBytes,
-    downloadLimit: cfg.downloadLimitBytes,
-  };
-
-  return await runCrossSeed(
-    {
-      auto: cfg.includeCrossSeed,
-      dirs: [cfg.dir],
-      relays: cfg.relays,
-      watchIntervalMs: 30 * 60_000,
-      engineOptions,
-      engineFactory: input.engineFactory,
-      log: input.log,
-      seedStop: input.seedStop,
-    },
-    write,
-  );
+  try {
+    return await crossSeedPromise;
+  } finally {
+    process.off("SIGINT", onStop);
+    process.off("SIGTERM", onStop);
+  }
 }

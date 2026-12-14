@@ -61,7 +61,7 @@ import { parseArgs, flag, flagAll, hasFlag, relayList, type ParsedArgs } from ".
 
 const USAGE = [
   "usage (NostrFace CLI — https://nostrface.co):",
-  "  nf pull|download <org/name> --dir ./models [--revision sha] [--author npub]... [--relay ws://a | --relays a,b]",
+  "  nf pull|download <org/name> [--dir ./org/name] [--revision sha] [--author npub]... [--relay ws://a | --relays a,b]",
   "       [--no-p2p] [--no-dht] [--tracker url]... [--peer-timeout 15s] [--upload-limit 10M] [--download-limit 50M] [--bt-port 51413] [--max-conns 55] [--seed [--seed-ratio N] [--seed-time 1h]]",
   "  nf run <org/name|infohash> [--dir ./models] [--runtime auto|llama-server|llama-cli|mlx-lm|vllm|ollama] [--file quant.gguf] [--port 8080] [--chat] [--dry-run] [-- <runtime args>]",
   "  nf seed <dir> --id <org/name> [--torrent f.torrent] [--name N] [--piece-length N] [--upload-limit 10M] [--bt-port 51413] [--max-conns 55] [--seed-ratio N] [--seed-time 1h]",
@@ -183,6 +183,15 @@ function envRelays(): string[] {
 
 function envNsec(): string | undefined {
   return process.env.NF_NSEC ?? process.env.OW_NSEC;
+}
+
+/** Default local output folder for `nf pull <org/name>` when `--dir` is omitted. */
+export function defaultPullDir(modelId: string): string {
+  const parts = modelId
+    .split("/")
+    .map((seg) => seg.trim().replace(/[^a-zA-Z0-9._-]+/g, "_"))
+    .filter((seg) => seg.length > 0 && seg !== "." && seg !== "..");
+  return parts.length > 0 ? path.join(".", ...parts) : ".";
 }
 
 export async function main(argv: string[]): Promise<number> {
@@ -332,7 +341,7 @@ export async function main(argv: string[]): Promise<number> {
     case "download": {
       const modelId = args.positional[0];
       if (!modelId) throw new Error(USAGE);
-      const dir = flag(args, "dir") ?? ".";
+      const dir = flag(args, "dir") ?? defaultPullDir(modelId);
       const relays = relayList(args);
       return await runDownload(
         {

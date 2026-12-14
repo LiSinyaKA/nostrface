@@ -63,6 +63,7 @@ import {
   resolvePreviewUrl,
 } from "../components/FilePreview";
 import { resolveHealth } from "../lib/health";
+import { displayWebSeedsFor } from "../lib/webseed";
 import {
   downloadCommandFor,
   humanSize,
@@ -76,16 +77,21 @@ type DetailTab = "card" | "files" | "comments" | "seeding" | "reports";
 type DownloadTab = "cli" | "bittorrent" | "webseeds";
 
 function resolveFromCache(infoHash: string): ParsedModelEvent | null {
-  return getCachedModel(infoHash) ?? null;
+  return infoHash ? getCachedModel(infoHash) ?? null : null;
 }
 
-export default function ModelDetail() {
-  const { infohash = "" } = useParams();
+export default function ModelDetail({ routeType }: { routeType?: "model" | "dataset" } = {}) {
+  const { infohash = "", org = "", repo = "" } = useParams();
+  const targetModelId = org && repo ? `${org}/${repo}` : "";
+  const routeKey = infohash ? `h:${infohash.toLowerCase()}` : `d:${routeType ?? "any"}:${targetModelId.toLowerCase()}`;
+
   const [copied, setCopied] = useState<string | null>(null);
   const [tab, setTab] = useState<DetailTab>("card");
   const [downloadTab, setDownloadTab] = useState<DownloadTab>("cli");
   const [autoSeed, setAutoSeed] = useState(true);
-  const [resolved, setResolved] = useState<ParsedModelEvent | null>(null);
+  const [resolved, setResolved] = useState<ParsedModelEvent | null>(() =>
+    resolveFromCache(infohash),
+  );
   const [previewFile, setPreviewFile] = useState<{ name: string; size: number; sha256?: string } | null>(null);
   const previewAnchorRef = useRef<HTMLDivElement | null>(null);
 
@@ -102,21 +108,39 @@ export default function ModelDetail() {
     return () => cancelAnimationFrame(raf);
   }, [previewFile, tab]);
 
+  const catalog = useCatalogIndex();
+  const catalogMatch = targetModelId
+    ? catalog.byModelId.get(targetModelId.toLowerCase())
+    : undefined;
+  const effectiveHash = infohash
+    ? infohash.toLowerCase()
+    : catalogMatch && (!routeType || catalogMatch.type === routeType)
+      ? catalogMatch.infoHashHex.toLowerCase()
+      : "";
+
   useEffect(() => {
-    setResolved(resolveFromCache(infohash));
+    setResolved(resolveFromCache(effectiveHash));
     setPreviewFile(null);
     setTab("card");
     window.scrollTo({ top: 0, behavior: "instant" });
-  }, [infohash]);
+  }, [routeKey, effectiveHash]);
 
-  const catalog = useCatalogIndex();
+  const feedFilter: { tagFilter: Record<string, string[]> } | undefined = resolved
+    ? undefined
+    : effectiveHash
+      ? { tagFilter: { x: [effectiveHash] } }
+      : targetModelId
+        ? { tagFilter: { d: [targetModelId] } }
+        : undefined;
 
-  const { models, status } = useModelFeed(
-    resolved ? undefined : { tagFilter: { x: [infohash.toLowerCase()] } },
-  );
+  const { models, status } = useModelFeed(feedFilter);
   useEffect(() => {
-    if (!resolved && models.length > 0) setResolved(models[0]);
-  }, [models, resolved]);
+    if (resolved || models.length === 0) return;
+    const matching = routeType ? models.filter((x) => x.type === routeType) : models;
+    const pool = matching.length > 0 ? matching : models;
+    const best = [...pool].sort((a, b) => b.event.created_at - a.event.created_at)[0];
+    if (best) setResolved(best);
+  }, [models, resolved, routeType]);
 
   const follows = loadFollows();
   const followed = resolved ? follows.includes(resolved.event.pubkey) : false;
@@ -241,10 +265,10 @@ export default function ModelDetail() {
       <main className="mx-auto max-w-[1440px] px-4 sm:px-6 py-10 space-y-4">
         <Panel className="p-8 text-center font-mono text-xs text-ink-dim">
           {status === "connecting"
-            ? "querying relays for this infohash…"
+            ? `querying relays for ${targetModelId || infohash}…`
             : status === "error"
               ? "no relay reachable — open Settings and configure a relay"
-              : `no kind-2003 event found for ${infohash}`}
+              : `no kind-2003 event found for ${targetModelId || infohash}`}
         </Panel>
         <Link to="/discover" className="font-mono text-xs text-primary hover:underline inline-block">
           ← Back to Discover
@@ -257,8 +281,9 @@ export default function ModelDetail() {
   const magnet = magnetFor(m);
   const shaCount = m.files.filter((f) => f.sha256).length;
   const health = resolveHealth(m, healthIndex);
-  const flatSeeds = m.webSeedEntries.filter((w) => w.flat);
-  const bep19Seeds = m.webSeedEntries.filter((w) => !w.flat);
+  const webSeedList = displayWebSeedsFor(m);
+  const flatSeeds = webSeedList.filter((w) => w.flat);
+  const bep19Seeds = webSeedList.filter((w) => !w.flat);
   const downloadCmd = downloadCommandFor(m, autoSeed);
   const httpsOnlyCmd = `${downloadCommandFor(m, false)} --no-p2p`;
   const upstreamRevUrl =
@@ -286,7 +311,12 @@ export default function ModelDetail() {
             {orgPart && (
               <>
                 <span>/</span>
-                <span>{orgPart}</span>
+                <Link
+                  to={`/search?q=${encodeURIComponent(orgPart)}`}
+                  className="hover:text-primary"
+                >
+                  {orgPart}
+                </Link>
               </>
             )}
             <span>/</span>
@@ -597,13 +627,13 @@ export default function ModelDetail() {
               </div>
             </div>
 
-            {m.webSeedEntries.length === 0 ? (
+            {webSeedList.length === 0 ? (
               <p className="font-mono text-xs text-ink-faint">
                 No HTTP WebSeed URLs published on this kind-2003 event — use CLI Pull or BitTorrent to fetch from P2P peers.
               </p>
             ) : (
               <div className="space-y-1.5">
-                {m.webSeedEntries.map((w) => (
+                {webSeedList.map((w) => (
                   <div
                     key={w.url}
                     className="flex items-center justify-between gap-2 rounded border border-edge bg-panel-subtle px-3 py-2 font-mono text-xs"

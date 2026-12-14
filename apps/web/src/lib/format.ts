@@ -47,8 +47,12 @@ export function relativeTime(unixSeconds: number, nowMs = Date.now()): string {
   return new Date(unixSeconds * 1000).toISOString().slice(0, 10);
 }
 
-export function downloadCommandFor(m: ParsedModelEvent, includeSeed = true): string {
-  const rev = m.revision ? ` --revision ${m.revision}` : "";
+export function downloadCommandFor(
+  m: ParsedModelEvent,
+  includeSeed = true,
+  includeRevision = false,
+): string {
+  const rev = includeRevision && m.revision ? ` --revision ${m.revision.slice(0, 12)}` : "";
   const seed = includeSeed ? " --seed" : "";
   return `nf pull ${m.modelId}${rev}${seed}`;
 }

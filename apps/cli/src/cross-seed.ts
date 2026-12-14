@@ -82,6 +82,8 @@ export interface CrossSeedInput {
   log?: (s: string) => void;
   /** test hook: override auto-discovered stores */
   defaultRoots?: ScanRoot[];
+  /** optional callback invoked once the daemon is ready, returning an imperative rescan trigger */
+  onRescanReady?: (rescan: () => Promise<void>) => void;
   /** test hook: resolves when seeding should stop */
   seedStop?: Promise<void>;
 }
@@ -715,6 +717,7 @@ export async function runCrossSeed(
       let poll: NodeJS.Timeout | undefined;
       let watchTimer: NodeJS.Timeout | undefined;
       let scanning = false;
+      let rescanQueued = false;
 
       const finish = () => {
         if (done) return;
@@ -725,6 +728,40 @@ export async function runCrossSeed(
         process.off("SIGINT", finish);
         process.off("SIGTERM", finish);
         resolve();
+      };
+
+      const runRescan = async (): Promise<void> => {
+        if (done) return;
+        if (scanning) {
+          rescanQueued = true;
+          return;
+        }
+        scanning = true;
+        try {
+          do {
+            rescanQueued = false;
+            if (done) break;
+            const next = await scanOnce(activeHashes);
+            if (!done && next.readyToSeed.length > 0) {
+              const added = await startBatch(next.readyToSeed, next.results);
+              if (added > 0) {
+                write(
+                  JSON.stringify({
+                    ok: true,
+                    event: "watch-adopted",
+                    added,
+                    seedingCount: sessions.length,
+                    results: next.results,
+                  }) + "\n",
+                );
+              }
+            }
+          } while (rescanQueued && !done);
+        } catch (err) {
+          input.log?.(`cross-seed: watch rescan error: ${err instanceof Error ? err.message : String(err)}\n`);
+        } finally {
+          scanning = false;
+        }
       };
 
       process.on("SIGINT", finish);
@@ -746,32 +783,11 @@ export async function runCrossSeed(
         }, 500);
       }
       if (input.watchIntervalMs !== undefined && input.watchIntervalMs > 0) {
-        watchTimer = setInterval(async () => {
-          if (done || scanning) return;
-          scanning = true;
-          try {
-            const next = await scanOnce(activeHashes);
-            if (!done && next.readyToSeed.length > 0) {
-              const added = await startBatch(next.readyToSeed, next.results);
-              if (added > 0) {
-                write(
-                  JSON.stringify({
-                    ok: true,
-                    event: "watch-adopted",
-                    added,
-                    seedingCount: sessions.length,
-                    results: next.results,
-                  }) + "\n",
-                );
-              }
-            }
-          } catch (err) {
-            input.log?.(`cross-seed: watch rescan error: ${err instanceof Error ? err.message : String(err)}\n`);
-          } finally {
-            scanning = false;
-          }
+        watchTimer = setInterval(() => {
+          void runRescan();
         }, input.watchIntervalMs);
       }
+      input.onRescanReady?.(runRescan);
     });
 
     let totalUploaded = 0;

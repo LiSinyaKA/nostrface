@@ -11,13 +11,14 @@ import { AsciiHealthBar, Chip, CopyCommand, Panel } from "./ui";
 import { TrustBadge, TypeBadge } from "./HealthBadge";
 import { downloadCommandFor, humanSize, truncHex } from "../lib/format";
 import { NO_HEALTH, type ModelHealth } from "../lib/health";
+import { bep19WebSeedsFor } from "../lib/webseed";
 
 export const ellipsis = "overflow-hidden text-ellipsis whitespace-nowrap";
 
 /** Magnet with v1 + (when published) v2 infohash, trackers and BEP-19 web seeds.
  *  Flat (HF resolve-layout) seeds are left out: BEP-19 clients would misread them. */
 export function magnetFor(m: ParsedModelEvent): string {
-  const bep19 = (m.webSeedEntries ?? []).filter((w) => !w.flat).map((w) => w.url);
+  const bep19 = bep19WebSeedsFor(m);
   try {
     return createMagnet({
       infoHashHex: /^[0-9a-f]{40}$/i.test(m.infoHashHex) ? m.infoHashHex : undefined,

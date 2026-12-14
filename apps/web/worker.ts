@@ -507,6 +507,158 @@ function buildSitemapXml(stats: RelayStats | null): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
 }
 
+const MAX_PAD_BYTES = 256 * 1024 * 1024; // 256 MiB (max PirateFace/BEP-52 piece size)
+const ZERO_CHUNK = new Uint8Array(64 * 1024);
+
+function makeZeroStream(length: number): ReadableStream<Uint8Array> {
+  let remaining = length;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (remaining <= 0) {
+        controller.close();
+        return;
+      }
+      const n = Math.min(remaining, ZERO_CHUNK.byteLength);
+      controller.enqueue(n === ZERO_CHUNK.byteLength ? ZERO_CHUNK : ZERO_CHUNK.subarray(0, n));
+      remaining -= n;
+    },
+  });
+}
+
+function parseByteRange(header: string | null, total: number): { start: number; end: number } | "invalid" | null {
+  if (!header) return null;
+  const m = header.trim().match(/^bytes=(\d*)-(\d*)$/i);
+  if (!m) return "invalid";
+  const [, rawStart, rawEnd] = m;
+  if (!rawStart && !rawEnd) return "invalid";
+  if (total === 0) return "invalid";
+  let start: number;
+  let end: number;
+  if (!rawStart) {
+    const suffix = Number(rawEnd);
+    if (!Number.isSafeInteger(suffix) || suffix <= 0) return "invalid";
+    start = Math.max(0, total - suffix);
+    end = total - 1;
+  } else {
+    start = Number(rawStart);
+    end = rawEnd ? Math.min(total - 1, Number(rawEnd)) : total - 1;
+  }
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || start > end || start >= total) {
+    return "invalid";
+  }
+  return { start, end };
+}
+
+/**
+ * Stateless BEP-19 WebSeed adapter:
+ *   GET/HEAD /ws/<model|dataset>/<org>/<repo>/<rev>/<torrent-name>/<rel-path...>
+ *   - `.pad/<len>` or PirateFace `.pad/<n>-<len>` → virtual zero bytes (200/206, O(1) RAM)
+ *   - Real files (preserving nested subdirectories) → 302 redirect straight to HF CDN (0 bandwidth cost)
+ */
+function handleBep19WebSeed(request: Request, pathname: string): Response | null {
+  if (!pathname.startsWith("/ws/")) return null;
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method Not Allowed", { status: 405, headers: { Allow: "GET, HEAD" } });
+  }
+  const rest = pathname.slice("/ws/".length);
+  const rawSegs = rest.split("/");
+  if (rawSegs.length < 5) {
+    return new Response("NostrFace BEP-19 WebSeed: expected /ws/<model|dataset>/<org>/<repo>/<rev>/<torrent>/<file>", {
+      status: 400,
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
+  const [kind, org, repo, rev, ...tail] = rawSegs;
+  const SAFE = /^[A-Za-z0-9._-]+$/;
+  if ((kind !== "model" && kind !== "dataset") || !SAFE.test(org) || !SAFE.test(repo) || !SAFE.test(rev)) {
+    return new Response("Invalid WebSeed coordinates", { status: 400 });
+  }
+
+  let decodedTail: string[];
+  try {
+    decodedTail = tail.filter((s) => s.length > 0).map((s) => decodeURIComponent(s));
+  } catch {
+    return new Response("Malformed path encoding", { status: 400 });
+  }
+  if (decodedTail.length === 0) {
+    return new Response("Missing file path", { status: 400 });
+  }
+
+  // BEP-19 multi-file clients prepend `<torrent-name>/` before `<rel-path>`, whereas
+  // flat/direct HTTP callers pass `<rel-path>` directly (e.g. `1_Pooling/config.json`).
+  // Strip `decodedTail[0]` only when it is a torrent root name or precedes `.pad/`,
+  // preserving real subdirectories cleanly.
+  const firstLow = decodedTail[0].toLowerCase();
+  const orgLow = org.toLowerCase();
+  const repoLow = repo.toLowerCase();
+  const looksLikeTorrentName =
+    decodedTail.length >= 2 &&
+    (decodedTail[1] === ".pad" ||
+      firstLow === repoLow ||
+      firstLow === `${orgLow}--${repoLow}` ||
+      firstLow === `${orgLow}-${repoLow}` ||
+      firstLow === `${orgLow}_${repoLow}` ||
+      firstLow.startsWith(`${orgLow}--${repoLow}@`) ||
+      firstLow.startsWith(`${repoLow}@`));
+  const relSegs = looksLikeTorrentName ? decodedTail.slice(1) : decodedTail;
+  if (relSegs.some((s) => s === "" || s === ".." || s === ".")) {
+    return new Response("Invalid file path", { status: 400 });
+  }
+  const relPath = relSegs.join("/");
+
+  // Virtual BEP-47 zero-padding files: `.pad/<len>` (bare) or `.pad/<n>-<len>` (PirateFace indexed)
+  const padMatch = relPath.match(/^\.pad\/(?:\d+-)?(\d+)$/);
+  if (padMatch) {
+    const padLen = Number(padMatch[1]);
+    if (!Number.isSafeInteger(padLen) || padLen < 0 || padLen > MAX_PAD_BYTES) {
+      return new Response("Invalid pad length", { status: 400 });
+    }
+    const baseHeaders: Record<string, string> = {
+      "Content-Type": "application/octet-stream",
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "Access-Control-Allow-Origin": "*",
+    };
+    const range = parseByteRange(request.headers.get("Range"), padLen);
+    if (range === "invalid") {
+      return new Response("Range Not Satisfiable", {
+        status: 416,
+        headers: { ...baseHeaders, "Content-Range": `bytes */${padLen}` },
+      });
+    }
+    if (range) {
+      const sliceLen = range.end - range.start + 1;
+      return new Response(request.method === "HEAD" ? null : makeZeroStream(sliceLen), {
+        status: 206,
+        headers: {
+          ...baseHeaders,
+          "Content-Range": `bytes ${range.start}-${range.end}/${padLen}`,
+          "Content-Length": String(sliceLen),
+        },
+      });
+    }
+    return new Response(request.method === "HEAD" ? null : makeZeroStream(padLen), {
+      status: 200,
+      headers: {
+        ...baseHeaders,
+        "Content-Length": String(padLen),
+      },
+    });
+  }
+
+  const encodedRel = relSegs.map((s) => encodeURIComponent(s)).join("/");
+  const hfPrefix = kind === "dataset" ? "datasets/" : "";
+  const location = `https://huggingface.co/${hfPrefix}${org}/${repo}/resolve/${rev}/${encodedRel}`;
+  return new Response(null, {
+    status: 302,
+    headers: {
+      Location: location,
+      "Cache-Control": "public, max-age=3600",
+      "Access-Control-Allow-Origin": "*",
+    },
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionCtx): Promise<Response> {
     const url = new URL(request.url);
@@ -528,6 +680,10 @@ export default {
         },
       });
     }
+
+    // Stateless BEP-19 WebSeed adapter (/ws/<model|dataset>/<org>/<repo>/<rev>/<torrent>/<path>)
+    const wsRes = handleBep19WebSeed(request, pathname);
+    if (wsRes) return wsRes;
 
     if (pathname === "/llms.txt") {
       const stats = await fetchRelayJson<RelayStats>("/stats.json", 120, ctx);
@@ -726,8 +882,29 @@ export default {
       relayUrl: "wss://relay.nostrface.co",
     };
 
+    const cleanPath = pathname.replace(/\/+$/, "") || "/";
+    const RESERVED_FIRST_SEGS = new Set([
+      "api",
+      "og",
+      "ws",
+      "model",
+      "p",
+      "discover",
+      "search",
+      "swarm",
+      "publish",
+      "cli",
+      "settings",
+      "donate",
+      "donation",
+      "privacy",
+      "terms",
+      "assets",
+      "releases",
+    ]);
+
     const modelMatch = pathname.match(/^\/model\/([0-9a-f]{40,64})\/?$/i);
-    const matchedModel =
+    let matchedModel =
       modelMatch && stats
         ? stats.archives.find(
             (a) =>
@@ -736,7 +913,38 @@ export default {
           )
         : undefined;
 
-    const cleanPath = pathname.replace(/\/+$/, "") || "/";
+    // Support Hugging Face / OpenFace style URLs:
+    //   /datasets/<org>/<repo>, /models/<org>/<repo>, and /<org>/<repo>
+    if (!matchedModel && stats) {
+      let targetType: "model" | "dataset" | null = null;
+      let targetId: string | null = null;
+      try {
+        const typedMatch = cleanPath.match(/^\/(datasets|models)\/([^/]+)\/([^/]+)$/i);
+        if (typedMatch) {
+          targetType = typedMatch[1].toLowerCase() === "datasets" ? "dataset" : "model";
+          targetId = `${decodeURIComponent(typedMatch[2])}/${decodeURIComponent(typedMatch[3])}`.toLowerCase();
+        } else {
+          const directMatch = cleanPath.match(/^\/([^/]+)\/([^/]+)$/);
+          if (directMatch && !RESERVED_FIRST_SEGS.has(directMatch[1].toLowerCase())) {
+            targetId = `${decodeURIComponent(directMatch[1])}/${decodeURIComponent(directMatch[2])}`.toLowerCase();
+          }
+        }
+      } catch {
+        targetId = null;
+      }
+      if (targetId) {
+        const hits = stats.archives.filter(
+          (a) =>
+            a.modelId.toLowerCase() === targetId &&
+            (!targetType || a.type === targetType),
+        );
+        if (hits.length > 0) {
+          hits.sort((a, b) => b.createdAt - a.createdAt);
+          matchedModel = hits[0];
+        }
+      }
+    }
+
     const query = url.searchParams.get("q") ?? "";
     const profileMatch = cleanPath.match(/^\/p\/([^/]+)$/i);
     const matchedProfile = profileMatch

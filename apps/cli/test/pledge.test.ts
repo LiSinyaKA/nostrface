@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { rm, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { parseDiskSize, pickPledgeModels, runPledge, type StatsArchiveEntry } from "../src/pledge.js";
-import { main } from "../src/cli.js";
+import { dirUsageBytes, parseDiskSize, pickPledgeModels, runPledge, type StatsArchiveEntry } from "../src/pledge.js";
+import { defaultPullDir, main } from "../src/cli.js";
 import { makeFixtureDir } from "./helpers.js";
 
 const cleanups: (() => Promise<void>)[] = [];
@@ -152,5 +152,18 @@ describe("nf pledge", () => {
     expect(code).toBe(0);
     const codeShort = await main(["pledge", "-h"]);
     expect(codeShort).toBe(0);
+  });
+
+  it("ignores orphaned .part files in disk usage quota and defaults `nf pull` dir to ./org/repo", async () => {
+    const tmp = await makeFixtureDir("pledge-part");
+    cleanups.push(() => rm(tmp, { recursive: true, force: true }));
+    await mkdir(path.join(tmp, "mistral"), { recursive: true });
+    await writeFile(path.join(tmp, "mistral", "config.json"), Buffer.alloc(1024));
+    await writeFile(path.join(tmp, "mistral", "weights.safetensors.part"), Buffer.alloc(50_000));
+    await writeFile(path.join(tmp, "mistral", "temp.incomplete"), Buffer.alloc(12_000));
+
+    expect(await dirUsageBytes(tmp)).toBe(1024);
+    expect(defaultPullDir("jondurbin/bagel-34b-v0.2")).toBe(path.join(".", "jondurbin", "bagel-34b-v0.2"));
+    expect(defaultPullDir("cais/mmlu")).toBe(path.join(".", "cais", "mmlu"));
   });
 });

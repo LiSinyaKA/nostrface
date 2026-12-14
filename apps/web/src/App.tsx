@@ -57,6 +57,9 @@ export default function App() {
           <Route path="/terms" element={<Terms />} />
           <Route path="/donate" element={<Donate />} />
           <Route path="/donation" element={<Donate />} />
+          <Route path="/datasets/:org/:repo" element={<ModelDetail routeType="dataset" />} />
+          <Route path="/models/:org/:repo" element={<ModelDetail routeType="model" />} />
+          <Route path="/:org/:repo" element={<ModelDetail />} />
           <Route
             path="*"
             element={
