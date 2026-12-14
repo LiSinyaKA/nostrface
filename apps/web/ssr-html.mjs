@@ -363,15 +363,8 @@ export function renderCliSsr(opts) {
 <h1>nf CLI &amp; Node Toolkit</h1>
 <p class="lead">Pull, SHA-256 verify, publish, and seed open-weight models &amp; datasets from the terminal or CI. Zero-runtime Rust &amp; Go single binaries available (no Node.js required).</p>
 <div class="nf-ssr-box">
-  <div class="nf-ssr-sub">1. ZERO-RUNTIME SINGLE BINARIES (RUST / GO — NO NODE.JS REQUIRED)</div>
-  ${
-    opts.isOnion
-      ? `<code class="nf-ssr-cmd"><b>$</b> ${escapeHtml(installCmd)}</code>`
-      : `<code class="nf-ssr-cmd"><b>$</b> mkdir -p ~/.local/bin &amp;&amp; T=$(uname -ms | sed 's/Darwin arm64/aarch64-apple-darwin/;s/Darwin x86_64/x86_64-apple-darwin/;s/Linux x86_64/x86_64-unknown-linux-gnu/;s/Linux aarch64/aarch64-unknown-linux-gnu/') &amp;&amp; curl -fsSL "https://github.com/nostrface/nf-rs/releases/download/v0.1.0/nf-v0.1.0-\${T}.tar.gz" | tar -xz -C ~/.local/bin nf</code>
-  <code class="nf-ssr-cmd"><b>$</b> mkdir -p ~/.local/bin &amp;&amp; OS=$(uname -s | tr A-Z a-z) ARCH=$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/') &amp;&amp; curl -fsSL "https://github.com/nostrface/nf-go/releases/latest/download/nf-\${OS}-\${ARCH}" -o ~/.local/bin/nf &amp;&amp; chmod +x ~/.local/bin/nf</code>
-  <div class="nf-ssr-sub" style="margin-top:14px">OR NODE.JS 22+ BUNDLE (INCLUDES nf-relay)</div>
-  <code class="nf-ssr-cmd"><b>$</b> ${escapeHtml(installCmd)}</code>`
-  }
+  <div class="nf-ssr-sub">1. ONE-LINE INSTALL (ZERO RUNTIME — NO NODE.JS REQUIRED)</div>
+  <code class="nf-ssr-cmd"><b>$</b> ${escapeHtml(installCmd)}</code>
   <div class="nf-ssr-sub" style="margin-top:14px">2. SEARCH, PULL, SERVE AS HF_ENDPOINT, OR RUN LOCALLY</div>
   <code class="nf-ssr-cmd"><b>$</b> nf search "qwen"</code>
   <code class="nf-ssr-cmd"><b>$</b> nf pull Qwen/Qwen4-35B-A3B --seed</code>
