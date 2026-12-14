@@ -35,8 +35,17 @@ import { createHash } from "node:crypto";
 import { Readable } from "node:stream";
 
 import { nip19 } from "nostr-tools";
-import { RelayPool, createMagnet, parseModelEvent, sha256File } from "@nostrface/core/node";
-import type { ParsedModelEvent, WebSeed } from "@nostrface/core/node";
+import {
+  RelayPool,
+  createMagnet,
+  findSlice,
+  parseModelEvent,
+  partitionModelSlices,
+  sha256File,
+  type ModelSlice,
+  type ParsedModelEvent,
+  type WebSeed,
+} from "@nostrface/core/node";
 
 import { hfToken } from "./hf.js";
 import { magnetForEvent } from "./magnet.js";
@@ -75,6 +84,10 @@ export interface DownloadInput {
   relays: string[];
   /** upstream commit to pin (exact, or unique prefix >= 7 chars) */
   revision?: string;
+  /** optional BEP-47/52 piece-aligned slice ID (e.g. "s00", "s03") to fetch & seed only that slice */
+  slice?: string;
+  /** override target slice byte size (default 8 GiB, used by tests) */
+  sliceTargetBytes?: number;
   /** trusted publisher pubkeys (hex or npub); empty = any */
   authors?: string[];
   /** use the BitTorrent engine (default true; `--no-p2p` disables) */
@@ -451,6 +464,23 @@ export async function runDownload(
     return 1;
   }
 
+  const allSlices = partitionModelSlices(parsed.files, input.sliceTargetBytes);
+  let chosenSlice: ModelSlice | null = null;
+  if (input.slice) {
+    chosenSlice = findSlice(allSlices, input.slice);
+    if (!chosenSlice) {
+      write(
+        JSON.stringify({
+          ok: false,
+          error: `unknown slice "${input.slice}" for ${input.modelId} (${allSlices.length} slice(s) available)`,
+          availableSlices: allSlices.map((s) => ({ id: s.id, files: s.files.length, size: s.totalSize })),
+        }) + "\n",
+      );
+      return 1;
+    }
+  }
+  const targetFiles = chosenSlice ? chosenSlice.files : parsed.files;
+
   const magnet = magnetForEvent(parsed);
   const common = {
     modelId: input.modelId,
@@ -459,6 +489,14 @@ export async function runDownload(
     infoHash: parsed.infoHashHex,
     infoHashV2: parsed.infoHashV2,
     magnet,
+    ...(chosenSlice
+      ? {
+          slice: chosenSlice.id,
+          totalSlices: allSlices.length,
+          sliceFiles: chosenSlice.files.length,
+          sliceSize: chosenSlice.totalSize,
+        }
+      : {}),
   };
   const warnings: string[] = [];
   const log = input.log;
@@ -490,7 +528,7 @@ export async function runDownload(
         ok: true,
         needs_torrent_client: true,
         ...common,
-        files: parsed.files,
+        files: targetFiles,
         warnings,
         reason: "no web seeds published and no BitTorrent engine; use a torrent client with the magnet",
       }) + "\n",
@@ -506,11 +544,16 @@ export async function runDownload(
       // peers only: HTTP seeds are served by step 2 (see header)
       const engineMagnet = createMagnet({ infoHashHex: v1, name: input.modelId, trackers });
       const metadataTimeoutMs = input.peerTimeoutMs ?? (httpSeeds.length > 0 ? 15_000 : 120_000);
-      log?.(`p2p: ${engine.name} [${engine.transports.join(",")}] looking for peers (${metadataTimeoutMs / 1000}s)\n`);
+      log?.(
+        `p2p: ${engine.name} [${engine.transports.join(",")}] looking for peers` +
+          (chosenSlice ? ` (slice ${chosenSlice.id}: ${chosenSlice.files.length} file(s))` : "") +
+          ` (${metadataTimeoutMs / 1000}s)\n`,
+      );
       fetchRes = await engine.fetch({
         magnet: engineMagnet,
         dir,
         seed: input.seed !== undefined,
+        selectFiles: chosenSlice ? chosenSlice.files.map((f) => f.name) : undefined,
         announce: input.trackers,
         metadataTimeoutMs,
         stallTimeoutMs: input.stallTimeoutMs,
@@ -541,7 +584,7 @@ export async function runDownload(
     }
 
     // ---- 3a. verify what is already on disk (from P2P or prior partial run) ----
-    let results: DownloadFileResult[] = (await verifyAgainstEvent(parsed.files, dir)).map((r) =>
+    let results: DownloadFileResult[] = (await verifyAgainstEvent(targetFiles, dir)).map((r) =>
       r.status === "verified" && fetchRes ? { ...r, source: "p2p" as const } : r,
     );
 
@@ -551,7 +594,7 @@ export async function runDownload(
       if (fetchRes) log?.(`http: fetching ${pending.length} file(s) from web seeds\n`);
       const names = new Set(pending.map((r) => r.name));
       const httpResults = await downloadModelFiles(
-        parsed.files.filter((f) => names.has(f.name)),
+        targetFiles.filter((f) => names.has(f.name)),
         httpSeeds,
         dir,
       );
@@ -562,7 +605,7 @@ export async function runDownload(
     }
 
     const allVerified = results.every((r) => r.status === "verified");
-    const total = parsed.files.reduce((s, f) => s + f.size, 0);
+    const total = targetFiles.reduce((s, f) => s + f.size, 0);
 
     // ---- seeding ----
     let session: SeedSession | null = null;
@@ -573,14 +616,19 @@ export async function runDownload(
     if (!session && allVerified && input.seed !== undefined) {
       if (engine) {
         let torrentBuf = fetchRes?.torrent;
-        if (!torrentBuf) {
+        if (!torrentBuf && !chosenSlice) {
           log?.(`seed: rebuilding BEP-52 metainfo for ${input.modelId}…\n`);
           const { matchTorrent } = await import("./seed.js");
           const { match } = await matchTorrent(dir, parsed);
           if (match) torrentBuf = match.torrent;
         }
         if (torrentBuf) {
-          const s = await engine.seed({ torrent: torrentBuf, dir, announce: input.trackers });
+          const s = await engine.seed({
+            torrent: torrentBuf,
+            dir,
+            announce: input.trackers,
+            allowPartial: Boolean(chosenSlice),
+          });
           if (s.complete) session = s;
           else {
             await s.stop();
@@ -588,8 +636,10 @@ export async function runDownload(
           }
         } else {
           warnings.push(
-            "cannot seed: torrent metadata unavailable; run `nf seed <dir> --id " +
-              input.modelId + "` with --torrent or --piece-length",
+            chosenSlice
+              ? `slice ${chosenSlice.id} verified on disk; connect to peers with full torrent metadata to seed partial pieces`
+              : "cannot seed: torrent metadata unavailable; run `nf seed <dir> --id " +
+                input.modelId + "` with --torrent or --piece-length",
           );
         }
       } else {

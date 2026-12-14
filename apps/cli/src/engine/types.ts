@@ -36,6 +36,8 @@ export interface FetchOptions {
   dir: string;
   /** keep the torrent alive after completion (see FetchResult.session) */
   seed?: boolean;
+  /** optional relative POSIX file paths to fetch/seed exclusively (BEP-47/52 slice seeding) */
+  selectFiles?: string[];
   /** extra announce URLs */
   announce?: string[];
   /** give up if metadata hasn't arrived after this long (default 30 s) */
@@ -73,6 +75,8 @@ export interface SeedOptions {
   /** directory holding the payload at <dir>/<event file path> */
   dir: string;
   announce?: string[];
+  /** allow seeding verified pieces of a BEP-47/52 partial slice without requiring 100% of all files */
+  allowPartial?: boolean;
   onProgress?(p: Progress): void;
 }
 

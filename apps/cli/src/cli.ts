@@ -61,7 +61,7 @@ import { parseArgs, flag, flagAll, hasFlag, relayList, type ParsedArgs } from ".
 
 const USAGE = [
   "usage (NostrFace CLI — https://nostrface.co):",
-  "  nf pull|download <org/name> [--dir ./org/name] [--revision sha] [--author npub]... [--relay ws://a | --relays a,b]",
+  "  nf pull|download <org/name> [--dir ./org/name] [--slice s00] [--revision sha] [--author npub]... [--relay ws://a | --relays a,b]",
   "       [--no-p2p] [--no-dht] [--tracker url]... [--peer-timeout 15s] [--upload-limit 10M] [--download-limit 50M] [--bt-port 51413] [--max-conns 55] [--seed [--seed-ratio N] [--seed-time 1h]]",
   "  nf run <org/name|infohash> [--dir ./models] [--runtime auto|llama-server|llama-cli|mlx-lm|vllm|ollama] [--file quant.gguf] [--port 8080] [--chat] [--dry-run] [-- <runtime args>]",
   "  nf seed <dir> --id <org/name> [--torrent f.torrent] [--name N] [--piece-length N] [--upload-limit 10M] [--bt-port 51413] [--max-conns 55] [--seed-ratio N] [--seed-time 1h]",
@@ -77,7 +77,7 @@ const USAGE = [
   "  nf import <openface|pirateface> [org/name ...] [--limit N] [--type model|dataset] [--min-seeders N] [--with-health] [--scrape] [--dry-run] [--relays ws://...] [--nsec nsec1...]",
   "  nf publish <dir> --from-hf <org/name> [--dataset] [meta flags]   (HF prefill + revision pin + flat webseed)",
   "  nf comment <modelId> --content ... [--relay ws://a | --relays a,b]",
-  "  nf seed-status <modelId> [--seeding | --no-seeding] [--relay ws://a | --relays a,b]",
+  "  nf seed-status <modelId> [--slice s00]... [--seeding | --no-seeding] [--relay ws://a | --relays a,b]",
   "  nf report <modelId> --type spam|mislabeled|malware|scam|other [--relay ws://a | --relays a,b]",
   "  nf torznab --port 9117 --relay ws://a [--json]   (Torznab indexer at /api)",
 ].join("\n");
@@ -349,6 +349,7 @@ export async function main(argv: string[]): Promise<number> {
           dir,
           relays: relays.length > 0 ? relays : envRelays(),
           revision: flag(args, "revision"),
+          slice: flag(args, "slice"),
           authors: trustedAuthors(args),
           p2p: !hasFlag(args, "no-p2p"),
           peerTimeoutMs: durationFlag(args, "peer-timeout"),
@@ -656,6 +657,7 @@ export async function main(argv: string[]): Promise<number> {
           relays: relays.length > 0 ? relays : envRelays(),
           nsec,
           seeding: flag(args, "seeding") !== "false" && args.flags.get("no-seeding") === undefined,
+          slices: flagAll(args, "slice"),
           content: flag(args, "content"),
         },
         (s) => process.stdout.write(s),

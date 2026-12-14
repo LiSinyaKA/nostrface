@@ -11,13 +11,14 @@ import path from "node:path";
 import { randomBytes } from "node:crypto";
 
 import { generateSecretKey,nip19 } from "nostr-tools";
-import { parseMagnet, sha256File } from "@nostrface/core/node";
+import { parseMagnet, parseSeedingStatusEvent, sha256File } from "@nostrface/core/node";
 
 import { runPublish } from "../src/publish.js";
 import { runVerify } from "../src/verify.js";
 import { runSearch } from "../src/search.js";
 import { runInfo } from "../src/info.js";
 import { runDownload } from "../src/download.js";
+import { runSeedStatus } from "../src/social.js";
 import {
   makeFixtureDir,
   writeModelDir,
@@ -336,5 +337,86 @@ describe("ow download", () => {
     const out = JSON.parse(box.out);
     expect(out.needs_torrent_client).toBe(true);
     expect(out.magnet.startsWith("magnet:?xt=urn:btih:")).toBe(true);
+  });
+
+  it("pulls and verifies a single BEP-47/52 slice (--slice) and announces slice seed-status", async () => {
+    const relay = await startTestRelay();
+    cleanups.push(relay.close);
+    const seedDir = await makeFixtureDir("slice-seed");
+    cleanups.push(() => rm(seedDir, { recursive: true, force: true }));
+    await writeFile(path.join(seedDir, "a-shard.bin"), Buffer.alloc(6000, 0xaa));
+    await writeFile(path.join(seedDir, "b-shard.bin"), Buffer.alloc(6000, 0xbb));
+    await writeFile(path.join(seedDir, "c-shard.bin"), Buffer.alloc(6000, 0xcc));
+
+    const server = await startStaticServer(seedDir);
+    cleanups.push(server.close);
+    const secret = generateSecretKey();
+    const pub = capture();
+    await runPublish(
+      {
+        dir: seedDir,
+        modelId: "acme/sliced-model",
+        relays: [relay.url],
+        nsec: nip19.nsecEncode(secret),
+        webSeeds: [server.url],
+        pieceLength: 16384,
+      },
+      pub.write,
+    );
+
+    const outDir = await makeFixtureDir("slice-out");
+    cleanups.push(() => rm(outDir, { recursive: true, force: true }));
+    const dBox = capture();
+    const dCode = await runDownload(
+      {
+        modelId: "acme/sliced-model",
+        dir: outDir,
+        relays: [relay.url],
+        p2p: false,
+        slice: "s01",
+        sliceTargetBytes: 8000, // 3 slices: s00=[a], s01=[b], s02=[c]
+      },
+      dBox.write,
+    );
+    expect(dCode).toBe(0);
+    const dOut = JSON.parse(dBox.out);
+    expect(dOut.ok).toBe(true);
+    expect(dOut.slice).toBe("s01");
+    expect(dOut.totalSlices).toBe(3);
+    expect(dOut.results.map((r: { name: string }) => r.name)).toEqual(["b-shard.bin"]);
+    expect(dOut.results[0].status).toBe("verified");
+    // Ensure s00/s02 files were NOT downloaded
+    await expect(readFile(path.join(outDir, "a-shard.bin"))).rejects.toThrow();
+
+    // Unknown slice fails cleanly with availableSlices
+    const badBox = capture();
+    const badCode = await runDownload(
+      {
+        modelId: "acme/sliced-model",
+        dir: outDir,
+        relays: [relay.url],
+        p2p: false,
+        slice: "s99",
+        sliceTargetBytes: 8000,
+      },
+      badBox.write,
+    );
+    expect(badCode).toBe(1);
+    expect(JSON.parse(badBox.out).availableSlices).toHaveLength(3);
+
+    // Announce partial slice seeding on Nostr (kind:2005 with ["slice", "s01"])
+    const stBox = capture();
+    const stCode = await runSeedStatus(
+      {
+        modelId: "acme/sliced-model",
+        relays: [relay.url],
+        nsec: nip19.nsecEncode(secret),
+        slices: ["s1", "s02"],
+      },
+      stBox.write,
+    );
+    expect(stCode).toBe(0);
+    const parsedStatus = parseSeedingStatusEvent(JSON.parse(stBox.out).event)!;
+    expect(parsedStatus.slices).toEqual(["s01", "s02"]);
   });
 });

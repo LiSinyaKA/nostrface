@@ -228,6 +228,7 @@ export async function scanLocalStoresForHashes(
   roots: ScanRoot[],
   events: ParsedModelEvent[],
   log?: (s: string) => void,
+  hashCache?: Map<string, string>,
 ): Promise<{ byHash: Map<string, LocalMatchedFile>; summary: ScanSummary }> {
   const neededHashesBySize = new Map<number, Set<string>>();
   for (const ev of events) {
@@ -346,9 +347,14 @@ export async function scanLocalStoresForHashes(
       if (allSatisfied) continue;
 
       try {
-        log?.(`cross-seed: hashing ${path.basename(abs)} (${st.size} B)…\n`);
-        const digest = (await sha256File(targetPath)).toLowerCase();
-        summary.filesHashed++;
+        const cacheKey = `${st.dev}:${st.ino}:${st.size}:${Math.trunc(st.mtimeMs)}`;
+        let digest = hashCache?.get(cacheKey);
+        if (!digest) {
+          log?.(`cross-seed: hashing ${path.basename(abs)} (${st.size} B)…\n`);
+          digest = (await sha256File(targetPath)).toLowerCase();
+          hashCache?.set(cacheKey, digest);
+          summary.filesHashed++;
+        }
         if (wantSet.has(digest) && !byHash.has(digest)) {
           byHash.set(digest, {
             absPath: targetPath,
@@ -505,6 +511,19 @@ export async function runCrossSeed(
     `cross-seed: scanning ${roots.length} store(s): ${roots.map((r) => `${r.kind}:${r.dir}`).join(", ")}\n`,
   );
 
+  // Persistent in-process caches across watch/daemon rescans so unchanged files are
+  // never re-hashed and unchanged mismatched swarms never re-enter a multi-GB verify loop.
+  const fileHashCache = new Map<string, string>();
+  const failedSwarmFingerprints = new Map<string, string>();
+
+  const fingerprintFor = (event: ParsedModelEvent, byHash: Map<string, LocalMatchedFile>): string =>
+    event.files
+      .map((f) => {
+        const local = f.sha256 ? byHash.get(f.sha256.toLowerCase()) : undefined;
+        return `${f.name}:${local?.absPath ?? ""}:${local?.size ?? 0}`;
+      })
+      .join("|");
+
   const scanOnce = async (
     alreadyActive: Set<string>,
   ): Promise<{
@@ -516,6 +535,7 @@ export async function runCrossSeed(
       torrent: Buffer;
       trackers: string[];
       sources: StoreKind[];
+      fingerprint: string;
     }[];
   }> => {
     const { events: relayEvents } = await fetchRelayEvents(input.relays);
@@ -525,7 +545,12 @@ export async function runCrossSeed(
       authors: input.authors,
     }).filter((e) => !alreadyActive.has(e.infoHashHex.toLowerCase()));
 
-    const { byHash, summary } = await scanLocalStoresForHashes(roots, eligible, input.log);
+    const { byHash, summary } = await scanLocalStoresForHashes(
+      roots,
+      eligible,
+      input.log,
+      fileHashCache,
+    );
     const matched = matchCompleteSwarms(eligible, byHash, input.limit);
 
     const results: CrossSeedMatchResult[] = [];
@@ -535,9 +560,16 @@ export async function runCrossSeed(
       torrent: Buffer;
       trackers: string[];
       sources: StoreKind[];
+      fingerprint: string;
     }[] = [];
 
     for (const { event, sources } of matched) {
+      const hashKey = event.infoHashHex.toLowerCase();
+      const fp = fingerprintFor(event, byHash);
+      if (failedSwarmFingerprints.get(hashKey) === fp) {
+        continue;
+      }
+
       if (input.dryRun) {
         results.push({
           modelId: event.modelId,
@@ -558,6 +590,7 @@ export async function runCrossSeed(
         input.log?.(`cross-seed: verifying BEP-52 hybrid torrent for ${event.modelId}…\n`);
         const { match } = await matchTorrent(swarmDir, event);
         if (!match) {
+          failedSwarmFingerprints.set(hashKey, fp);
           results.push({
             modelId: event.modelId,
             type: event.type,
@@ -587,6 +620,7 @@ export async function runCrossSeed(
           torrent: match.torrent,
           trackers,
           sources,
+          fingerprint: fp,
         });
         results.push({
           modelId: event.modelId,
@@ -601,6 +635,7 @@ export async function runCrossSeed(
           status: "seeding",
         });
       } catch (err) {
+        failedSwarmFingerprints.set(hashKey, fp);
         results.push({
           modelId: event.modelId,
           type: event.type,
@@ -672,6 +707,7 @@ export async function runCrossSeed(
       });
       if (!session.complete) {
         await session.stop();
+        failedSwarmFingerprints.set(key, item.fingerprint);
         const r = results.find((x) => x.infoHash.toLowerCase() === key);
         if (r) {
           r.status = "error";

@@ -115,6 +115,8 @@ export interface SeedingStatusInput {
   modelId: string;
   /** optional free-form note (e.g. client/version) */
   note?: string;
+  /** optional BEP-47/52 slice IDs (e.g. ["s00", "s03"]) when partial-slice seeding; omit/empty for full archive */
+  slices?: string[];
   createdAt?: number;
 }
 
@@ -127,6 +129,15 @@ export function buildSeedingStatusTags(input: SeedingStatusInput): string[][] {
     ["x", infoHashHex],
     ["t", input.modelId],
   ];
+  const seenSlices = new Set<string>();
+  for (const raw of input.slices ?? []) {
+    const m = raw.trim().match(/^s?(\d+)$/i);
+    if (!m) continue;
+    const norm = `s${String(Number(m[1])).padStart(2, "0")}`;
+    if (seenSlices.has(norm)) continue;
+    seenSlices.add(norm);
+    tags.push(["slice", norm]);
+  }
   return tags;
 }
 
@@ -148,6 +159,8 @@ export interface ParsedSeedingStatus {
   infoHashHex: string;
   modelId: string;
   note: string;
+  /** BEP-47/52 slice IDs announced by a partial seeder (empty ⇒ full archive seeder). */
+  slices: string[];
 }
 
 export function parseSeedingStatusEvent(event: Event): ParsedSeedingStatus | null {
@@ -156,11 +169,24 @@ export function parseSeedingStatusEvent(event: Event): ParsedSeedingStatus | nul
   const infoHashHex = event.tags.find((t) => t[0] === "x")?.[1];
   const modelId = event.tags.find((t) => t[0] === "t")?.[1];
   if (!infoHashHex || !modelId) return null;
+  const slices: string[] = [];
+  const seenSlices = new Set<string>();
+  for (const t of event.tags) {
+    if (t[0] !== "slice" || !t[1]) continue;
+    const m = t[1].trim().match(/^s?(\d+)$/i);
+    if (!m) continue;
+    const norm = `s${String(Number(m[1])).padStart(2, "0")}`;
+    if (!seenSlices.has(norm)) {
+      seenSlices.add(norm);
+      slices.push(norm);
+    }
+  }
   return {
     event,
     infoHashHex: infoHashHex.toLowerCase(),
     modelId,
     note: event.content,
+    slices,
   };
 }
 

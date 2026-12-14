@@ -4,7 +4,7 @@
  * CLI download/seed + MAGNET/SEED/ZAP action bar, 2-col Swarm Health & Hybrid Torrent cards,
  * accessible tabs (Files | Comments | Seeding | Reports & Event), plus README + comments.
  */
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   Activity,
@@ -25,6 +25,8 @@ import {
 } from "lucide-react";
 import {
   classifyTrust,
+  computeSliceCoverage,
+  partitionModelSlices,
   REPORT_TYPES,
   type ParsedModelEvent,
 } from "@nostrface/core";
@@ -73,7 +75,7 @@ import {
   truncPubkey,
 } from "../lib/format";
 
-type DetailTab = "card" | "files" | "comments" | "seeding" | "reports";
+type DetailTab = "card" | "files" | "slices" | "comments" | "seeding" | "reports";
 type DownloadTab = "cli" | "bittorrent" | "webseeds";
 
 function resolveFromCache(infoHash: string): ParsedModelEvent | null {
@@ -93,6 +95,7 @@ export default function ModelDetail({ routeType }: { routeType?: "model" | "data
     resolveFromCache(infohash),
   );
   const [previewFile, setPreviewFile] = useState<{ name: string; size: number; sha256?: string } | null>(null);
+  const [expandedSliceId, setExpandedSliceId] = useState<string | null>(null);
   const previewAnchorRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -121,6 +124,7 @@ export default function ModelDetail({ routeType }: { routeType?: "model" | "data
   useEffect(() => {
     setResolved(resolveFromCache(effectiveHash));
     setPreviewFile(null);
+    setExpandedSliceId(null);
     setTab("card");
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [routeKey, effectiveHash]);
@@ -281,6 +285,8 @@ export default function ModelDetail({ routeType }: { routeType?: "model" | "data
   const magnet = magnetFor(m);
   const shaCount = m.files.filter((f) => f.sha256).length;
   const health = resolveHealth(m, healthIndex);
+  const slices = partitionModelSlices(m.files);
+  const sliceCoverage = computeSliceCoverage(slices, health.seeders, statuses);
   const webSeedList = displayWebSeedsFor(m);
   const flatSeeds = webSeedList.filter((w) => w.flat);
   const bep19Seeds = webSeedList.filter((w) => !w.flat);
@@ -682,6 +688,7 @@ export default function ModelDetail({ routeType }: { routeType?: "model" | "data
             options={[
               { value: "card", label: "Model Card" },
               { value: "files", label: `Files (${m.files.length})` },
+              { value: "slices", label: `Swarm & Slices (${slices.length})` },
               { value: "comments", label: `Comments (${comments.length})` },
               { value: "seeding", label: `Seeding (${statuses.length})` },
               { value: "reports", label: "Reports & Event" },
@@ -822,6 +829,193 @@ export default function ModelDetail({ routeType }: { routeType?: "model" | "data
             </div>
           )}
 
+          {tab === "slices" && (
+            <div role="tabpanel" className="space-y-4">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h2 className="font-display text-base font-bold text-ink">
+                    Swarm &amp; Slice Replication (BEP-47/52)
+                  </h2>
+                  <Badge
+                    tone={
+                      sliceCoverage.coveragePct === 100
+                        ? "verified"
+                        : sliceCoverage.coveredSlices > 0
+                          ? "claimed"
+                          : "danger"
+                    }
+                  >
+                    {sliceCoverage.coveragePct}% covered
+                  </Badge>
+                </div>
+                <p className="font-mono text-xs text-ink-dim">
+                  {sliceCoverage.coveredSlices}/{sliceCoverage.totalSlices} piece-aligned slice
+                  {sliceCoverage.totalSlices === 1 ? "" : "s"} covered ({sliceCoverage.coveragePct}%) ·{" "}
+                  {sliceCoverage.fullNodes} full node{sliceCoverage.fullNodes === 1 ? "" : "s"} ·{" "}
+                  {sliceCoverage.partialNodes} partial slice node
+                  {sliceCoverage.partialNodes === 1 ? "" : "s"} · min {sliceCoverage.minReplication}x.
+                </p>
+              </div>
+
+              {sliceCoverage.slices.length === 0 ? (
+                <p className="font-mono text-xs text-ink-faint">
+                  No file list published on this event to partition into BEP-47/52 slices.
+                </p>
+              ) : (
+                <>
+                  {/* Visual slice coverage bar */}
+                  <div
+                    className="grid gap-1.5"
+                    style={{
+                      gridTemplateColumns: `repeat(${Math.min(sliceCoverage.slices.length, 24)}, minmax(0, 1fr))`,
+                    }}
+                    role="group"
+                    aria-label="BEP-47/52 slice replication bars"
+                  >
+                    {sliceCoverage.slices.map((row) => {
+                      const active = expandedSliceId === row.slice.id;
+                      const tone =
+                        row.totalSeeders >= 3
+                          ? "border-ok/70 bg-ok/25 hover:bg-ok/35"
+                          : row.totalSeeders >= 1
+                            ? "border-warn/70 bg-warn-tint hover:bg-warn/30"
+                            : "border-danger/60 bg-danger-tint/40 hover:bg-danger-tint/70";
+                      return (
+                        <button
+                          key={row.slice.id}
+                          type="button"
+                          onClick={() => setExpandedSliceId(active ? null : row.slice.id)}
+                          title={`${row.slice.id}: ${row.slice.files.length} files · ${humanSize(row.slice.totalSize)} · ${row.totalSeeders} seeder(s)`}
+                          className={`h-2.5 rounded-sm border transition-all cursor-pointer ${tone} ${
+                            active ? "ring-1 ring-primary scale-y-125" : ""
+                          }`}
+                          aria-label={`Inspect slice ${row.slice.id} (${row.totalSeeders} seeders)`}
+                        />
+                      );
+                    })}
+                  </div>
+
+                  {/* Slice table */}
+                  <div className="table-wrapper">
+                    <table className="w-full text-left border-collapse min-w-[540px]">
+                      <thead>
+                        <tr className="border-b border-edge font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                          <th scope="col" className="py-2 pr-3">Slice</th>
+                          <th scope="col" className="py-2 px-3">Files</th>
+                          <th scope="col" className="py-2 px-3">Size</th>
+                          <th scope="col" className="py-2 px-3">Seeders</th>
+                          <th scope="col" className="py-2 pl-3 text-right">Seed Slice</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-edge/70 font-mono text-xs">
+                        {sliceCoverage.slices.map((row) => {
+                          const expanded = expandedSliceId === row.slice.id;
+                          const sliceCmd = `nf pull ${m.modelId} --slice ${row.slice.id} --seed`;
+                          const seederTone =
+                            row.totalSeeders >= 3
+                              ? "text-ok"
+                              : row.totalSeeders >= 1
+                                ? "text-warn"
+                                : "text-ink-faint";
+                          return (
+                            <Fragment key={row.slice.id}>
+                              <tr
+                                className={`hover:bg-panel-elevated/50 ${expanded ? "bg-panel-elevated/40" : ""}`}
+                              >
+                                <th scope="row" className="py-2.5 pr-3 font-semibold text-ink">
+                                  <button
+                                    type="button"
+                                    onClick={() => setExpandedSliceId(expanded ? null : row.slice.id)}
+                                    className="inline-flex items-center gap-1.5 hover:text-primary cursor-pointer"
+                                  >
+                                    <span className="text-ink-faint text-[10px]">{expanded ? "▾" : "▸"}</span>
+                                    {row.slice.id}
+                                  </button>
+                                </th>
+                                <td className="py-2.5 px-3 text-ink-dim tabular-nums">
+                                  {row.slice.files.length} file{row.slice.files.length === 1 ? "" : "s"}
+                                </td>
+                                <td className="py-2.5 px-3 text-ink-dim tabular-nums">
+                                  {humanSize(row.slice.totalSize)}
+                                </td>
+                                <td className={`py-2.5 px-3 tabular-nums ${seederTone}`}>
+                                  {row.totalSeeders} seeder{row.totalSeeders === 1 ? "" : "s"}
+                                  {row.partialSeeders > 0 && (
+                                    <span className="text-ink-faint ml-1">
+                                      ({row.partialSeeders} partial)
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="py-2.5 pl-3 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => copy(`slice:${row.slice.id}`, sliceCmd)}
+                                    title={sliceCmd}
+                                    className="inline-flex items-center gap-1 rounded border border-edge-strong bg-panel-subtle px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-ink-dim hover:border-primary hover:text-primary transition-colors cursor-pointer"
+                                  >
+                                    {copied === `slice:${row.slice.id}` ? (
+                                      <>
+                                        <Check className="w-3 h-3 text-ok" aria-hidden="true" />
+                                        Copied
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="w-3 h-3" aria-hidden="true" />
+                                        Copy CLI
+                                      </>
+                                    )}
+                                  </button>
+                                </td>
+                              </tr>
+                              {expanded && (
+                                <tr className="bg-panel-subtle/70">
+                                  <td colSpan={5} className="px-4 py-2.5 space-y-1.5">
+                                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                                      <span className="text-[10px] uppercase tracking-widest text-ink-faint">
+                                        Files in {row.slice.id} (BEP-47 piece-aligned)
+                                      </span>
+                                      <code className="text-[11px] text-primary">{sliceCmd}</code>
+                                    </div>
+                                    <ul className="space-y-1 pt-1">
+                                      {row.slice.files.map((f) => (
+                                        <li
+                                          key={f.name}
+                                          className="flex items-center justify-between gap-3 text-[11px]"
+                                        >
+                                          <span className="text-ink-dim break-all">{f.name}</span>
+                                          <span className="text-ink-faint tabular-nums shrink-0">
+                                            {humanSize(f.size)}
+                                          </span>
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  </td>
+                                </tr>
+                              )}
+                            </Fragment>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  {/* Help seed callout */}
+                  <div className="rounded border border-edge bg-panel-subtle p-3.5 space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="font-mono text-[11px] text-ink-dim">
+                        Help seed this archive (full or single ~8 GB slice)
+                      </span>
+                      <span className="font-mono text-[10px] text-ink-faint">
+                        No central coordinator · announce via <code className="text-ink-dim">nf seed-status --slice</code>
+                      </span>
+                    </div>
+                    <CopyCommand command={downloadCommandFor(m, true)} />
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
           {tab === "comments" && (
             <div role="tabpanel" className="space-y-4">
               <div className="flex flex-col sm:flex-row gap-2">
@@ -882,11 +1076,20 @@ export default function ModelDetail({ routeType }: { routeType?: "model" | "data
                       key={s.event.id}
                       className="py-2.5 flex items-center justify-between gap-2 font-mono text-xs"
                     >
-                      <span className="inline-flex items-center gap-2">
+                      <span className="inline-flex items-center gap-2 flex-wrap">
                         <span className="text-ok font-semibold">▲ SEEDING</span>
                         <span className="text-ink-dim" title={toNpub(s.event.pubkey)}>
                           {truncPubkey(s.event.pubkey)}
                         </span>
+                        {s.slices && s.slices.length > 0 ? (
+                          s.slices.map((sid) => (
+                            <Badge key={sid} tone="info">
+                              {sid}
+                            </Badge>
+                          ))
+                        ) : (
+                          <Badge tone="verified">FULL</Badge>
+                        )}
                       </span>
                       <span className="text-ink-faint">{relativeTime(s.event.created_at)}</span>
                     </li>

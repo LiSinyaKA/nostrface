@@ -28,3 +28,5 @@ export {
 export * from "./hybrid.js";
 export * from "./merkle.js";
 export * from "./health.js";
+export * from "./social.js";
+export * from "./slices.js";

@@ -11,7 +11,7 @@
 
 import { finalizeEvent, type Event } from "nostr-tools";
 
-import { RelayPool, parseModelEvent } from "@nostrface/core/node";
+import { RelayPool, normalizeSliceId, parseModelEvent } from "@nostrface/core/node";
 import type { ParsedModelEvent } from "@nostrface/core/node";
 
 import { decodeSecretKey } from "./nsec.js";
@@ -122,14 +122,22 @@ export async function runComment(
   return 0;
 }
 
-/** ow seed-status <modelId> [--content ...]: kind 2005 seeding status. */
+/** ow seed-status <modelId> [--slice s00]... [--content ...]: kind 2005 seeding status. */
 export async function runSeedStatus(
-  input: SocialRunInput & { content?: string; seeding?: boolean; createdAt?: number },
+  input: SocialRunInput & { content?: string; seeding?: boolean; slices?: string[]; createdAt?: number },
   write: (s: string) => void = (s) => process.stdout.write(s),
 ): Promise<number> {
   const model = await resolveModelEvent(input.modelId, input.relays);
   const secret = decodeSecretKey(input.nsec);
   const seeding = input.seeding !== false;
+  const sliceTags: string[][] = [];
+  const seenSlices = new Set<string>();
+  for (const raw of input.slices ?? []) {
+    const norm = normalizeSliceId(raw);
+    if (!norm || seenSlices.has(norm)) continue;
+    seenSlices.add(norm);
+    sliceTags.push(["slice", norm]);
+  }
   const event = finalizeEvent(
     {
       kind: SEED_STATUS_KIND,
@@ -138,8 +146,9 @@ export async function runSeedStatus(
         ["x", model.infoHashHex],
         ["t", input.modelId],
         ["e", model.event.id],
+        ...sliceTags,
       ],
-      content: input.content ?? (seeding ? "seeding" : "stopped"),
+      content: input.content ?? (seeding ? (sliceTags.length > 0 ? `seeding slices ${[...seenSlices].join(",")}` : "seeding") : "stopped"),
     },
     secret,
   );

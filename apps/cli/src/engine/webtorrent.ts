@@ -46,14 +46,20 @@ function statsOf(t: WTTorrent): Progress {
   };
 }
 
-function payloadFiles(t: WTTorrent): EngineFile[] {
+function fileRelPath(t: WTTorrent, f: { path: string }): string {
   const name: string = t.name;
-  const files: { path: string; length: number }[] = t.files ?? [];
+  const files: { path: string }[] = t.files ?? [];
   const single = files.length === 1 && files[0].path === name;
+  const p = f.path.split(/[\\/]/).join("/");
+  return single ? p : p.startsWith(name + "/") ? p.slice(name.length + 1) : p;
+}
+
+function payloadFiles(t: WTTorrent): EngineFile[] {
+  const files: { path: string; length: number }[] = t.files ?? [];
+  const single = files.length === 1 && files[0].path === t.name;
   const out: EngineFile[] = [];
   for (const f of files) {
-    const p = f.path.split(/[\\/]/).join("/");
-    const rel = single ? p : p.startsWith(name + "/") ? p.slice(name.length + 1) : p;
+    const rel = fileRelPath(t, f);
     if (!single && isPadPath(rel)) continue;
     out.push({ path: rel, length: f.length });
   }
@@ -129,11 +135,45 @@ export class WebTorrentEngine implements TorrentEngine {
   fetch(opts: FetchOptions): Promise<FetchResult> {
     const metadataTimeoutMs = opts.metadataTimeoutMs ?? 30_000;
     const stallTimeoutMs = opts.stallTimeoutMs ?? 60_000;
+    const selectSet = opts.selectFiles && opts.selectFiles.length > 0 ? new Set(opts.selectFiles) : null;
     const t = this.add(opts.torrent ?? opts.magnet, opts.dir, opts.announce);
     if (opts.webSeeds) {
       // only effective when the engine was created with webSeeds: true
       t.once("metadata", () => opts.webSeeds!.forEach((u) => t.addWebSeed(u)));
     }
+
+    let selectedFiles: WTTorrent[] = [];
+    const applySelection = () => {
+      if (!selectSet || !t.files) return;
+      try {
+        if (t.pieces?.length > 0) t.deselect(0, t.pieces.length - 1, false);
+      } catch {
+        /* ignore */
+      }
+      selectedFiles = [];
+      for (const f of t.files) {
+        const rel = fileRelPath(t, f);
+        if (selectSet.has(rel)) {
+          selectedFiles.push(f);
+          try {
+            f.select();
+          } catch {
+            /* ignore */
+          }
+        } else {
+          try {
+            f.deselect();
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+    };
+    const isSelectionDone = (): boolean => {
+      if (!selectSet) return Boolean(t.done || t.progress === 1);
+      if (selectedFiles.length === 0) return false;
+      return selectedFiles.every((f) => Boolean(f.done || (f.length === 0) || f.downloaded >= f.length));
+    };
 
     return new Promise<FetchResult>((resolve) => {
       let settled = false;
@@ -174,6 +214,10 @@ export class WebTorrentEngine implements TorrentEngine {
           if (Date.now() - startedAt > metadataTimeoutMs) void finish(false, "metadata-timeout");
           return;
         }
+        if (selectSet && isSelectionDone()) {
+          void finish(true);
+          return;
+        }
         if (s.downloaded !== lastBytes) {
           lastBytes = s.downloaded;
           lastChange = Date.now();
@@ -189,10 +233,12 @@ export class WebTorrentEngine implements TorrentEngine {
       });
       t.on("metadata", () => {
         lastChange = Date.now();
+        applySelection();
       });
       // data already complete on disk: 'done' may not fire after verification
       t.on("ready", () => {
-        if (t.done || t.progress === 1) void finish(true);
+        applySelection();
+        if (isSelectionDone()) void finish(true);
       });
     });
   }
@@ -205,9 +251,9 @@ export class WebTorrentEngine implements TorrentEngine {
         const total: number = t.pieces?.length ?? 0;
         let have = 0;
         for (let i = 0; i < total; i++) if (t.bitfield.get(i)) have++;
-        const complete = total > 0 && have === total;
-        if (!complete) {
-          // never fetch from peers in `ow seed`: we only serve what we have
+        const complete = opts.allowPartial ? have > 0 : total > 0 && have === total;
+        if (have < total) {
+          // never fetch from peers in `nf seed`: only serve verified pieces we already hold
           try {
             t.deselect(0, total - 1);
           } catch {
