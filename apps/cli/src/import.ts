@@ -553,6 +553,8 @@ export interface Pin6529Record {
   totalBytes: number;
 }
 
+const WEIGHT_FILE_RE = /\.(safetensors|gguf|bin|pt|pth|onnx|msgpack|h5|parquet)$/i;
+
 export function parse6529Manifest(
   name: string,
   filesCid: string,
@@ -568,11 +570,13 @@ export function parse6529Manifest(
 
   for (const f of files) {
     if (typeof f.bytes === "number" && Number.isFinite(f.bytes)) bytesSum += f.bytes;
-    if (typeof f.sha256 === "string" && /^[0-9a-f]{64}$/i.test(f.sha256)) {
+    const fpath = typeof f.path === "string" ? f.path : "";
+    const isWeight = f.role === "weights" || WEIGHT_FILE_RE.test(fpath);
+    if (isWeight && typeof f.sha256 === "string" && /^[0-9a-f]{64}$/i.test(f.sha256)) {
       shaSet.add(f.sha256.toLowerCase());
     }
     const src = f.source as Record<string, unknown> | undefined;
-    if (!hfRepo && src && typeof src.repo === "string" && src.repo.includes("/")) {
+    if (src && typeof src.repo === "string" && src.repo.includes("/")) {
       // Prefer weights file's source repo over README model-card source
       if (f.role === "weights" || !hfRepo) {
         hfRepo = src.repo;
@@ -672,7 +676,8 @@ async function runImport6529(
     }
 
     const byRepoRev = new Map<string, ParsedModelEvent[]>();
-    const bySha = new Map<string, ParsedModelEvent[]>();
+    const weightShasByEvent = new Map<string, string[]>();
+    const byFirstWeightSha = new Map<string, ParsedModelEvent[]>();
     for (const ev of latestByHash.values()) {
       if (ev.revision) {
         const key = `${ev.modelId.toLowerCase()}@${ev.revision.toLowerCase()}`;
@@ -680,12 +685,14 @@ async function runImport6529(
         list.push(ev);
         byRepoRev.set(key, list);
       }
-      for (const f of ev.files) {
-        if (!f.sha256 || f.size < 1024 * 1024) continue; // match weight files >= 1 MiB
-        const key = f.sha256.toLowerCase();
-        const list = bySha.get(key) ?? [];
+      const wShas = ev.files
+        .filter((f) => Boolean(f.sha256) && f.size >= 1024 * 1024 && WEIGHT_FILE_RE.test(f.name))
+        .map((f) => f.sha256!.toLowerCase());
+      if (wShas.length > 0) {
+        weightShasByEvent.set(ev.infoHashHex, wShas);
+        const list = byFirstWeightSha.get(wShas[0]) ?? [];
         list.push(ev);
-        bySha.set(key, list);
+        byFirstWeightSha.set(wShas[0], list);
       }
     }
 
@@ -703,8 +710,13 @@ async function runImport6529(
           matches.push({ event: ev, pin, matchedBy: "repo+revision" });
         }
       }
+      const pinShaSet = new Set(pin.fileSha256s);
       for (const sha of pin.fileSha256s) {
-        for (const ev of bySha.get(sha) ?? []) {
+        for (const ev of byFirstWeightSha.get(sha) ?? []) {
+          const wShas = weightShasByEvent.get(ev.infoHashHex) ?? [];
+          // Require EVERY weight shard of the event to exist in the 6529 pin so
+          // fine-tunes sharing a single frozen shard never get cross-tagged.
+          if (wShas.length === 0 || !wShas.every((s) => pinShaSet.has(s))) continue;
           const pk = `${ev.infoHashHex}:${pin.filesCid}`;
           if (!seenPair.has(pk)) {
             seenPair.add(pk);

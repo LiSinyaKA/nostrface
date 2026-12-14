@@ -7,6 +7,7 @@ import { RelayPool, parseModelEvent } from "@nostrface/core/node";
 import { startRelay, type RelayHandle } from "@nostrface/relay";
 import {
   extractPirateFaceHomeRepos,
+  parse6529Manifest,
   parseOpenFaceEntry,
   parsePirateFaceEntry,
   runImport,
@@ -379,5 +380,14 @@ describe("ow import (OpenFace + PirateFace)", () => {
       .filter((p): p is NonNullable<typeof p> => p !== null)
       .sort((a, b) => b.event.created_at - a.event.created_at)[0];
     expect(newest.ipfsCids).toEqual([CID]);
+
+    // Non-weight files (e.g. 11 MB tokenizer.json shared across fine-tunes) must NOT enter fileSha256s
+    const parsedPin = parse6529Manifest("tok-test", CID, {
+      files: [
+        { path: "tokenizer.json", bytes: 11_422_654, role: "tokenizer", sha256: SHA_B },
+        { path: "model-00001.safetensors", bytes: 4_000_000_000, role: "weights", sha256: SHA_A },
+      ],
+    });
+    expect(parsedPin?.fileSha256s).toEqual([SHA_A]);
   });
 });
