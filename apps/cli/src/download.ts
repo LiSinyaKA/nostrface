@@ -200,7 +200,7 @@ export async function downloadFile(
 }
 
 /** Resolve `name` under `dir`, refusing paths that escape it. */
-function safeJoin(dir: string, name: string): string | null {
+export function safeJoin(dir: string, name: string): string | null {
   const abs = path.resolve(dir, name);
   const rel = path.relative(dir, abs);
   if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return null;

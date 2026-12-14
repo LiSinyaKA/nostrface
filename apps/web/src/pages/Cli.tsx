@@ -609,6 +609,14 @@ export default function Cli() {
 
                 <div className="space-y-2 pt-1">
                   <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
+                    Local Hugging Face Hub proxy (drop-in HF_ENDPOINT for transformers / vLLM / huggingface-cli)
+                  </div>
+                  <CopyCommand command="nf serve --port 8765" />
+                  <CopyCommand command='HF_ENDPOINT=http://127.0.0.1:8765 huggingface-cli download Qwen/Qwen3-0.6B-FP8' />
+                </div>
+
+                <div className="space-y-2 pt-1">
+                  <div className="font-mono text-[10px] uppercase tracking-widest text-ink-faint">
                     Local Torznab bridge (binds loopback 127.0.0.1 on your machine)
                   </div>
                   <CopyCommand command="nf torznab --port 9117" />

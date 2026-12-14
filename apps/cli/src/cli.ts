@@ -44,6 +44,7 @@ import { fetchHfRepo, type HfImport } from "./hf.js";
 import { resolveTrackers, type ModelType } from "@nostrface/core/node";
 import { runComment, runReport, runSeedStatus } from "./social.js";
 import { runTorznabServer } from "./torznab.js";
+import { runHfProxyServer } from "./hf-proxy.js";
 import { runSeed } from "./seed.js";
 import { runSeedHfCache } from "./seed-hf-cache.js";
 import { runCrossSeed } from "./cross-seed.js";
@@ -80,6 +81,7 @@ const USAGE = [
   "  nf seed-status <modelId> [--slice s00]... [--seeding | --no-seeding] [--relay ws://a | --relays a,b]",
   "  nf report <modelId> --type spam|mislabeled|malware|scam|other [--relay ws://a | --relays a,b]",
   "  nf torznab --port 9117 --relay ws://a [--json]   (Torznab indexer at /api)",
+  "  nf serve|hf-proxy [--port 8765] [--cache-dir <path>] [--no-p2p] [--no-upstream] [--relay ws://...]   (local HF_ENDPOINT proxy)",
 ].join("\n");
 
 function trustedAuthors(args: ParsedArgs): string[] {
@@ -697,6 +699,30 @@ export async function main(argv: string[]): Promise<number> {
       );
       // keep the process alive; the http server holds the event loop
       return new Promise<number>(() => {});
+    }
+    case "serve":
+    case "hf-proxy": {
+      const port = Number(flag(args, "port") ?? 8765);
+      if (!Number.isInteger(port) || port < 0 || port > 65535) {
+        throw new Error("serve: --port must be an integer 0-65535");
+      }
+      const relays = relayList(args);
+      const effectiveRelays = relays.length > 0 ? relays : envRelays();
+      if (effectiveRelays.length === 0) throw new Error("serve: --relay ws://a or --relays a,b is required");
+      const host = flag(args, "host") ?? "127.0.0.1";
+      const engOpts = engineOptions(args);
+      return await runHfProxyServer({
+        port,
+        host,
+        relays: effectiveRelays,
+        cacheDir: flag(args, "cache-dir") ?? flag(args, "dir"),
+        authors: trustedAuthors(args),
+        p2p: !hasFlag(args, "no-p2p"),
+        peerTimeoutMs: durationFlag(args, "peer-timeout"),
+        stallTimeoutMs: durationFlag(args, "stall-timeout"),
+        upstreamFallback: !hasFlag(args, "no-upstream"),
+        engineOptions: engOpts,
+      });
     }
     default:
       process.stderr.write(USAGE + "\n");

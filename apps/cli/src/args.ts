@@ -23,6 +23,7 @@ export function parseArgs(
     "no-hf-webseed",
     "no-p2p",
     "no-dht",
+    "no-upstream",
     "seed",
     "all",
     "publish",
